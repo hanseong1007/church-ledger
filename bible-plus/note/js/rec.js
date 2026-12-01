@@ -94,11 +94,25 @@
       '<span class="txt" id="recStatusTxt"></span>' +
       '<span class="rec-lvl" id="recLvlBox" hidden><i id="recLvl"></i></span></div>' +
       '<div class="rec-live" id="recLive"><span class="muted">‘시작’을 누르고 말하면 여기에 받아쓰기가 됩니다.</span></div>' +
-      '<div class="row" style="gap:6px;margin-top:8px;align-items:center">' +
+      '<div class="row" style="gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap">' +
       '<button class="btn sm" id="recStart">● 시작</button>' +
       '<button class="btn sm line" id="recStop" hidden>■ 멈춤</button>' +
       '<label class="rec-chk" style="margin-left:2px"><input type="checkbox" id="optAuto" checked> 글 자동 입력</label>' +
       '<span class="grow"></span><span class="tiny muted" id="recClock">0:00</span></div>' +
+      /* 🔖 구간 북마크 — 녹음·재생 중 1탭으로 지금 위치를 찍는다 */
+      '<div class="bm-bar">' +
+      '<button class="btn sm bm-add" id="recBm" title="지금 위치를 북마크(03:15)">🔖 북마크</button>' +
+      '<span class="tiny muted" id="recBmAt">0:00</span>' +
+      '<span class="grow"></span>' +
+      '<button class="kb-mini" id="recFix" title="받아쓰기 용어 교정">✍️ 교정</button>' +
+      '<button class="kb-mini" id="recPara" title="문단 정리">¶ 문단</button>' +
+      '</div>' +
+      '<div class="bm-edit" id="recBmEdit" hidden>' +
+      '<span class="tiny bm-time" id="recBmT">0:00</span>' +
+      '<input class="input bm-memo" id="recBmMemo" placeholder="한 줄 메모 (비워도 됩니다)" maxlength="80">' +
+      '<button class="btn sm" id="recBmSave">저장</button>' +
+      '<button class="kb-mini" id="recBmCancel">취소</button></div>' +
+      '<div class="bm-list" id="recBms"></div>' +
       '<div class="rec-player" id="recPlayer" hidden>' +
       '<button class="tool" id="rpPlay" title="재생">▶</button>' +
       '<button class="kb-mini" id="rpBack">−10초</button>' +
@@ -130,6 +144,14 @@
     $('#rpFwd').onclick = function () { seekBy(10); };
     $('#rpDown').onclick = downloadAudio;
     $('#rpDict').onclick = replayAndStt;
+    $('#recBm').onclick = startBookmark;
+    $('#recBmSave').onclick = saveBookmark;
+    $('#recBmCancel').onclick = function () { hideBmEdit(); };
+    $('#recBmMemo').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); saveBookmark(); }
+    });
+    $('#recFix').onclick = function () { tidyText('terms'); };
+    $('#recPara').onclick = function () { tidyText('para'); };
     U.$$('.rate', p).forEach(function (b) {
       b.onclick = function () {
         if (!st.audio) return;
@@ -139,6 +161,125 @@
     });
     setMode(pickMode(c), c);
     loadAudio();
+    drawBms();
+  }
+
+  /* ── 🔖 구간 북마크 ─────────────────────────────────────────────────── */
+  function bmPos() {
+    if (st.running) return st.dur || 0;
+    if (st.audio && isFinite(st.audio.currentTime)) return st.audio.currentTime;
+    return 0;
+  }
+
+  function paintBmAt() {
+    var el = $('#recBmAt');
+    if (el) el.textContent = clock(bmPos());
+  }
+
+  var pendingBmT = 0;
+
+  function startBookmark() {
+    if (!st.note) return;
+    pendingBmT = bmPos();
+    var box = $('#recBmEdit');
+    if (!box) return;
+    if (!box.hidden) { saveBookmark(); return; }   /* 두 번 누르면 그대로 저장 */
+    box.hidden = false;
+    var t = $('#recBmT'); if (t) t.textContent = clock(pendingBmT);
+    var m = $('#recBmMemo');
+    if (m) { m.value = ''; try { m.focus(); } catch (e) {} }
+  }
+
+  function hideBmEdit() {
+    var box = $('#recBmEdit');
+    if (box) box.hidden = true;
+  }
+
+  function saveBookmark() {
+    if (!st.note) return;
+    var memo = '';
+    var m = $('#recBmMemo');
+    if (m) memo = m.value;
+    hideBmEdit();
+    st.note.bookmarks = Clova.addBookmark(st.note.bookmarks, pendingBmT, memo);
+    st.editor.dirty = true;
+    Notes.save(st.note).then(function () { drawBms(); });
+    U.toast('🔖 ' + clock(pendingBmT) + (memo ? ' · ' + memo : '') + ' 북마크했습니다');
+  }
+
+  function drawBms() {
+    var box = $('#recBms');
+    if (!box || !st.note) return;
+    var list = Array.isArray(st.note.bookmarks) ? st.note.bookmarks : [];
+    if (!list.length) { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<div class="bm-head">🔖 북마크 ' + list.length + '개 <span class="tiny muted">— 누르면 그 위치로 갑니다</span></div>' +
+      list.map(function (b, i) {
+        return '<div class="bm-row" data-i="' + i + '">' +
+          '<button class="bm-go" data-i="' + i + '" title="이 위치로">' + clock(b.t) + '</button>' +
+          '<span class="bm-memo" data-i="' + i + '">' + U.esc(b.memo || '(메모 없음)') + '</span>' +
+          '<button class="bm-del" data-i="' + i + '" title="지우기" aria-label="북마크 지우기">✕</button></div>';
+      }).join('');
+    U.$$('.bm-go,.bm-memo', box).forEach(function (el) {
+      el.onclick = function () { jumpTo(+el.getAttribute('data-i')); };
+    });
+    U.$$('.bm-del', box).forEach(function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        st.note.bookmarks = Clova.removeBookmark(st.note.bookmarks, +el.getAttribute('data-i'));
+        st.editor.dirty = true;
+        Notes.save(st.note).then(drawBms);
+      };
+    });
+  }
+
+  function jumpTo(i) {
+    var list = (st.note && st.note.bookmarks) || [];
+    var b = list[i];
+    if (!b) return;
+    if (!st.audio) {
+      if (!st.note.audio) { U.toast('이 노트에 녹음 파일이 없어 위치로 갈 수 없습니다'); return; }
+      loadAudio();
+      U.toast('녹음을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요');
+      return;
+    }
+    try { st.audio.playbackRate = st.audio.playbackRate || 1; } catch (e) {}
+    try {
+      st.audio.currentTime = Math.max(0, +b.t || 0);
+      st.audio.play().catch(function () {});
+      var p = $('#rpPlay'); if (p) p.textContent = '❚❚';
+      paintTime(); paintBmAt();
+      U.toast('🔖 ' + clock(b.t) + ' 로 이동');
+    } catch (e) { U.toast('이 위치로 이동하지 못했습니다'); }
+  }
+
+  /* ── ✍️ 받아쓰기 교정 · ¶ 문단 정리 ─────────────────────────────────── */
+  function tidyText(what) {
+    if (!st.note) return;
+    var src = st.note.text || '';
+    if (!src.trim()) { U.toast('먼저 받아쓰기나 글이 있어야 합니다'); return; }
+    var out, msg;
+    if (what === 'terms') {
+      var r = Clova.fixTerms(src);
+      if (!r.count) { U.toast('고칠 낱말을 찾지 못했습니다 (이미 바른 표기입니다)'); return; }
+      out = r.text;
+      msg = '낱말 ' + r.count + '곳을 바르게 고칩니다.\n\n' +
+        r.hits.slice(0, 6).map(function (h) { return '· ' + h.pair + ' (' + h.n + ')'; }).join('\n') +
+        (r.hits.length > 6 ? '\n· …외 ' + (r.hits.length - 6) + '가지' : '') + '\n\n노트의 글을 바꿀까요?';
+    } else {
+      out = Clova.tidy(src);
+      if (out === src) { U.toast('이미 문단이 잘 나뉘어 있습니다'); return; }
+      msg = '받아쓰기로 끊긴 줄을 잇고 3문장씩 문단으로 나눕니다.\n\n노트의 글을 바꿀까요?';
+    }
+    if (!g.confirm(msg)) return;
+    st.note.text = out;
+    st.editor.dirty = true;
+    var ta = $('#kbText'), mm = $('#edText');
+    if (ta) ta.value = out;
+    if (mm) mm.value = out;
+    Notes.autosave();
+    drawLive('');
+    U.toast(what === 'terms' ? '✍️ 낱말을 바르게 고쳤습니다' : '¶ 문단을 정리했습니다');
   }
 
   function hintFor(mode, c) {
@@ -310,6 +451,7 @@
     var ck = $('#recClock'); if (ck) ck.textContent = t;
     var what = st.mode === 'rec' ? '녹음 ' : (st.mode === 'stt' ? '받아쓰기 ' : '녹음·받아쓰기 ');
     badge('● ' + what + t);
+    paintBmAt();
   }
 
   function stop() {
@@ -401,6 +543,7 @@
     if (!t) return;
     var cur = st.audio && isFinite(st.audio.currentTime) ? st.audio.currentTime : 0;
     t.textContent = clock(cur) + ' / ' + clock(durOf());
+    paintBmAt();
   }
 
   function loadAudio() {
@@ -434,6 +577,7 @@
       box.hidden = false;
       var b = $('#rpPlay'); if (b) b.textContent = '▶';
       paintTime();
+      drawBms();
       var saved = st.note.audio.dur ? clock(st.note.audio.dur) : clock(durOf());
       if (info) info.textContent = '녹음 ' + saved + ' · ' + fmtSize(st.note.audio.size) + ' · 이 기기에만 저장';
     });
@@ -698,7 +842,9 @@
 
   g.Rec = {
     open: open, close: close, caps: caps, isRecording: isRecording,
-    stop: stop, loadAudio: loadAudio,
+    stop: stop, loadAudio: loadAudio, drawBms: drawBms,
+    addBookmark: function () { startBookmark(); },
+    position: function () { return bmPos(); },
     mode: function () { return st.mode; },
     setMode: function (m) { setMode(m); }
   };

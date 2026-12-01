@@ -405,8 +405,22 @@
       '<div class="card"><h3>설교 도구</h3>' +
       '<div class="small muted" style="line-height:1.65">설교노트 위의 <b>🎙️ 녹음·받아쓰기</b> · <b>✨ 핵심 정리</b> · <b>🔗 공유</b> · <b>✍️ 손글씨</b> 단추로 씁니다.<br>' +
       '· 받아쓰기는 브라우저(크롬)나 앱의 음성인식을 그대로 써서 <b>돈이 들지 않습니다</b>.<br>' +
+      '· <b>🔖 북마크</b> — 녹음·재생 중 1탭으로 그 위치(03:15)와 한 줄 메모를 찍고, 누르면 그 위치로 갑니다.<br>' +
+      '· <b>✍️ 교정 · ¶ 문단</b> — 받아쓰기에서 틀린 신앙 용어(하나 님→하나님 등)를 고치고 문단을 나눕니다.<br>' +
+      '· <b>✨ AI 정리</b> — 프롬프트를 복사해 ChatGPT·Gemini 무료 웹에 붙여넣거나, 아래 키를 넣으면 앱 안에서 바로 정리합니다.<br>' +
       '· 녹음 파일은 <b>이 기기에만</b> 저장되고(구글 시트에는 올리지 않음), 구절·글·필기만 암호화되어 동기화됩니다.<br>' +
       '· 공유는 <b>내가 켠 노트만</b> 링크로 열리고, 끄면 바로 지워집니다.</div></div>' +
+
+      '<div class="card"><h3>✨ AI 정리 (Gemini 무료 키)</h3>' +
+      '<div class="small muted" style="line-height:1.6">키를 넣으면 <b>✨ 핵심 정리 → ✨ AI 정리</b> 가 설교 <b>제목·본문·대지·핵심 적용·기도 제목</b>을 앱 안에서 바로 만듭니다.<br>' +
+      '키는 <b>이 기기 브라우저에만</b> 저장되고, 코드·서버·공유 링크에는 들어가지 않습니다.</div>' +
+      '<div class="field" style="margin-top:8px"><label>Google Gemini API 키</label>' +
+      '<input class="input" id="stGem" type="password" autocomplete="off" spellcheck="false" placeholder="AIza… (aistudio 에서 복사)" value="' + U_.esc(g.Clova ? Clova.getKey() : '') + '"></div>' +
+      '<div class="row" style="gap:8px"><button class="btn sm grow" id="stGemSave">키 저장</button>' +
+      '<button class="btn sm line" id="stGemDel">지우기</button></div>' +
+      '<div class="tiny muted mt8" id="stGemMsg">' + (g.Clova && Clova.hasKey() ? '저장됨: ' + U_.esc(Clova.maskKey()) : '아직 키가 없습니다 — 없이도 무료 웹 보내기는 그대로 됩니다') + '</div>' +
+      '<a class="linkbtn tiny" id="stGemHelp" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="margin-top:6px">🔑 무료 키 발급 (aistudio.google.com/apikey)</a>' +
+      '<div class="tiny muted" style="margin-top:4px">구글 AI 스튜디오 <b>무료 등급</b>으로 개인 사용할 수 있습니다. 무료 한도가 넘으면 잠시 뒤·다음 날 다시 됩니다.</div></div>' +
 
       (Sync.isAdmin() ? '<div class="card"><h3>관리자</h3>' +
         '<button class="btn ghost block" id="stAdmin">가입 승인 · 사용자 관리</button></div>' : '') +
@@ -444,6 +458,22 @@
       this.classList.toggle('on', S.penOnly);
       this.textContent = S.penOnly ? '켜짐' : '꺼짐';
     };
+    if (U_.$('#stGemSave')) {
+      U_.$('#stGemSave').onclick = function () {
+        var v = (U_.$('#stGem').value || '').trim();
+        if (!v) { U_.toast('키를 붙여넣어 주세요'); return; }
+        if (!/^[A-Za-z0-9_\-]{20,}$/.test(v)) { U_.toast('키 모양이 아닙니다. AIza… 로 시작하는 값을 넣어 주세요'); return; }
+        Clova.setKey(v);
+        U_.$('#stGem').value = Clova.getKey();
+        U_.$('#stGemMsg').textContent = '저장됨: ' + Clova.maskKey() + ' · 이 기기에만 저장됩니다';
+        U_.toast('Gemini 키를 이 기기에 저장했습니다');
+      };
+      U_.$('#stGemDel').onclick = function () {
+        Clova.setKey('');
+        U_.$('#stGem').value = '';
+        U_.$('#stGemMsg').textContent = '키를 지웠습니다 — 무료 웹 보내기는 그대로 쓸 수 있습니다';
+      };
+    }
     U_.$('#stVer').onclick = function () { go('#/versions'); };
     U_.$('#stWorship').onclick = function () { go('#/worship'); };
     U_.$('#stCard').onclick = function () { go('#/card'); };

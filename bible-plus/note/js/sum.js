@@ -188,6 +188,129 @@
     }
   }
 
+  /* ── AI 정리 모드 (설교 · 회의록 · 강의 · 일반) ─────────────────────── */
+  var AIMODE_LS = 'ba.aiMode';
+  function aiMode() {
+    try { return localStorage.getItem(AIMODE_LS) || 'sermon'; } catch (e) { return 'sermon'; }
+  }
+  function setAiMode(m) {
+    try { localStorage.setItem(AIMODE_LS, m); } catch (e) {}
+  }
+
+  /* AI 정리 칸 — Gemini 무료 키가 있으면 앱 안에서, 없으면 1탭 보내기 */
+  function aiSectionHtml() {
+    var cur = aiMode();
+    var has = !!(g.Clova && Clova.hasKey());
+    return '<div class="sum-sec ai-sec">' +
+      '<div class="row" style="align-items:center;gap:6px"><b>✨ AI 정리</b><span class="grow"></span>' +
+      '<span class="tiny ' + (has ? 'ai-key-on' : 'muted') + '">' + (has ? '키 있음 · ' + U.esc(Clova.maskKey()) : '무료 키 없음') + '</span></div>' +
+      '<div class="ai-modes" role="radiogroup" aria-label="AI 정리 용도">' +
+      Object.keys(Clova.MODES).map(function (k) {
+        var m = Clova.MODES[k];
+        return '<button class="ai-mode' + (k === cur ? ' on' : '') + '" data-ai="' + k + '" role="radio" aria-checked="' + (k === cur) + '"' +
+          ' title="' + U.esc(m.desc) + '">' + m.icon + ' ' + U.esc(m.name) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="ai-hint tiny muted">' + U.esc(Clova.modeInfo(cur).name) + ' 형식으로 정리합니다. ' +
+      (has ? '아래 단추를 누르면 이 기기에서 바로 만듭니다.' : '키를 넣으면 앱 안에서 바로 만들고, 키가 없으면 프롬프트를 복사해 무료 웹에 붙여넣습니다.') + '</div>' +
+      '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">' +
+      '<button class="btn sm ai-run" id="aiRun">✨ AI 정리</button>' +
+      '<button class="btn sm line" id="aiChat">🌐 ChatGPT로</button>' +
+      '<button class="btn sm line" id="aiGem">🌐 Gemini로</button></div>' +
+      (has ? '' : '<button class="linkbtn tiny" id="aiKeyGo" style="margin-top:6px">🔑 Gemini 무료 키 넣기 (설정)</button>') +
+      '<div class="ai-out" id="aiOut" hidden></div>' +
+      '<div class="tiny muted" id="aiHint2" style="margin-top:6px"></div>' +
+      '</div>';
+  }
+
+  function wireAi(editor, note, box) {
+    U.$$('.ai-mode', box).forEach(function (b) {
+      b.onclick = function () {
+        var m = b.getAttribute('data-ai');
+        setAiMode(m);
+        U.$$('.ai-mode', box).forEach(function (x) { x.classList.toggle('on', x === b); });
+        var hint = U.$('.ai-hint', box);
+        if (hint) hint.innerHTML = U.esc(Clova.modeInfo(m).name) + ' 형식으로 정리합니다.';
+      };
+    });
+    var goKey = U.$('#aiKeyGo', box);
+    if (goKey) goKey.onclick = function () {
+      box.hidden = true;
+      App.go('#/set');
+      U.toast('설정 화면의 「AI 정리 (Gemini 무료 키)」에서 키를 넣어 주세요');
+    };
+    U.$('#aiChat', box).onclick = function () { sendOut(editor, note, 'chatgpt'); };
+    U.$('#aiGem', box).onclick = function () { sendOut(editor, note, 'gemini'); };
+    U.$('#aiRun', box).onclick = function () { runAi(editor, note, box); };
+  }
+
+  function sendOut(editor, note, which) {
+    var text = (note && note.text) || '';
+    if (!String(text).trim()) { U.toast('먼저 받아쓰기나 설교 글을 적어 주세요'); return; }
+    Clova.sendTo(which, text, aiMode()).then(function (r) {
+      U.toast(r.ok
+        ? r.site + ' 창을 열었습니다. 붙여넣기(Ctrl+V)만 누르세요'
+        : '프롬프트를 복사하지 못했습니다. 다시 눌러 주세요');
+    });
+  }
+
+  /* AI 결과를 노트 맨 위에 넣고 이 기기에 저장한다 */
+  function insertAi(editor, note, txt, mode, box) {
+    var blk = Clova.block(txt, mode);
+    note.text = blk + (note.text || '');
+    note.aiSummary = { at: new Date().toISOString(), mode: mode, text: txt };
+    editor.dirty = true;
+    var ta = U.$('#kbText'), m = U.$('#edText');
+    if (ta) ta.value = note.text;
+    if (m) m.value = note.text;
+    Notes.autosave();
+    U.toast('AI 정리를 노트 맨 위에 넣었습니다');
+  }
+
+  function runAi(editor, note, box) {
+    var text = (note && note.text) || '';
+    if (!String(text).trim()) { U.toast('먼저 받아쓰기나 설교 글을 적어 주세요'); return; }
+    var out = U.$('#aiOut', box), hint = U.$('#aiHint2', box), btn = U.$('#aiRun', box);
+    if (!Clova.hasKey()) {
+      if (hint) hint.textContent = 'Gemini 무료 키가 없습니다. 「Gemini 무료 키 넣기」로 키를 넣거나, 프롬프트를 복사해 무료 웹(Gemini 창)에 붙여넣어 정리하세요.';
+      sendOut(editor, note, 'gemini');
+      return;
+    }
+    var mode = aiMode();
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 정리 중…'; }
+    if (out) { out.hidden = false; out.innerHTML = '<div class="ai-wait">AI가 ' + U.esc(Clova.modeInfo(mode).name) + ' 형식으로 정리하고 있습니다…</div>'; }
+    if (hint) hint.textContent = '';
+    Clova.ai({ text: text, mode: mode, onTry: function (model) {
+      if (out) out.innerHTML = '<div class="ai-wait">AI가 ' + U.esc(Clova.modeInfo(mode).name) + ' 형식으로 정리하고 있습니다… <span class="tiny">' + U.esc(model) + '</span></div>';
+    } }).then(function (r) {
+      if (btn) { btn.disabled = false; btn.textContent = '✨ AI 정리'; }
+      if (!r.ok) {
+        if (out) out.innerHTML = '<div class="rec-warn">' + U.esc(r.error || 'AI 정리에 실패했습니다') + '</div>' +
+          '<button class="btn sm line" id="aiFallback" style="margin-top:6px">그래도 ChatGPT로 보내기</button>';
+        var fb = U.$('#aiFallback', box);
+        if (fb) fb.onclick = function () { sendOut(editor, note, 'chatgpt'); };
+        return;
+      }
+      note.aiSummary = { at: r.at, mode: mode, text: r.text, model: r.model };
+      if (out) {
+        out.innerHTML = '<div class="ai-head"><b>✨ AI 정리 결과</b><span class="tiny muted">' +
+          U.esc(Clova.modeInfo(mode).name) + (r.model ? ' · ' + U.esc(r.model) : '') + '</span></div>' +
+          '<div class="ai-body">' + Clova.renderHtml(r.text) + '</div>' +
+          '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">' +
+          '<button class="btn sm" id="aiInsert">노트 맨 위에 넣기</button>' +
+          '<button class="btn sm line" id="aiCopy">복사</button></div>';
+        U.$('#aiInsert', box).onclick = function () { insertAi(editor, note, r.text, mode, box); };
+        U.$('#aiCopy', box).onclick = function () {
+          Clova.copy(r.text).then(function (ok) { U.toast(ok ? 'AI 정리를 복사했습니다' : '복사하지 못했습니다'); });
+        };
+      }
+      /* 노트에 바로 채운다(처음 한 번) */
+      if (!note.aiInserted) {
+        note.aiInserted = true;
+        insertAi(editor, note, r.text, mode, box);
+      }
+    });
+  }
+
   /* ── 패널 ───────────────────────────────────────────────────────────── */
   function open(editor, note) {
     var box = U.$('#sumPanel');
@@ -195,54 +318,56 @@
     if (!box.hidden) { box.hidden = true; return; }
     var res = analyze(note.text || '', note.refText || '');
     box.hidden = false;
+    var head = '<div class="rec-head"><span class="ttl">✨ 핵심 정리</span><span class="grow"></span>' +
+      (res.ok ? '<span class="tiny muted">' + res.chars.toLocaleString('ko-KR') + '자 · 문장 ' + res.sentenceCount + '</span>' : '') +
+      '<button class="kb-mini" id="sumClose">닫기</button></div>';
+    var local = '';
     if (!res.ok) {
-      box.innerHTML = '<div class="rec-head"><span class="ttl">✨ 핵심 정리</span><span class="grow"></span>' +
-        '<button class="kb-mini" id="sumClose">닫기</button></div>' +
-        '<div class="rec-warn">' + U.esc(res.message) + '</div>';
-      U.$('#sumClose').onclick = function () { box.hidden = true; };
-      return;
+      local = '<div class="rec-warn">' + U.esc(res.message) + '</div>';
+    } else {
+      note.summary = { at: res.at, picks: res.picks.map(function (x) { return clean(x.t); }),
+        keywords: res.keywords.map(function (k) { return k.w; }),
+        verses: res.verses.map(function (v) { return v.ref; }) };
+      local =
+        '<div class="sum-sec"><b>핵심 문장</b><ol class="sum-list">' +
+        res.picks.map(function (x) { return '<li>' + U.esc(clean(x.t)) + '</li>'; }).join('') +
+        '</ol></div>' +
+        (res.keywords.length ? '<div class="sum-sec"><b>핵심 단어</b><div class="sum-tags">' +
+          res.keywords.map(function (k) { return '<span class="sum-tag' + (k.key ? ' key' : '') + '">' + U.esc(k.w) +
+            '<i>' + k.n + '</i></span>'; }).join('') + '</div></div>' : '') +
+        (res.verses.length ? '<div class="sum-sec"><b>본문 구절</b><div class="sum-tags">' +
+          res.verses.map(function (v) { return '<button class="sum-tag vs" data-b="' + v.book + '" data-c="' + v.ch + '">' +
+            U.esc(v.ref) + '</button>'; }).join('') + '</div></div>' : '') +
+        '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">' +
+        '<button class="btn sm" id="sumInsert">노트 맨 위에 넣기</button>' +
+        '<button class="btn sm line" id="sumCopy">복사</button></div>' +
+        '<div class="tiny muted" style="margin-top:6px">이 기기에서 계산했습니다 — 돈이 드는 AI 서비스는 쓰지 않습니다.</div>';
     }
-    note.summary = { at: res.at, picks: res.picks.map(function (x) { return clean(x.t); }),
-      keywords: res.keywords.map(function (k) { return k.w; }),
-      verses: res.verses.map(function (v) { return v.ref; }) };
-    box.innerHTML =
-      '<div class="rec-head"><span class="ttl">✨ 핵심 정리</span><span class="grow"></span>' +
-      '<span class="tiny muted">' + res.chars.toLocaleString('ko-KR') + '자 · 문장 ' + res.sentenceCount + '</span>' +
-      '<button class="kb-mini" id="sumClose">닫기</button></div>' +
-      '<div class="sum-sec"><b>핵심 문장</b><ol class="sum-list">' +
-      res.picks.map(function (x) { return '<li>' + U.esc(clean(x.t)) + '</li>'; }).join('') +
-      '</ol></div>' +
-      (res.keywords.length ? '<div class="sum-sec"><b>핵심 단어</b><div class="sum-tags">' +
-        res.keywords.map(function (k) { return '<span class="sum-tag' + (k.key ? ' key' : '') + '">' + U.esc(k.w) +
-          '<i>' + k.n + '</i></span>'; }).join('') + '</div></div>' : '') +
-      (res.verses.length ? '<div class="sum-sec"><b>본문 구절</b><div class="sum-tags">' +
-        res.verses.map(function (v) { return '<button class="sum-tag vs" data-b="' + v.book + '" data-c="' + v.ch + '">' +
-          U.esc(v.ref) + '</button>'; }).join('') + '</div></div>' : '') +
-      '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">' +
-      '<button class="btn sm" id="sumInsert">노트 맨 위에 넣기</button>' +
-      '<button class="btn sm line" id="sumCopy">복사</button></div>' +
-      '<div class="tiny muted" style="margin-top:6px">이 기기에서 계산했습니다 — 돈이 드는 AI 서비스는 쓰지 않습니다.</div>';
-
+    box.innerHTML = head + local + aiSectionHtml();
     U.$('#sumClose').onclick = function () { box.hidden = true; };
-    U.$('#sumInsert').onclick = function () {
-      note.text = block(res) + (note.text || '');
-      editor.dirty = true;
-      var ta = U.$('#kbText'), m = U.$('#edText');
-      if (ta) ta.value = note.text;
-      if (m) m.value = note.text;
-      Notes.autosave();
-      U.toast('핵심 정리를 노트 맨 위에 넣었습니다');
-    };
-    U.$('#sumCopy').onclick = function () {
-      copy(block(res).trim()).then(function (ok) {
-        U.toast(ok ? '핵심 정리를 복사했습니다' : '복사하지 못했습니다');
-      });
-    };
-    U.$$('.sum-tag.vs', box).forEach(function (b) {
-      b.onclick = function () {
-        App.go('#/read/' + b.getAttribute('data-b') + '/' + b.getAttribute('data-c'));
+
+    if (res.ok) {
+      U.$('#sumInsert').onclick = function () {
+        note.text = block(res) + (note.text || '');
+        editor.dirty = true;
+        var ta = U.$('#kbText'), m = U.$('#edText');
+        if (ta) ta.value = note.text;
+        if (m) m.value = note.text;
+        Notes.autosave();
+        U.toast('핵심 정리를 노트 맨 위에 넣었습니다');
       };
-    });
+      U.$('#sumCopy').onclick = function () {
+        copy(block(res).trim()).then(function (ok) {
+          U.toast(ok ? '핵심 정리를 복사했습니다' : '복사하지 못했습니다');
+        });
+      };
+      U.$$('.sum-tag.vs', box).forEach(function (b) {
+        b.onclick = function () {
+          App.go('#/read/' + b.getAttribute('data-b') + '/' + b.getAttribute('data-c'));
+        };
+      });
+    }
+    wireAi(editor, note, box);
   }
 
   g.Sum = { analyze: analyze, open: open, block: block, copy: copy, sentences: sentences };
