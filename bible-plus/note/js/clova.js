@@ -293,22 +293,47 @@
   }
 
   /* ── ⑤ Gemini 무료 키 · 앱 안 정리 ─────────────────────────────────── */
+  /* 붙여넣을 때 딸려 오는 따옴표·공백·Bearer·key= 를 걷어낸다.
+     AI 스튜디오 키는 예전 AIza… 에서 지금은 AQ.… 로 발급된다. 둘 다 받는다. */
+  function normKey(k) {
+    var s = String(k == null ? '' : k).trim();
+    s = s.replace(/^["'`]+|["'`]+$/g, '');
+    s = s.replace(/^(bearer|key\s*=)\s*/i, '');
+    s = s.replace(/^["'`]+|["'`]+$/g, '');
+    s = s.replace(/[\s\u200b-\u200d\ufeff]/g, '');
+    return s;
+  }
+  /* 'AQ' · 'AIza' · 'other' · '' — 형식에 따라 안내를 고른다 */
+  function keyKind(k) {
+    k = normKey(k);
+    if (!k) return '';
+    if (/^AQ\./i.test(k)) return 'AQ';
+    if (/^AIza/i.test(k)) return 'AIza';
+    return 'other';
+  }
+  /* 키 모양인지: 20자 이상, 글자·숫자·. _ - 만 (AQ.… 도 AIza… 도 통과) */
+  function looksLikeKey(k) {
+    return /^[A-Za-z0-9_.\-]{20,300}$/.test(normKey(k));
+  }
+  var KEY_HINT = 'AQ.… 또는 AIza… (aistudio 에서 복사)';
+
   function getKey() {
-    try { return (localStorage.getItem(KEY_LS) || '').trim(); } catch (e) { return ''; }
+    try { return normKey(localStorage.getItem(KEY_LS) || ''); } catch (e) { return ''; }
   }
   function setKey(k) {
     try {
-      k = String(k == null ? '' : k).trim();
+      k = normKey(k);
       if (k) localStorage.setItem(KEY_LS, k); else localStorage.removeItem(KEY_LS);
       return true;
     } catch (e) { return false; }
   }
   function hasKey() { return !!getKey(); }
   function maskKey(k) {
-    k = k || getKey();
+    k = normKey(k || getKey());
     if (!k) return '';
-    if (k.length <= 10) return k.slice(0, 2) + '…';
-    return k.slice(0, 6) + '…' + k.slice(-4);
+    var head = keyKind(k) === 'AQ' ? 7 : 6;
+    if (k.length <= head + 4) return k.slice(0, 2) + '…';
+    return k.slice(0, head) + '…' + k.slice(-4);
   }
 
   /* 무료 등급에서 쓰는 Flash 모델 — 앞의 것부터 시도한다 */
@@ -327,8 +352,8 @@
       var j = JSON.parse(body);
       if (j && j.error && j.error.message) msg = j.error.message;
     } catch (e) { msg = String(body || '').slice(0, 120); }
-    if (status === 400 && /API key not valid|API_KEY_INVALID/i.test(msg)) {
-      return 'API 키가 올바르지 않습니다. aistudio.google.com/apikey 에서 다시 복사해 넣어 주세요.';
+    if ((status === 400 || status === 401) && /API key not valid|API_KEY_INVALID|ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED/i.test(msg)) {
+      return 'API 키가 올바르지 않습니다(AQ.… · AIza… 모두 됩니다). aistudio.google.com/apikey 에서 새 키를 복사해 다시 넣어 주세요.';
     }
     if (status === 403) return '이 키로는 쓸 수 없습니다(403). 키 제한·결제 설정을 확인해 주세요.';
     if (status === 404) return '모델을 찾지 못했습니다(404). 잠시 뒤 다시 시도해 주세요.';
@@ -337,22 +362,33 @@
     return 'AI 정리에 실패했습니다(' + status + ')' + (msg ? ': ' + msg : '');
   }
 
+  /* 키는 x-goog-api-key 머리글에 넣는다 — AQ.… 키의 공식 방식이고 AIza… 키도 그대로 된다.
+     (예전 ?key= 주소 방식은 AQ.… 키에서 401 로 막히는 사례가 있어 머리글을 먼저 쓴다.
+      머리글이 브라우저·웹뷰에서 막히면(CORS) 주소 방식으로 한 번 더 시도한다.) */
   function callModel(model, key, body, timeoutMs) {
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-      encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
-    var ctrl = null, timer = null;
-    try { ctrl = new AbortController(); } catch (e) {}
-    var opt = {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    };
-    if (ctrl) {
-      opt.signal = ctrl.signal;
-      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 45000);
+    var base = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+      encodeURIComponent(model) + ':generateContent';
+    function post(viaHeader) {
+      var opt = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      };
+      var url = base;
+      if (viaHeader) opt.headers['x-goog-api-key'] = key;
+      else url += '?key=' + encodeURIComponent(key);
+      var ctrl = null;
+      try { ctrl = new AbortController(); } catch (e) {}
+      if (ctrl) {
+        opt.signal = ctrl.signal;
+        setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 45000);
+      }
+      return fetch(url, opt);
     }
-    return fetch(url, opt).then(function (res) {
-      if (timer) clearTimeout(timer);
+    return post(true).catch(function (e) {
+      if (e && e.name === 'AbortError') throw e;
+      return post(false);              /* 머리글 방식이 막히면 주소 방식으로 한 번 더 */
+    }).then(function (res) {
       return res.text().then(function (t) {
         if (!res.ok) {
           var err = new Error(httpError(res.status, t));
@@ -371,7 +407,6 @@
         return out;
       });
     }, function (e) {
-      if (timer) clearTimeout(timer);
       if (e && e.name === 'AbortError') throw new Error('AI 응답이 너무 늦습니다. 잠시 뒤 다시 시도해 주세요.');
       throw new Error('AI 서버에 연결하지 못했습니다. 인터넷을 확인해 주세요.');
     });
@@ -474,6 +509,10 @@
     setKey: setKey,
     hasKey: hasKey,
     maskKey: maskKey,
+    normKey: normKey,
+    keyKind: keyKind,
+    looksLikeKey: looksLikeKey,
+    KEY_HINT: KEY_HINT,
     KEY_URL: KEY_URL,
     ai: ai,
     block: block,

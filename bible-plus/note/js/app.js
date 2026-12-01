@@ -413,9 +413,10 @@
 
       '<div class="card"><h3>✨ AI 정리 (Gemini 무료 키)</h3>' +
       '<div class="small muted" style="line-height:1.6">키를 넣으면 <b>✨ 핵심 정리 → ✨ AI 정리</b> 가 설교 <b>제목·본문·대지·핵심 적용·기도 제목</b>을 앱 안에서 바로 만듭니다.<br>' +
+      'AI 스튜디오에서 새로 발급되는 <b>AQ.…</b> 키와 예전 <b>AIza…</b> 키 모두 됩니다.<br>' +
       '키는 <b>이 기기 브라우저에만</b> 저장되고, 코드·서버·공유 링크에는 들어가지 않습니다.</div>' +
       '<div class="field" style="margin-top:8px"><label>Google Gemini API 키</label>' +
-      '<input class="input" id="stGem" type="password" autocomplete="off" spellcheck="false" placeholder="AIza… (aistudio 에서 복사)" value="' + U_.esc(g.Clova ? Clova.getKey() : '') + '"></div>' +
+      '<input class="input" id="stGem" type="password" autocomplete="off" spellcheck="false" placeholder="' + U_.esc(Clova.KEY_HINT) + '" value="' + U_.esc(g.Clova ? Clova.getKey() : '') + '"></div>' +
       '<div class="row" style="gap:8px"><button class="btn sm grow" id="stGemSave">키 저장</button>' +
       '<button class="btn sm line" id="stGemDel">지우기</button></div>' +
       '<div class="tiny muted mt8" id="stGemMsg">' + (g.Clova && Clova.hasKey() ? '저장됨: ' + U_.esc(Clova.maskKey()) : '아직 키가 없습니다 — 없이도 무료 웹 보내기는 그대로 됩니다') + '</div>' +
@@ -460,9 +461,9 @@
     };
     if (U_.$('#stGemSave')) {
       U_.$('#stGemSave').onclick = function () {
-        var v = (U_.$('#stGem').value || '').trim();
+        var v = Clova.normKey(U_.$('#stGem').value || '');
         if (!v) { U_.toast('키를 붙여넣어 주세요'); return; }
-        if (!/^[A-Za-z0-9_\-]{20,}$/.test(v)) { U_.toast('키 모양이 아닙니다. AIza… 로 시작하는 값을 넣어 주세요'); return; }
+        if (!Clova.looksLikeKey(v)) { U_.toast('키 모양이 아닙니다. AQ.… 또는 AIza… 로 시작하는 값을 넣어 주세요'); return; }
         Clova.setKey(v);
         U_.$('#stGem').value = Clova.getKey();
         U_.$('#stGemMsg').textContent = '저장됨: ' + Clova.maskKey() + ' · 이 기기에만 저장됩니다';
