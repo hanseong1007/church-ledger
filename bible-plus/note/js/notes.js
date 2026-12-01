@@ -309,6 +309,10 @@
     U.$('#edSave', el).onclick = function () { saveNow(true); };
     U.$('#edMore', el).onclick = moreSheet;
     U.$('#sRec', el).onclick = function () { if (window.Rec) Rec.open(editor, editor.note); };
+    if (editor.note.bookmarks && editor.note.bookmarks.length) {
+      var rbtn = U.$('#sRec', el);
+      if (rbtn) rbtn.textContent = '🎙️ 녹음·받아쓰기 · 🔖 ' + editor.note.bookmarks.length;
+    }
     U.$('#sSum', el).onclick = function () { if (window.Sum) Sum.open(editor, editor.note); };
     U.$('#sShare', el).onclick = function () { if (window.Share) Share.open(editor, editor.note); };
     U.$('#sHand', el).onclick = function () { if (window.Hand) Hand.open(editor.note); };
