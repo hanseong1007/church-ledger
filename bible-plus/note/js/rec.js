@@ -162,6 +162,10 @@
     setMode(pickMode(c), c);
     loadAudio();
     drawBms();
+    var sb0 = $('#sRec');
+    if (sb0 && Array.isArray(st.note.bookmarks) && st.note.bookmarks.length) {
+      sb0.textContent = '🎙️ 녹음·받아쓰기 · 🔖 ' + st.note.bookmarks.length;
+    }
   }
 
   /* ── 🔖 구간 북마크 ─────────────────────────────────────────────────── */
@@ -211,6 +215,9 @@
     var box = $('#recBms');
     if (!box || !st.note) return;
     var list = Array.isArray(st.note.bookmarks) ? st.note.bookmarks : [];
+    /* 노트 위 단추에도 북마크 개수를 보여 준다 */
+    var sb = $('#sRec');
+    if (sb) sb.textContent = '🎙️ 녹음·받아쓰기' + (list.length ? ' · 🔖 ' + list.length : '');
     if (!list.length) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
     box.innerHTML = '<div class="bm-head">🔖 북마크 ' + list.length + '개 <span class="tiny muted">— 누르면 그 위치로 갑니다</span></div>' +
