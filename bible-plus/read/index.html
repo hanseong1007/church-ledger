@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>통독 · 덕신 성경통독노트</title>
+<meta name="description" content="새한글성경·개역개정 66권 1,189장을 읽고 듣는 성경통독 앱">
+<meta name="theme-color" content="#3b5d44">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="성경통독노트">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script>window.__BIBLE_TEXT_BASE__ = '../text/';</script>
+<script src="../bridge.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- 로그인 -->
+  <section id="auth">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="mark">📖</div>
+        <div><h1>성경통독</h1><p>Cover to Cover Bible</p></div>
+      </div>
+      <div class="auth-sub">대한성서공회 <b>새한글성경</b>과 <b>개역개정</b>으로 66권 1,189장을 읽고, 듣고, 나눕니다.<br>가입 신청 후 관리자 승인을 받으면 시작할 수 있습니다.</div>
+      <div class="tabs">
+        <button id="authTabLogin" class="on" type="button">로그인</button>
+        <button id="authTabSignup" type="button">회원가입 신청</button>
+      </div>
+
+      <form id="loginForm" autocomplete="on">
+        <div class="row"><label class="f" for="li_id">아이디</label><input type="text" id="li_id" name="username" autocomplete="username" placeholder="아이디"></div>
+        <div class="row"><label class="f" for="li_pw">비밀번호</label><input type="password" id="li_pw" name="password" autocomplete="current-password" placeholder="비밀번호"></div>
+        <button class="btn full" id="li_btn" type="submit">로그인</button>
+      </form>
+
+      <form id="signupForm" class="hidden">
+        <div class="row"><label class="f" for="su_name">이름</label><input type="text" id="su_name" placeholder="홍길동"></div>
+        <div class="row"><label class="f" for="su_id">아이디</label><input type="text" id="su_id" placeholder="한글·영문·숫자 2~20자"></div>
+        <div class="row"><label class="f" for="su_pw">비밀번호 (6자 이상)</label><input type="password" id="su_pw" placeholder="6자 이상"></div>
+        <div class="row"><label class="f" for="su_org">소속 (부서·구역)</label><input type="text" id="su_org" placeholder="예: 3구역 / 교육부서"></div>
+        <div class="row"><label class="f" for="su_phone">연락처</label><input type="tel" id="su_phone" placeholder="010-0000-0000"></div>
+        <div class="row"><label class="f" for="su_note">하고 싶은 말 (선택)</label><input type="text" id="su_note" placeholder="관리자에게 한 마디"></div>
+        <button class="btn full" id="su_btn" type="submit">가입 신청하기</button>
+      </form>
+
+      <div id="authMsg" class="msg"></div>
+      <div class="auth-foot">덕신교회 성경통독 · 대한성서공회 새한글성경(2024)·개역개정(1998) 본문 사용<br>문의는 교회 관리자에게 해 주세요.</div>
+    </div>
+  </section>
+
+  <!-- 앱 -->
+  <div id="main" class="hidden">
+    <header class="topbar">
+      <div class="inner">
+        <div class="logo"><div class="mark">📖</div><span>성경통독</span></div>
+        <nav class="mainnav">
+          <button data-view="today">오늘</button>
+          <button data-view="plan">읽기 계획</button>
+          <button data-view="progress">통독 현황</button>
+          <button data-view="share">묵상·기도</button>
+          <button data-view="event">일정</button>
+          <button data-view="me">내 정보</button>
+        </nav>
+        <div class="planpick">
+          <select id="modePick" aria-label="개인 / 모임 전환"></select>
+          <select id="planPick" aria-label="대표 계획"></select>
+          <button class="iconbtn qbtn" data-act="search" aria-label="본문 검색" title="본문 검색">🔍</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-today" class="view"></section>
+      <section id="view-plan" class="view hidden"></section>
+      <section id="view-progress" class="view hidden"></section>
+      <section id="view-share" class="view hidden"></section>
+      <section id="view-event" class="view hidden"></section>
+      <section id="view-me" class="view hidden"></section>
+    </main>
+
+    <div id="reader" class="hidden" aria-hidden="true"></div>
+    <div id="modal" class="modal hidden"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script src="canon.js"></script>
+<script src="lunar.js"></script>
+<script src="plans.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function(){}); }
+/* 세로 화면 고정 — 설치 앱(standalone)과 지원 브라우저에서 */
+(function () {
+  function lock() {
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(function () {}); } catch (e) {}
+  }
+  lock();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) lock(); });
+})();
+</script>
+</body>
+</html>

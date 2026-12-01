@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<meta name="theme-color" content="#fff4ee">
+<meta name="description" content="덕신교회 주일학교·교육부서 통합 관리 — 출석, 주일보고, 알림장, 부서 일정">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="덕신교회 부서업무">
+<title>덕신교회 부서업무</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="root"></div>
+<div id="modalRoot" style="display:none"></div>
+<div id="toastWrap"></div>
+<script>window.__EDU_SYNC_URL__ = 'https://script.google.com/macros/s/AKfycbx6LAfuhJ_TnfcWdbBiyYJFxmAkyymAB3pSGFXQozoBGJNsmBZpGsM1NhG3ME5XgTzm/exec';</script>
+<script src="jszip.min.js"></script>
+<script src="sheet-import.js"></script>
+<script src="core.js"></script>
+<script src="ui.js"></script>
+<script src="features.js"></script>
+<script src="extra.js"></script>
+<script src="school.js"></script>
+<script src="ledger-report.js"></script>
+<script src="ledger-import.js"></script>
+<script src="plansheet.js"></script>
+<script src="report-form.js"></script>
+<script src="talent.js"></script>
+<script src="app.js"></script>
+<script>
+/* 오프라인·APK 캐시 (홈 화면/웹뷰에서도 열리도록) */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () { });
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
+<meta name="theme-color" content="#2b4a6f">
+<title>설교노트 · 덕신 성경통독노트</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/app.css">
+<script>window.__BIBLE_TEXT_BASE__ = '../text/';</script>
+<script src="../bridge.js"></script>
+<link rel="icon" href="icons/icon-192.png">
+</head>
+<body>
+
+<!-- ── 로그인 / 시작 ───────────────────────────────────────────── -->
+<div id="gate" class="gate">
+  <div class="gate-card">
+    <div class="gate-logo">📖</div>
+    <h1>덕신 성경통독노트</h1>
+    <p class="muted">성경 읽기 · 역본 비교 · 설교 필기 · 찬송가</p>
+    <div id="gateBody"></div>
+    <p class="tiny muted" style="margin-top:18px">덕신교회 · 대한성서공회 개역개정·새한글성경</p>
+  </div>
+</div>
+
+<!-- ── 본 화면 ─────────────────────────────────────────────────── -->
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <button class="tb-btn" id="btnBack" hidden aria-label="뒤로">‹</button>
+    <div class="tb-title" id="tbTitle">성경</div>
+    <div class="tb-acts" id="tbActs"></div>
+  </header>
+
+  <main id="view" class="view"></main>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-tab="read" class="tab on"><span>📖</span>성경</button>
+    <button data-tab="note" class="tab"><span>✍️</span>설교노트</button>
+    <button data-tab="hymn" class="tab"><span>🎵</span>찬송가</button>
+    <button data-tab="marks" class="tab"><span>🔖</span>내 기록</button>
+    <button data-tab="set" class="tab"><span>⚙️</span>설정</button>
+  </nav>
+</div>
+
+<div id="sheet" class="sheet-wrap" hidden><div class="sheet" id="sheetBody"></div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="data/hymns.js"></script>
+<script src="data/tunes.js"></script>
+<script src="js/canon.js"></script>
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/db.js"></script>
+<script src="js/marks.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/text.js"></script>
+<script src="js/versions.js"></script>
+<script src="js/reader.js"></script>
+<script src="js/notes.js"></script>
+<script src="js/rec.js"></script>
+<script src="js/sum.js"></script>
+<script src="js/share.js"></script>
+<script src="js/hand.js"></script>
+<script src="js/hymn.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
