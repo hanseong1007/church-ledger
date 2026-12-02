@@ -1602,13 +1602,22 @@
     });
   })();
 
-  /* 세로 모드 고정 — 설치 앱(standalone)과 지원 브라우저에서 */
+  /* 세로 모드 고정 — 설치 앱(standalone)·전용 APK에서 동작. 일반 브라우저 탭은 브라우저 정책상 막을 수 없습니다. */
   (function () {
     function lock() {
-      try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(function () {}); } catch (e) {}
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          var p = screen.orientation.lock('portrait');
+          if (p && p.catch) p.catch(function () {});
+        } else if (screen.lockOrientation) { screen.lockOrientation('portrait'); }
+        else if (screen.mozLockOrientation) { screen.mozLockOrientation('portrait'); }
+      } catch (e) {}
     }
     lock();
     document.addEventListener('visibilitychange', function () { if (!document.hidden) lock(); });
+    ['touchstart', 'click', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, function () { lock(); }, { once: true, passive: true });
+    });
   })();
 
   /* 검증용 */

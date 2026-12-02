@@ -66,5 +66,24 @@
 <script src="js/hymn.js"></script>
 <script src="js/extras.js"></script>
 <script src="js/app.js"></script>
+<!-- 세로 화면 고정 — 홈 화면에 추가한 앱(PWA)·전용 APK에서 동작. 일반 브라우저 탭은 브라우저 정책상 막을 수 없습니다. -->
+<script>
+(function () {
+  function lock() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        var p = screen.orientation.lock('portrait');
+        if (p && p.catch) p.catch(function () {});
+      } else if (screen.lockOrientation) { screen.lockOrientation('portrait'); }
+      else if (screen.mozLockOrientation) { screen.mozLockOrientation('portrait'); }
+    } catch (e) {}
+  }
+  lock();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) lock(); });
+  ['touchstart', 'click', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { lock(); }, { once: true, passive: true });
+  });
+})();
+</script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 /* 성경통독 서비스워커 — 화면은 네트워크 먼저(실패하면 캐시),
    본문 팩(text/…/책.bin)은 한 번 받으면 바뀌지 않으므로 캐시 먼저 */
-var CACHE = 'bible-nkt-v9';
+var CACHE = 'bible-nkt-v10';
 var TEXT_CACHE = 'bible-text-v1';
 var FILES = ['./', 'index.html', 'style.css', 'canon.js', 'lunar.js', 'plans.js', 'store.js', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 

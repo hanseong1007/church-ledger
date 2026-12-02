@@ -10,6 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="금전출납부">
 <meta name="description" content="교회·모임 금전출납부 — 수입·지출 기록, 영수증 사진 첨부, 월간·연간 보고서를 한 곳에서.">
 <meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231c6b4b'/%3E%3Cpath d='M17 19h13a5 5 0 0 1 5 5v23a4 4 0 0 0-4-4H17z' fill='none' stroke='white' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M47 19H34a5 5 0 0 0-5 5v23a4 4 0 0 1 4-4h14z' fill='none' stroke='%23e9c96a' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>금전출납부 · 교회·모임 수입지출 장부</title>
 <style>
@@ -4063,7 +4065,25 @@ textarea.inp{height:auto;min-height:64px;padding:10px 12px;line-height:1.5;resiz
 </script>
 <!-- DKP-BRIDGE-END -->
 
-
+<!-- 세로 화면 고정 — 홈 화면에 추가한 앱(PWA)·전용 APK에서 동작. 일반 브라우저 탭은 브라우저 정책상 막을 수 없습니다. -->
+<script>
+(function () {
+  function lock() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        var p = screen.orientation.lock('portrait');
+        if (p && p.catch) p.catch(function () {});
+      } else if (screen.lockOrientation) { screen.lockOrientation('portrait'); }
+      else if (screen.mozLockOrientation) { screen.mozLockOrientation('portrait'); }
+    } catch (e) {}
+  }
+  lock();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) lock(); });
+  ['touchstart', 'click', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { lock(); }, { once: true, passive: true });
+  });
+})();
+</script>
 
 </body>
 </html>

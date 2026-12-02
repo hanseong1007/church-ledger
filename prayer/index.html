@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#16273F">
 <meta name="description" content="덕신교회 공동체 중보기도문(한글 .hwpx)을 예배용 파워포인트(.pptx)로 바꾸고, 배경·글꼴을 다듬어 저장하는 도구. 모든 변환은 브라우저 안에서 이루어집니다.">
 <title>덕신교회 중보기도문 · HWPX → PPTX</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2316273F'/%3E%3Cpath d='M32 14v36M20 22h24' stroke='%23D8C08A' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M32 26c0 9-6.5 12-13 12 0-8 5.5-13 13-13zm0 0c0 9 6.5 12 13 12 0-8-5.5-13-13-13z' fill='%23D8C08A' opacity='.5'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -4551,7 +4553,25 @@ document.addEventListener('DOMContentLoaded', init);
 </script>
 <!-- DKP-BRIDGE-END -->
 
-
+<!-- 세로 화면 고정 — 홈 화면에 추가한 앱(PWA)·전용 APK에서 동작. 일반 브라우저 탭은 브라우저 정책상 막을 수 없습니다. -->
+<script>
+(function () {
+  function lock() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        var p = screen.orientation.lock('portrait');
+        if (p && p.catch) p.catch(function () {});
+      } else if (screen.lockOrientation) { screen.lockOrientation('portrait'); }
+      else if (screen.mozLockOrientation) { screen.mozLockOrientation('portrait'); }
+    } catch (e) {}
+  }
+  lock();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) lock(); });
+  ['touchstart', 'click', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { lock(); }, { once: true, passive: true });
+  });
+})();
+</script>
 
 </body>
 </html>

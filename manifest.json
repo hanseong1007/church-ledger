@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "금전출납부 — 교회·모임 수입지출 장부",
+  "short_name": "금전출납부",
+  "description": "교회·모임 금전출납부 — 수입·지출 기록, 영수증 사진 첨부, 월간·연간 보고서, 출납부표 인쇄",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#f4f1e9",
+  "theme_color": "#1c6b4b",
+  "categories": ["finance", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
