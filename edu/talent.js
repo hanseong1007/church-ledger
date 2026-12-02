@@ -68,7 +68,7 @@ function talentGrantHtml(deptId, w) {
   const date = talentDate();
   const items = talentItems(deptId, talentYear());
   const cls = V.talCls || '';
-  const list = cls ? studentsOfClassIn(cls, talentYear()).filter(s => s.deptId === deptId) : studentsOfDept(deptId);
+  const list = sortStudentsByAgeThenName(cls ? studentsOfClassIn(cls, talentYear()).filter(s => s.deptId === deptId) : studentsOfDept(deptId));
   const classes = classesOfDept(deptId);
   let h = '<div class="card flat" style="padding:12px"><div class="daybar"><button class="icon-btn" data-act="tal-date-move" data-v="-7">‹</button><input type="date" id="talDate" value="' + esc(date) + '" data-change="tal-date"><button class="icon-btn" data-act="tal-date-move" data-v="7">›</button></div>';
   if (classes.length) h += '<div class="row wrap" style="gap:6px;margin-top:8px"><button class="chip big ' + (!cls ? 'coral' : 'gray') + '" data-act="tal-cls" data-id="">전체</button>' + classes.map(c => '<button class="chip big ' + (c.id === cls ? 'coral' : 'gray') + '" data-act="tal-cls" data-id="' + esc(c.id) + '">' + esc(c.name) + '</button>').join('') + '</div>';
@@ -129,7 +129,7 @@ function talentLedgerRows(deptId, year) {
   return studs.map(s => {
     const t = talentTotals(s.id, year);
     return { s: s, t: t, items: items, cls: (classById(s.classId) || {}).name || '' };
-  }).sort((a, b) => a.s.name.localeCompare(b.s.name, 'ko'));
+  }).sort((a, b) => studentAgeNameCmp(a.s, b.s));
 }
 function talentLedgerHtml(deptId) {
   const y = talentYear();
@@ -277,7 +277,7 @@ function talentRuleFromPlan() {
 function talentSpendModal(sid) {
   if (!talentCanWrite()) return toast('달란트 사용을 기록할 권한이 없습니다', 'err');
   const deptId = talentDeptId();
-  const studs = studentsOfDept(deptId);
+  const studs = sortStudentsByAgeThenName(studentsOfDept(deptId));
   if (!studs.length) return toast('이 부서에 학생이 없습니다', 'err');
   const sel = sid || (studs[0] || {}).id;
   let h = '<div class="field"><label>학생</label><select id="tsStudent">' + studs.map(s => '<option value="' + esc(s.id) + '"' + (s.id === sel ? ' selected' : '') + '>' + esc(s.name) + ' (' + esc((classById(s.classId) || {}).name || '반 미지정') + ')</option>').join('') + '</select></div>';

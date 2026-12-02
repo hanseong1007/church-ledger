@@ -155,7 +155,7 @@ function linkedParents(deptId) {
   return (V.parentAccts || []).filter(a => parentInDept(a, deptId)).filter(a => kidsOfAccount(a).length > 0);
 }
 function studentsWithoutParent(deptId) {
-  return studentsOfDept(deptId).filter(s => !hasGuardian(s));
+  return sortStudentsByAgeThenName(studentsOfDept(deptId).filter(s => !hasGuardian(s)));
 }
 
 function childLinkCard(deptId) {
@@ -187,7 +187,7 @@ function childLinkModal(opts) {
     let h = '<div class="banner sky"><b>' + esc(a.rec.name) + '</b> (@' + esc(a.rec.id) + ') 님의 자녀를 골라 주세요.</div>';
     h += '<div class="field"><label>학생 (여러 명 선택 가능)</label><div class="row wrap" style="gap:6px">';
     const vis = visibleDepts().map(d => d.id);
-    const list = (S.state.students || []).filter(s => !s._del && inYear(s) && vis.indexOf(s.deptId) >= 0);
+    const list = sortStudentsByAgeThenName((S.state.students || []).filter(s => !s._del && inYear(s) && vis.indexOf(s.deptId) >= 0));
     if (!list.length) h += '<span class="muted">등록된 학생이 없습니다. 반·학생에서 먼저 등록하세요.</span>';
     list.forEach(s => {
       const on = V.childEdit.sids.indexOf(s.id) >= 0;
@@ -740,13 +740,11 @@ function annualData(year, deptIds) {
   (S.state.departments || []).forEach((d, i) => { deptOrder[d.id] = d.order || i; });
   const studs = [];
   (deptIds || []).forEach(did => studentsOfDeptIn(did, year).forEach(s => studs.push(s)));
+  /* 부서 묶음(부서 순서)은 그대로 두고, 부서 안에서는 나이 적은 순 → 이름 가나다순 */
   studs.sort((a, b) => {
     const da = deptOrder[a.deptId] || 0, db = deptOrder[b.deptId] || 0;
     if (da !== db) return da - db;
-    const ca = classById(a.classId), cb = classById(b.classId);
-    const oa = ca ? (ca.order || 0) : 999, ob = cb ? (cb.order || 0) : 999;
-    if (oa !== ob) return oa - ob;
-    return String(a.name).localeCompare(String(b.name), 'ko');
+    return studentAgeNameCmp(a, b);
   });
   const map = {};
   (S.state.attendance || []).forEach(a => { if (!a._del && a.studentId) map[a.date + '|' + a.studentId] = a.status; });

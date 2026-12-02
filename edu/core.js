@@ -577,6 +577,25 @@ function studentsOfDept(deptId) { return studentsOfDeptIn(deptId, curYear()); }
 function studentsOfClass(classId) { return studentsOfClassIn(classId, curYear()); }
 function classesOfDept(deptId) { return classesOfDeptIn(deptId, curYear()); }
 function allStudentsIn(year) { return (S.state.students || []).filter(s => !s._del && s.active !== false && recYear(s) === Number(year)); }
+
+/* ---------------- 학생 정렬 — 나이 적은 순 → 이름 가나다순 ----------------
+   사용자 지시(2026-12-02): 출석부를 만들거나 보여 줄 때, 인쇄·내려받기 할 때
+   어느 경우든 ① 나이가 적은 순 ② 이름 가나다순으로 나열합니다.
+   · 나이는 생년월일의 연도(한국 나이 기준)로 봅니다 → 태어난 해가 늦을수록(어릴수록) 앞.
+   · 생년월일이 없는 학생은 이름 가나다순으로 맨 뒤에 둡니다.
+   학생 명단을 화면·표·인쇄·CSV 어디에 넣든 아래 두 함수를 거치게 해 주세요. */
+function studentAgeNameCmp(a, b) {
+  const ya = birthYearOf(a), yb = birthYearOf(b);
+  if (ya !== yb) {
+    if (!ya) return 1;
+    if (!yb) return -1;
+    return yb - ya;                     /* 어린 학생이 앞 */
+  }
+  return String((a && a.name) || '').localeCompare(String((b && b.name) || ''), 'ko');
+}
+function sortStudentsByAgeThenName(list) {
+  return (list || []).slice().sort(studentAgeNameCmp);
+}
 function peopleOf(uid) { return (S.state.people || {})[uid] || null; }
 function nameOfUid(uid) { const p = peopleOf(uid); return p ? p.name : '(알 수 없음)'; }
 

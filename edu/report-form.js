@@ -335,7 +335,7 @@ function parentChipItems(deptId) {
   const out = [];
   const seen = {};
   classesOfDept(deptId).forEach(c => {
-    studentsOfClass(c.id).forEach(s => {
+    sortStudentsByAgeThenName(studentsOfClass(c.id)).forEach(s => {
       const names = parentNamesOf(s);
       const named = names.length > 0;
       if (!named) names.push(String(s.name || '') + ' 부모님');

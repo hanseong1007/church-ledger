@@ -291,7 +291,7 @@ function promoteRows(year) {
     if (target === 'graduate') { out.push({ s: s, age: age, label: gradeLabelOfAge(age), target: 'graduate', cur: s.deptId }); return; }
     if (target !== s.deptId) out.push({ s: s, age: age, label: gradeLabelOfAge(age), target: target, cur: s.deptId });
   });
-  return out;
+  return out.sort((a, b) => studentAgeNameCmp(a.s, b.s));
 }
 function promoDefault(row) {
   if (!row.age) return 'keep';

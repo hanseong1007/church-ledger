@@ -85,8 +85,8 @@ function myChildren() {
   const ids = S.me.students || [];
   const pids = {};
   (S.state.students || []).forEach(s => { if (s && ids.indexOf(s.id) >= 0) pids[s.personId || s.id] = 1; });
-  return (S.state.students || []).filter(s => !s._del && inYear(s) &&
-    (ids.indexOf(s.id) >= 0 || guardianIdsOf(s).indexOf(uid) >= 0 || !!pids[s.personId || s.id]));
+  return sortStudentsByAgeThenName((S.state.students || []).filter(s => !s._del && inYear(s) &&
+    (ids.indexOf(s.id) >= 0 || guardianIdsOf(s).indexOf(uid) >= 0 || !!pids[s.personId || s.id])));
 }
 function parentRoleKeyOf() {
   const hit = myRoleDefs().find(r => roleDef(r.key).base === 'parent');
@@ -99,9 +99,9 @@ function myStudents() {
   if (base === 'parent') return myChildren();
   if (base === 'teacher') {
     const cls = S.me.classes || [];
-    return (S.state.students || []).filter(s => !s._del && inYear(s) && cls.indexOf(s.classId) >= 0);
+    return sortStudentsByAgeThenName((S.state.students || []).filter(s => !s._del && inYear(s) && cls.indexOf(s.classId) >= 0));
   }
-  return allStudentsIn(curYear());
+  return sortStudentsByAgeThenName(allStudentsIn(curYear()));
 }
 
 function myClassList() {
@@ -452,7 +452,7 @@ function attendanceView() {
         cls.map(c => '<button class="chip big ' + (c.id === V.cls ? 'coral' : 'gray') + '" data-act="pick-cls" data-id="' + esc(c.id) + '">' + esc(c.name) + '</button>').join('') + '</div>';
     }
 
-    const studs = (V.cls ? studentsOfClass(V.cls) : studentsOfDept(dept.id));
+    const studs = sortStudentsByAgeThenName(V.cls ? studentsOfClass(V.cls) : studentsOfDept(dept.id));
     const c = deptCounts(dept.id, V.date);
     h += '<div class="stat-grid" style="margin-bottom:12px">';
     h += '<div class="stat enroll"><b>' + c.enrolled + '</b><span>재적</span></div>';
@@ -528,7 +528,7 @@ function attendanceView() {
   h += '<button class="btn block" style="margin-bottom:10px" data-act="nav" data-screen="stats">📊 부서별 비교·연간 통합 출결표 보기</button>';
   depts.forEach(d => {
     const c = deptCounts(d.id, V.date);
-    const studs = studentsOfDept(d.id);
+    const studs = sortStudentsByAgeThenName(studentsOfDept(d.id));
     h += '<div class="card"><h3>' + esc(d.emoji || '') + ' ' + esc(d.name) + '<span class="sp"></span><small>재적 ' + c.enrolled + ' · 출석 ' + c.present + ' · 결석 ' + c.absent + (c.none ? ' · 미체크 ' + c.none : '') + '</small></h3>';
     if (!studs.length) h += '<p class="muted" style="margin:0">등록된 학생이 없습니다.</p>';
     else {
@@ -771,7 +771,7 @@ function reportWriteView() {
 /* 자동 기입용 — 결석자·신입 */
 function absentRowsOf(deptId, date) {
   const out = [];
-  studentsOfDept(deptId).forEach(s => {
+  sortStudentsByAgeThenName(studentsOfDept(deptId)).forEach(s => {
     const a = attOf(date, s.id);
     if (a && a.status === 'absent') out.push({ name: s.name, cls: (classById(s.classId) || {}).name || '반 미지정', reason: a.reason || '' });
   });
@@ -780,7 +780,7 @@ function absentRowsOf(deptId, date) {
 function newcomerRowsOf(deptId, date) {
   const out = [];
   const from = ymd(new Date(parseYmd(date).getTime() - 56 * 86400000));
-  studentsOfDept(deptId).forEach(s => {
+  sortStudentsByAgeThenName(studentsOfDept(deptId)).forEach(s => {
     const a = attOf(date, s.id);
     const attended = a && (a.status === 'present' || a.status === 'excused');
     if (!attended) return;
@@ -880,9 +880,9 @@ function membersView() {
 
   h += '<button class="btn block" data-act="new-class" data-dept="' + esc(dept.id) + '">＋ ' + esc(dept.name) + ' 반 추가</button>';
 
-  const unassigned = studentsOfDept(dept.id).filter(s => !s.classId || !cls.some(c => c.id === s.classId));
+  const unassigned = sortStudentsByAgeThenName(studentsOfDept(dept.id).filter(s => !s.classId || !cls.some(c => c.id === s.classId)));
   cls.forEach(c => {
-    const studs = studentsOfClass(c.id);
+    const studs = sortStudentsByAgeThenName(studentsOfClass(c.id));
     const teachers = teachersOfClass(c).map(t => t.name).join(', ');
     h += '<div class="card" style="margin-top:12px"><h3>' + esc(c.name) + ' <small>' + studs.length + '명' + (teachers ? ' · ' + esc(teachers) : '') + '</small><span class="sp"></span><button class="btn sm" data-act="edit-class" data-id="' + esc(c.id) + '">반 수정</button></h3>';
     h += '<div class="list">';
@@ -1134,7 +1134,7 @@ function noticeModal(n) {
     h += '<div class="divider"></div><div class="row"><b style="font-size:13px">확인 ' + readers.length + '명</b><span class="sp"></span>';
     h += '<button class="btn sm" data-act="del-notice" data-id="' + esc(n.id) + '">삭제</button></div>';
     if (readers.length) h += '<div class="muted" style="margin-top:6px">' + esc(readers.map(u => nameOfUid(u)).join(', ')) + '</div>';
-    const kids = studentsOfDept(n.deptId).filter(s => !n.classId || s.classId === n.classId);
+    const kids = sortStudentsByAgeThenName(studentsOfDept(n.deptId).filter(s => !n.classId || s.classId === n.classId));
     const unread = kids.filter(s => s.guardianPhone && guardianIdsOf(s).length && !guardianIdsOf(s).some(u => (n.reads || {})[u]));
     if (unread.length) {
       h += '<div class="sect-title">아직 확인하지 않은 보호자 ' + unread.length + '명</div><div class="list">';
@@ -1176,7 +1176,7 @@ function userModal(acct) {
   h += '<div class="field"><label>담당 부서</label>' + deptChecks(rec.depts) + '<div class="hint">목회자·관리자는 지정하지 않으면 전체 부서를 봅니다.</div></div>';
   h += '<div class="field"><label>담당 반</label><div class="row wrap" id="uClassBox" style="gap:6px">' + userClassChips(rec.classes) + '</div><div class="hint">담당 부서를 먼저 고르면 그 부서의 반만 나옵니다.</div></div>';
   h += '<div class="field"><label>자녀 연결 (학부모용)</label><div class="row wrap" style="gap:6px">';
-  const studs = (S.state.students || []).filter(s => !s._del && inYear(s));
+  const studs = sortStudentsByAgeThenName((S.state.students || []).filter(s => !s._del && inYear(s)));
   if (!studs.length) h += '<span class="muted">등록된 학생이 없습니다.</span>';
   studs.slice(0, 60).forEach(s => { const on = (rec.students || []).indexOf(s.id) >= 0; h += '<button type="button" class="chip big ' + (on ? 'coral' : 'gray') + '" data-act="toggle-student" data-id="' + esc(s.id) + '">' + esc(s.name) + '</button>'; });
   h += '</div></div>';
@@ -1264,7 +1264,7 @@ function bulkClassModal(deptId) {
   if (!can('member.manage')) return toast('반·학생을 고칠 권한이 없습니다', 'err');
   const cls = classesOfDept(deptId);
   if (!cls.length) return toast('이 부서에 반이 없습니다. 먼저 반을 만들어 주세요', 'err');
-  const studs = studentsOfDept(deptId).filter(s => !s.classId || !cls.some(c => c.id === s.classId));
+  const studs = sortStudentsByAgeThenName(studentsOfDept(deptId).filter(s => !s.classId || !cls.some(c => c.id === s.classId)));
   if (!studs.length) return toast('반 미지정 학생이 없습니다', 'err');
   V.bulkClass = { deptId: deptId, clsId: cls[0].id, sids: studs.map(s => s.id) };
   const d = deptById(deptId) || {};

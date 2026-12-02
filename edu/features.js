@@ -306,7 +306,7 @@ function approveModal(uid) {
   h += '<div class="field"><label>생일 ' + (ap.birthType === 'lunar' ? '(음력)' : '(양력)') + ' · 부서 일정에 자동 등록</label><input id="apBirth" type="date" value="' + esc(ap.birth || '') + '"></div>';
   h += '<div class="field"><label>담당 부서</label><div class="row wrap" style="gap:6px">' + depts.map(d => '<button type="button" class="chip big ' + (V.apprEdit.depts.indexOf(d.id) >= 0 ? 'coral' : 'gray') + '" data-act="appr-dept" data-id="' + esc(d.id) + '">' + esc((d.emoji || '') + ' ' + d.name) + '</button>').join('') + '</div></div>';
   h += '<div class="field"><label>담당 반</label><div class="row wrap" id="apClsBox" style="gap:6px">' + approveClassChips() + '</div><div class="hint">고른 담당 부서의 반만 보입니다.</div></div>';
-  const stus = (S.state.students || []).filter(s => !s._del && inYear(s));
+  const stus = sortStudentsByAgeThenName((S.state.students || []).filter(s => !s._del && inYear(s)));
   if (stus.length) {
     h += '<div class="field"><label>자녀 연결 (학부모)</label><div class="row wrap" style="gap:6px">';
     stus.slice(0, 40).forEach(s => {
@@ -1129,7 +1129,7 @@ function integratedStatsHtml(ym, depts, withAnnual) {
     else {
       h += '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>부서</th><th>반</th><th>이름</th><th>생일</th><th class="num">출석</th><th class="num">결석</th><th class="num">인정</th><th class="num">출석률</th></tr></thead><tbody>';
       depts.forEach(d => {
-        studentsOfDeptIn(d.id, Number(String(ym).slice(0, 4))).forEach(s => {
+        sortStudentsByAgeThenName(studentsOfDeptIn(d.id, Number(String(ym).slice(0, 4)))).forEach(s => {
           const rs = rowsAll.filter(a => a.studentId === s.id);
           const p = rs.filter(a => a.status === 'present').length, ab = rs.filter(a => a.status === 'absent').length, ex = rs.filter(a => a.status === 'excused').length;
           const t = p + ab + ex;
@@ -1215,12 +1215,7 @@ function periodRoster(r, depts) {
   });
   const groups = [];
   (depts || []).forEach(d => {
-    const studs = studentsOfDeptIn(d.id, r.year).slice().sort((a, b) => {
-      const ca = classById(a.classId), cb = classById(b.classId);
-      const oa = ca ? (ca.order || 0) : 999, ob = cb ? (cb.order || 0) : 999;
-      if (oa !== ob) return oa - ob;
-      return String(a.name).localeCompare(String(b.name), 'ko');
-    });
+    const studs = sortStudentsByAgeThenName(studentsOfDeptIn(d.id, r.year));
     if (!studs.length) return;
     groups.push({ dept: d, studs: studs });
   });
@@ -1491,7 +1486,7 @@ function statsView() {
     return h;
   }
 
-  const studs = V.statCls ? studentsOfClass(V.statCls) : studentsOfDept(dept.id);
+  const studs = sortStudentsByAgeThenName(V.statCls ? studentsOfClass(V.statCls) : studentsOfDept(dept.id));
   const rows = (S.state.attendance || []).filter(a => !a._del && !a.staff && monthKeyOf(a.date) === ym && a.deptId === dept.id && (!V.statCls || a.classId === V.statCls));
   const dates = Array.from(new Set(rows.map(a => a.date))).sort();
   const perStudent = studs.map(s => {
@@ -1555,7 +1550,7 @@ function statsView() {
 function printStats() {
   const ym = statState();
   const dept = deptById(V.statDept) || {};
-  const studs = V.statCls ? studentsOfClass(V.statCls) : studentsOfDept(V.statDept);
+  const studs = sortStudentsByAgeThenName(V.statCls ? studentsOfClass(V.statCls) : studentsOfDept(V.statDept));
   const rows = (S.state.attendance || []).filter(a => !a._del && !a.staff && monthKeyOf(a.date) === ym && a.deptId === V.statDept && (!V.statCls || a.classId === V.statCls));
   const w = window.open('', '_blank');
   if (!w) return toast('팝업이 차단되었습니다', 'err');
