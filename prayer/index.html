@@ -1462,7 +1462,8 @@ function paintMotifs(ctx, W, H, m, v, rand) {
 const XMAS_TPL = {
   idx: 3,
   name: '빨강 클래식 크리스마스',
-  desc: '빨강 타탄 체크 · 크림 카드 · 리본·포인세티아·종 장식'
+  desc: '빨강 타탄 체크 · 크림 카드 · 리본·포인세티아·종 장식',
+  verseColor: '#6B6656'   // 주제 말씀은 제목보다 한결 차분한 톤으로
 };
 const XP = {
   base: '#8E2128', deep: '#551016', mid: '#AC3538', hi: '#C45655',
@@ -2533,6 +2534,13 @@ function slideKindName(kind) {
   return { title: '표지', opening: '여는 기도', closing: '마무리 기도', body: '기도' }[kind] || '기도';
 }
 
+/* 표지 주제 말씀 색 — 크리스마스 템플릿은 제목(빨강)과 다른 차분한 톤 */
+function verseColorOf(t) {
+  const d = state.ws && state.ws.design;
+  if (d && d.variant === XMAS_IDX && XMAS_TPL.verseColor) return XMAS_TPL.verseColor;
+  return t.color;
+}
+
 /* 슬라이드 하나의 텍스트 배치 정보를 만든다 (미리보기·PPTX 공용) */
 function layoutSlide(slide, month, area) {
   const A = area || state.ws.areas;
@@ -2546,7 +2554,7 @@ function layoutSlide(slide, month, area) {
     out.scales.title = ts; out.scales.verse = vs;
     out.rule = GEO.title.rule;
     out.items.push({ box: GEO.title.title, text: slide.text || month.title || '', size: t.size * ts, font: t.font, bold: t.bold, italic: t.italic, color: t.color, align: 'center', spacing: LINE.title, anchor: 'middle' });
-    out.items.push({ box: GEO.title.verse, text: month.verse || '', size: verseSize * vs, font: t.font, bold: false, italic: t.italic, color: t.color, align: 'center', spacing: LINE.verse, kl: true });
+    out.items.push({ box: GEO.title.verse, text: month.verse || '', size: verseSize * vs, font: t.font, bold: false, italic: t.italic, color: verseColorOf(t), align: 'center', spacing: LINE.verse, kl: true });
   } else if (slide.kind === 'opening' || slide.kind === 'closing') {
     const t = A.part;
     out.items.push({ box: GEO.part.body, text: slide.text || '', size: t.size, font: t.font, bold: t.bold, italic: t.italic, color: t.color, align: 'justify', spacing: LINE.part, kl: true });
@@ -2798,7 +2806,7 @@ async function buildPptx() {
       setShapeGeom(d, 't_title', GEO.title.title);
       setShapeGeom(d, 't_verse', GEO.title.verse);
       setShapeText(d, 't_title', s.text || month.title || '', { size: t.size * k(sc.title), bold: t.bold, italic: t.italic, color: t.color, font: t.font, align: 'center', spacing: LINE.title, anchor: 'middle' });
-      setShapeText(d, 't_verse', month.verse || '', { size: Math.round(t.size * 0.45 * 10) / 10 * k(sc.verse), bold: false, italic: t.italic, color: t.color, font: t.font, align: 'center', spacing: LINE.verse });
+      setShapeText(d, 't_verse', month.verse || '', { size: Math.round(t.size * 0.45 * 10) / 10 * k(sc.verse), bold: false, italic: t.italic, color: verseColorOf(t), font: t.font, align: 'center', spacing: LINE.verse });
       return serXml(d);
     }
     if (s.kind === 'opening' || s.kind === 'closing') {
