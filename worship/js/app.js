@@ -267,7 +267,7 @@
     $$('#keyBtns button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === (s.target || s.key)); });
     $('#origKeySel').value = s.key || 'C';
     $('#targetKeySel').value = s.target || s.key || 'C';
-    if ($('#sKey')) $('#sKey').value = s.key || 'C';
+    if ($('#sKey')) $('#sKey').value = s.target || s.key || 'C';
     if ($('#capoSel')) $('#capoSel').value = String(Number(s.capo) || 0);
     SE.setOpts({ semis: semis, mode: spellChoice(), keyMode: (C.parseKey(base) || { mode: 'sharp' }).mode });
     updateCapoTargetOptions();
@@ -1239,6 +1239,19 @@
     var ok = await checkAccess();
     state.ready = true;
     if (!ok) return;
+    /* 처음 여는 분께 한 번만 사용법을 보여 준다 */
+    if (!localStorage.getItem('worship.guide.v1')) {
+      try { localStorage.setItem('worship.guide.v1', '1'); } catch (e) {}
+      modal({
+        title: '🎵 찬양 악보·PPT 사용법',
+        body: '<div style="font-size:13.5px;line-height:1.75;color:#3a4453">' +
+          '<p style="margin:0 0 10px"><b>① 악보 전조</b> — <b>악보 불러오기</b>로 사진·PDF를 올리고, <b>AI로 코드·가사 읽기</b>를 누르면 코드 자리를 찾아 줍니다. 오른쪽에서 <b>키</b>를 고르면 한 번에 옮겨집니다.</p>' +
+          '<p style="margin:0 0 10px"><b>② 가사 → PPT</b> — 가사를 붙여넣고 <b>#1절 #후렴</b>처럼 구간을 적은 뒤, 구간을 눌러 <b>송폼 순서</b>를 만듭니다. <b>이 곡 PPTX 만들기</b>로 예배용 파일이 나옵니다.</p>' +
+          '<p style="margin:0 0 10px"><b>③ 콘티</b> — 여러 곡을 담아 한 번에 PPTX로 만들고, 그대로 <b>전체화면 송출</b>할 수 있습니다.</p>' +
+          '<p style="margin:0"><b>④ 기기 간 동기화</b> — 설정에서 <b>동기화 암호</b>를 정하면 곡·콘티가 암호화되어 다른 기기와 이어집니다.</p></div>',
+        okText: '시작하기', cancelText: '닫기'
+      });
+    }
     /* 포털 통합 비밀번호가 이 기기에 봉인돼 있으면 그대로 동기화에 연결한다 */
     portalPassword().then(async function (pp) {
       if (!pp) return;
