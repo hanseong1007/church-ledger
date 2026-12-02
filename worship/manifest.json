@@ -1,0 +1,17 @@
+{
+  "name": "덕신교회 찬양 · 악보 전조 · PPT",
+  "short_name": "찬양 악보",
+  "description": "악보 코드 전조와 예배용 가사 PPTX를 한 곳에서 만듭니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101b31",
+  "theme_color": "#101b31",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

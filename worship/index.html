@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b31">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="찬양 악보 PPT">
+<title>🎵 찬양 · 악보 전조 · PPT | 덕신교회</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+
+<header class="top">
+  <a class="home" href="../portal/?stay=1" title="교회 통합 포털로 돌아가기"><span aria-hidden="true">🏠</span> 교회포털</a>
+  <div class="brand">🎵 찬양 악보·PPT <small>전조 · 가사 슬라이드</small></div>
+  <div class="spacer"></div>
+  <button class="chip" id="btnSyncTop" type="button" title="기기 간 동기화 상태">↻ <span id="syncTopTxt">동기화</span></button>
+  <span class="me" id="me"></span>
+</header>
+
+<nav class="tabs" aria-label="화면 전환">
+  <button type="button" data-tab="score" class="on">🎼 악보 전조</button>
+  <button type="button" data-tab="lyrics">📝 가사 → PPT</button>
+  <button type="button" data-tab="conti">📋 콘티</button>
+  <button type="button" data-tab="set">⚙️ 설정</button>
+</nav>
+
+<main>
+  <!-- ══════════ 악보 전조 ══════════ -->
+  <section class="tabpane on" id="tab-score">
+    <div class="card no-print">
+      <div class="row">
+        <label class="btn primary" for="fScore">📂 악보 불러오기 (사진·PDF)</label>
+        <input type="file" id="fScore" accept="image/*,application/pdf" multiple hidden>
+        <button class="btn gold" id="btnAi" type="button">🤖 AI로 코드·가사 읽기</button>
+        <button class="btn" id="btnAddBox" type="button">➕ 코드 박스 추가</button>
+        <button class="btn" id="btnPen" type="button">✏️ 펜 메모</button>
+        <button class="btn" id="btnUndo" type="button" title="실행 취소 (Ctrl+Z)">↩︎ 되돌리기</button>
+        <div class="spacer" style="flex:1"></div>
+        <button class="btn" id="btnPng" type="button">🖼 PNG 저장</button>
+        <button class="btn" id="btnPrint" type="button">🖨 A4 인쇄 / PDF</button>
+      </div>
+      <p class="hint" style="margin-top:8px" id="fileInfo">악보 사진이나 PDF를 올리면 원본 위에 코드가 그려집니다. 코드를 탭해 고치고, 원하는 키로 한 번에 옮기세요.</p>
+    </div>
+
+    <div class="scoregrid">
+      <div class="stagewrap">
+        <div class="stage" id="stage">
+          <div class="empty" id="stageEmpty">
+            <div class="big">🎼</div>
+            <b>악보를 불러와 주세요</b>
+            <span class="hint">사진(JPG·PNG) 또는 PDF · 여러 장도 됩니다.<br>AI 키를 넣어 두면 코드 위치와 가사까지 자동으로 읽어 옵니다.</span>
+          </div>
+        </div>
+        <div class="pages" id="pageTabs"></div>
+      </div>
+
+      <aside class="side">
+        <div class="card">
+          <h2>🎹 전조 <span class="tag" id="keyTag">키</span></h2>
+          <div class="keynow">
+            <div class="k" id="keyNowK">–</div>
+            <div class="d" id="keyNowD">악보를 올리면 원곡 키를 적어 주세요.</div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn small" id="semiMinus" type="button">− 반음</button>
+            <b class="grow" id="semiVal" style="text-align:center">0</b>
+            <button class="btn small" id="semiPlus" type="button">+ 반음</button>
+          </div>
+          <div class="keybox" id="keyBtns" style="margin-top:10px"></div>
+          <div class="row" style="margin-top:10px">
+            <div class="field grow"><label for="origKeySel">원곡 키</label>
+              <select id="origKeySel"></select></div>
+            <div class="field grow"><label for="targetKeySel">목표 키</label>
+              <select id="targetKeySel"></select></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="seg" id="spellSeg">
+              <button type="button" data-spell="auto" class="on">자동</button>
+              <button type="button" data-spell="sharp">♯</button>
+              <button type="button" data-spell="flat">♭</button>
+            </div>
+            <div class="field grow"><label for="capoSel">카포</label>
+              <select id="capoSel"></select></div>
+          </div>
+          <p class="hint" id="capoHint" style="margin-top:6px"></p>
+        </div>
+
+        <div class="card">
+          <h2>🎨 코드 모양</h2>
+          <div class="field"><label for="boxSize">글자 크기 <b id="boxSizeVal">100%</b></label>
+            <input class="slider" type="range" id="boxSize" min="50" max="200" step="5" value="100"></div>
+          <div class="field" style="margin-top:8px"><label for="patchPad">가림 여백 <b id="patchPadVal">보통</b></label>
+            <input class="slider" type="range" id="patchPad" min="0" max="4" step="1" value="1"></div>
+          <div class="row" style="margin-top:8px">
+            <div class="field grow"><label for="patchSel">원본 코드 가리기</label>
+              <select id="patchSel">
+                <option value="auto">배경색 자동 (권장)</option>
+                <option value="white">흰색</option>
+                <option value="none">가리지 않음</option>
+              </select></div>
+            <div class="field"><label for="boxColor">글자색</label>
+              <select id="boxColor">
+                <option value="#11305a">진한 남색</option>
+                <option value="#b4463b">빨강</option>
+                <option value="#1f6b3a">초록</option>
+                <option value="#111111">검정</option>
+                <option value="#7a4bb5">보라</option>
+              </select></div>
+          </div>
+          <div class="row" style="margin-top:10px; display:none" id="penTools">
+            <div class="field grow"><label for="penColor">펜 색</label>
+              <select id="penColor"><option value="#d02b2b">빨강</option><option value="#11305a">남색</option><option value="#111111">검정</option><option value="#1f6b3a">초록</option></select></div>
+            <div class="field grow"><label for="penWidth">굵기</label>
+              <select id="penWidth"><option value="0.004">가늘게</option><option value="0.008" selected>보통</option><option value="0.014">굵게</option></select></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn small" id="btnPatchAll" type="button">모든 박스 다시 가리기</button>
+            <button class="btn small danger" id="btnClearScore" type="button">악보 지우기</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>📍 코드 박스 <span class="tag" id="boxCount">0</span></h2>
+          <div class="boxlist" id="boxList"><span class="hint">아직 없습니다.</span></div>
+          <div id="boxEditor" hidden style="margin-top:10px">
+            <div class="field"><label for="boxText">선택한 코드 (여럿이면 띄어쓰기)</label>
+              <input type="text" id="boxText" placeholder="예: G  D/F#  Em7" autocomplete="off"></div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn small primary" id="btnBoxApply" type="button">적용</button>
+              <button class="btn small" id="btnBoxUp" type="button">↑</button>
+              <button class="btn small" id="btnBoxDown" type="button">↓</button>
+              <button class="btn small danger" id="btnBoxDel" type="button">삭제</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ══════════ 가사 → PPT ══════════ -->
+  <section class="tabpane" id="tab-lyrics">
+    <div class="card">
+      <div class="row">
+        <div class="field grow" style="min-width:180px"><label for="sTitle">곡 제목</label>
+          <input type="text" id="sTitle" placeholder="예: 주 은혜임을" autocomplete="off"></div>
+        <div class="field" style="width:120px"><label for="sKey">키</label>
+          <select id="sKey"></select></div>
+        <div class="field" style="width:190px"><label for="songPick">저장한 곡</label>
+          <select id="songPick"></select></div>
+        <button class="btn" id="btnFromScore" type="button" title="현재 악보에서 읽은 가사를 가져옵니다">🎼 악보 가사 가져오기</button>
+        <button class="btn primary" id="btnSaveSong" type="button">💾 곡 저장</button>
+        <button class="btn" id="btnNewSong" type="button">＋ 새 곡</button>
+      </div>
+    </div>
+
+    <div class="lygrid" style="margin-top:12px">
+      <div>
+        <div class="card">
+          <h2>✍️ 가사 <span class="tag">구간은 #1절 처럼</span></h2>
+          <textarea id="sLyrics" spellcheck="false" placeholder="#1절
+주 은혜임을 나는 노래하네
+나의 영혼이 주를 찬양하네
+
+#후렴
+은혜 아니면 나 살 수 없네
+은혜 아니면 나 서지 못하네" style="min-height:230px"></textarea>
+          <p class="hint">줄 맨 앞에 <b>#1절 #2절 #후렴 #브릿지 #엔딩</b> 또는 <b>[후렴]</b>을 적으면 구간으로 나뉩니다. 빈 줄은 슬라이드가 나뉘는 자리로도 쓸 수 있습니다.</p>
+        </div>
+
+        <div class="card">
+          <h2>🔁 송폼 순서 <span class="tag">클릭해서 배치</span></h2>
+          <div class="chips" id="secChips"></div>
+          <div class="formlist" id="formList" style="margin-top:10px"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn small" id="btnFormPreset" type="button">기본 순서 넣기</button>
+            <button class="btn small" id="btnFormClear" type="button">비우기</button>
+            <span class="hint grow" id="formHint"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🎬 미리보기 <span class="tag" id="pvTag">0장</span></h2>
+        <div class="previewbox">
+          <div class="slide" id="pvSlide">
+            <div class="titleslide"><b>곡을 골라 주세요</b><span>가사를 넣으면 슬라이드가 만들어집니다</span></div>
+          </div>
+        </div>
+        <div class="pvnav">
+          <button type="button" id="pvPrev">◀</button>
+          <span id="pvCount">0 / 0</span>
+          <button type="button" id="pvNext">▶</button>
+          <button type="button" id="btnPresent">⛶ 전체화면 송출</button>
+        </div>
+        <div class="slidethumbs" id="pvThumbs"></div>
+
+        <h2 style="margin-top:14px">🖌 디자인</h2>
+        <div class="row">
+          <div class="field grow"><label for="themeSel">배경 테마</label>
+            <select id="themeSel">
+              <option value="navy">깊은 남색 (예배)</option>
+              <option value="black">검정 (은혜)</option>
+              <option value="cross">남색 + 십자가</option>
+              <option value="warm">따뜻한 빛 (새벽)</option>
+              <option value="nature">자연 (초록·하늘)</option>
+              <option value="light">밝은 배경 (낮 예배)</option>
+              <option value="kids">유치부·주일학교 (키즈)</option>
+            </select></div>
+          <div class="field grow"><label for="fontSel">글꼴</label>
+            <select id="fontSel">
+              <option value="맑은 고딕">맑은 고딕 (기본)</option>
+              <option value="나눔고딕">나눔고딕</option>
+              <option value="Noto Sans KR">Noto Sans KR</option>
+              <option value="바탕">바탕 (명조)</option>
+              <option value="나눔명조">나눔명조</option>
+            </select></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div class="field grow"><label for="sizeRange">글자 크기 <b id="sizeVal">40pt</b></label>
+            <input class="slider" type="range" id="sizeRange" min="20" max="72" step="1" value="40"></div>
+          <div class="field" style="width:120px"><label for="linesSel">한 장에</label>
+            <select id="linesSel"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label class="checkline"><input type="checkbox" id="chkTitle" checked> 곡 제목 슬라이드</label>
+          <label class="checkline"><input type="checkbox" id="chkTag" checked> 구간 이름 표시</label>
+          <label class="checkline"><input type="checkbox" id="chkOutline" checked> 외곽선</label>
+          <label class="checkline"><input type="checkbox" id="chkShadow" checked> 그림자</label>
+          <label class="checkline"><input type="checkbox" id="chkAmen" checked> 마지막 ‘아멘’</label>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary grow" id="btnPptx" type="button">📥 이 곡 PPTX 만들기</button>
+        </div>
+        <p class="hint" style="margin-top:6px">PPTX는 16:9 파워포인트 파일입니다. 화면 미리보기와 같은 순서·나눔으로 만들어집니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 콘티 ══════════ -->
+  <section class="tabpane" id="tab-conti">
+    <div class="card">
+      <div class="row">
+        <div class="field grow"><label for="contiName">콘티 이름</label>
+          <input type="text" id="contiName" placeholder="예: 2026-12-07 주일 2부 예배" autocomplete="off"></div>
+        <button class="btn primary" id="btnNewConti" type="button">＋ 콘티 만들기</button>
+      </div>
+      <p class="hint">여러 곡을 담아 한 번에 예배용 PPTX로 만들 수 있습니다. 곡은 ‘가사 → PPT’에서 저장한 곡 목록에서 고릅니다.</p>
+    </div>
+
+    <div class="card">
+      <h2>📋 내 콘티 <span class="tag" id="contiCount">0</span></h2>
+      <div class="contilist" id="contiList"><span class="hint">아직 콘티가 없습니다. 위에서 이름을 적고 ‘콘티 만들기’를 눌러 주세요.</span></div>
+    </div>
+
+    <div class="card">
+      <h2>🎵 저장한 곡 <span class="tag" id="libCount">0</span></h2>
+      <div id="libList" class="contilist"><span class="hint">‘가사 → PPT’에서 곡을 저장하면 여기에 쌓입니다.</span></div>
+    </div>
+  </section>
+
+  <!-- ══════════ 설정 ══════════ -->
+  <section class="tabpane" id="tab-set">
+    <div class="card">
+      <h2>🤖 Gemini AI (악보 읽기)</h2>
+      <p class="hint">구글 AI 스튜디오에서 받은 API 키를 넣으면 악보 사진에서 <b>곡 제목·키·코드 위치·가사</b>를 자동으로 읽습니다. 키는 <b>이 기기에만</b> 저장되고 화면에 다시 보이지 않습니다. (AQ.… / AIza… 둘 다 됩니다)</p>
+      <div class="row" style="margin-top:8px">
+        <div class="field grow"><label for="apiKey">API 키</label>
+          <input type="password" id="apiKey" placeholder="AQ.… 또는 AIza…" autocomplete="off" spellcheck="false"></div>
+        <button class="btn primary" id="btnKeySave" type="button">저장</button>
+        <button class="btn" id="btnKeyTest" type="button">연결 확인</button>
+        <button class="btn danger" id="btnKeyClear" type="button">지우기</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="field grow"><label for="modelSel">모델</label>
+          <select id="modelSel">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (권장 · 빠름)</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro (정확 · 느림)</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          </select></div>
+        <div class="field grow"><label>상태</label><div id="keyState" class="hint" style="padding-top:9px">키 없음</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🔄 기기 간 동기화 (암호화)</h2>
+      <p class="hint">곡 목록·콘티·송폼을 교회 시트에 <b>암호문으로만</b> 올려 다른 기기와 이어 씁니다. 악보 사진은 기기에만 남습니다. 동기화 암호는 포털 비밀번호와 같게 두면 기억하기 쉽습니다.</p>
+      <div class="row" style="margin-top:8px">
+        <div class="field grow"><label for="syncPw">동기화 암호</label>
+          <input type="password" id="syncPw" placeholder="포털 비밀번호 또는 따로 정한 암호" autocomplete="off"></div>
+        <button class="btn primary" id="btnSyncOn" type="button">연결</button>
+        <button class="btn" id="btnSyncPull" type="button">내려받기</button>
+        <button class="btn" id="btnSyncPush" type="button">올리기</button>
+      </div>
+      <div class="hint" id="syncState" style="margin-top:8px">아직 연결하지 않았습니다.</div>
+    </div>
+
+    <div class="card">
+      <h2>🛟 자료 관리</h2>
+      <div class="row">
+        <button class="btn" id="btnExport" type="button">⬇ 내 자료 내보내기 (JSON)</button>
+        <label class="btn" for="fImport">⬆ 가져오기</label>
+        <input type="file" id="fImport" accept="application/json,.json" hidden>
+        <button class="btn danger" id="btnWipe" type="button">이 기기 자료 비우기</button>
+      </div>
+      <p class="hint" style="margin-top:6px">내보낸 파일에는 악보 사진까지 들어 있습니다. 다른 기기에서 가져오면 그대로 이어서 쓸 수 있습니다.</p>
+    </div>
+
+    <div class="card">
+      <h2>ℹ️ 이 앱</h2>
+      <p class="hint">덕신교회 찬양팀·예배 미디어용 도구입니다. 악보 전조와 가사 PPT를 한 곳에서 만듭니다.<br>
+      만든 사람: 덕신교회 통합포털 · 문의는 포털 관리자에게.</p>
+    </div>
+  </section>
+</main>
+
+<div class="present" id="present" hidden>
+  <div class="frame" id="pFrame"><div class="ptext" id="pText"></div></div>
+  <div class="hintkey">← → 넘김 · B 검은 화면 · Esc 닫기</div>
+  <div class="bar">
+    <button type="button" id="pPrev">◀</button>
+    <span id="pCount" style="color:#dfe4ee;font-size:12px;padding-top:6px"></span>
+    <button type="button" id="pNext">▶</button>
+    <button type="button" id="pBlack">검은 화면</button>
+    <button type="button" id="pClose">닫기</button>
+  </div>
+</div>
+
+<div class="gate" id="gate" hidden>
+  <div class="box">
+    <div class="ico">⛪</div>
+    <h2 id="gateTitle">교회포털에서 여는 중…</h2>
+    <p id="gateMsg">통합 아이디 하나로 모든 교회 도구를 씁니다.</p>
+    <div id="gateSpin" class="spin"></div>
+    <a class="btn primary" id="gateBtn" href="../portal/?from=worship" hidden>⛪ 통합 포털 열기</a>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="modalHost"></div>
+<div id="busyHost"></div>
+
+<script src="lib/jszip.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="js/pptx-base.js"></script>
+<script src="js/chords.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/lyrics.js"></script>
+<script src="js/score.js"></script>
+<script src="js/pptx.js"></script>
+<script src="js/app.js"></script>
+<script>
+/* 세로 화면 고정 — 홈 화면에 추가한 앱(PWA)·전용 APK에서 동작 */
+(function () {
+  function lock() { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(function () {}); } catch (e) {} }
+  lock();
+  document.addEventListener('click', function once() { lock(); document.removeEventListener('click', once); }, { once: true });
+  window.addEventListener('orientationchange', function () { setTimeout(lock, 300); });
+})();
+/* 서비스 워커 — 오프라인에서도 열립니다 */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
