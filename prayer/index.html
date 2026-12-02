@@ -3906,7 +3906,7 @@ function renderMyTemplates() {
     const item = el('div', { class: 'mtpl-item' + (applied && applied.id === t.id ? ' on' : '') });
     const shot = el('img', { class: 'shot', alt: t.name, src: t.cover || t.body });
     const nm = el('span', { class: 'nm' }, t.name);
-    const tag = el('span', { class: 'tag' }, (t.cover ? '표지·본문 따로' : '표지·본문 공용') + ' · ' + fmtSize((t.cover || '').length + (t.body || '').length));
+    const tag = el('span', { class: 'tag' }, ((t.cover && t.body) ? '표지·본문 따로' : '표지·본문 공용') + ' · ' + fmtSize((t.cover || '').length + (t.body || '').length));
     const acts = el('div', { class: 'acts' });
     const bApply = el('button', { class: 'btn dark', type: 'button' }, applied && applied.id === t.id ? '적용됨' : '적용');
     bApply.onclick = () => applyTemplate(t);
