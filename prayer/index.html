@@ -81,7 +81,7 @@ main{flex:1;width:100%;max-width:1680px;margin:0 auto;padding:16px}
 .side{min-width:0}
 .slist{min-width:0}
 @media(max-width:1180px){.panel-grid{grid-template-columns:200px minmax(0,1fr)}.side{grid-column:1/-1}}
-@media(max-width:820px){.panel-grid{grid-template-columns:minmax(0,1fr)}main{padding:12px}.slist{width:100%;overflow-x:auto;overflow-y:hidden}.stage{min-width:0;width:100%}}
+@media(max-width:820px){.panel-grid,.panel-grid[style]{grid-template-columns:minmax(0,1fr)!important}main{padding:12px}.slist{width:100%;overflow-x:auto;overflow-y:hidden}.stage{min-width:0;width:100%}}
 
 .card{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid rgba(227,231,238,.9)}
 .card-h{display:flex;align-items:center;gap:8px;padding:13px 14px;border-bottom:1px solid var(--line)}
