@@ -240,6 +240,43 @@ table.tb2 td b{font-size:12px}
   .month-chip{max-width:44vw}
   .sync-chip{max-width:24vw}
 }
+/* ---------------- 미리캔버스 템플릿 등록 ---------------- */
+.mtpl-search{display:flex;gap:7px}
+.mtpl-search .inp{flex:1;height:38px}
+.mtpl-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.mtpl-tag{height:27px;padding:0 11px;border-radius:20px;border:1px solid var(--line);background:#fff;font-size:11.5px;font-weight:600;color:var(--gray);transition:.13s}
+.mtpl-tag:hover{border-color:var(--gold);color:var(--navy);background:#FDF9F0}
+.mtpl-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.mtpl-drop{position:relative;border:1.6px dashed #CDD6E1;border-radius:11px;background:#FAFCFE;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;text-align:center;transition:.13s}
+.mtpl-drop.drag{border-color:var(--gold);background:#FFFDF8}
+.mtpl-drop.has{border-style:solid;border-color:#E4D9BF}
+.mtpl-drop input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0;z-index:2}
+.mtpl-drop .mtpl-thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mtpl-drop .mtpl-ph{font-size:10.5px;color:var(--muted);line-height:1.45;padding:6px;position:relative;z-index:1}
+.mtpl-drop .mtpl-ph b{display:block;font-size:12px;color:var(--navy3);margin-bottom:2px}
+.mtpl-drop.has .mtpl-ph{position:absolute;left:5px;right:5px;bottom:5px;padding:3px 7px;border-radius:7px;background:rgba(12,22,36,.66);color:#fff}
+.mtpl-drop.has .mtpl-ph b{color:#fff;font-size:10.5px;margin:0;display:inline}
+.mtpl-drop.has .mtpl-ph span{display:none}
+.mtpl-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.mtpl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px}
+.mtpl-item{border:2px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;transition:.13s}
+.mtpl-item.on{border-color:var(--gold);box-shadow:0 6px 18px rgba(184,155,94,.26)}
+.mtpl-item .shot{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#e9edf2;border:0}
+.mtpl-item .nm{display:block;font-size:11.5px;font-weight:700;padding:6px 8px 1px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtpl-item .tag{display:block;font-size:10px;color:var(--muted);padding:0 8px 5px}
+.mtpl-item .acts{display:flex;gap:4px;padding:0 6px 6px}
+.mtpl-item .acts .btn{flex:1;height:27px;font-size:11px;padding:0 3px}
+.mtpl-empty{border:1.4px dashed var(--line);border-radius:12px;padding:15px;text-align:center;color:var(--muted);font-size:12px;line-height:1.65;background:#FBFCFD;grid-column:1/-1}
+.mtpl-applied{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:#FBF7EE;border:1px solid #EEDFC2;border-radius:11px;padding:9px 11px;font-size:12px;margin-bottom:11px;line-height:1.4}
+.mtpl-applied .inp{height:32px;font-size:12px;padding:0 8px}
+.mtpl-applied b{color:#7E6631}
+@media(max-width:520px){
+  .mtpl-search{flex-direction:column}
+  .mtpl-search .btn{width:100%}
+  .mtpl-opts{grid-template-columns:1fr}
+  .mtpl-list{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+}
+
 @media print{header.top,nav.tabs,.mtabs,.side,.slist{display:none}}
 
 </style>
@@ -406,6 +443,72 @@ table.tb2 td b{font-size:12px}
               <div class="sect-t" style="margin-top:16px"><span class="dot"></span>배경 템플릿</div>
               <div class="tpl-grid" id="tplGrid"></div>
               <div class="hint" id="tplNote" style="margin-top:8px"></div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:14px" id="mtplCard">
+            <div class="card-h"><b>🎨 미리캔버스에서 찾아 등록하기</b><span class="sub">내 템플릿</span></div>
+            <div class="card-b">
+              <div class="mtpl-search">
+                <input class="inp" id="miriKw" placeholder="찾을 분위기 (예: 새해, 감사, 부활절)" autocomplete="off">
+                <button class="btn dark" id="miriGo" type="button">미리캔버스에서 검색하기 ↗</button>
+              </div>
+              <div class="mtpl-tags" id="miriTags"></div>
+              <div class="hint" style="margin-top:9px;line-height:1.7">
+                미리캔버스는 로그인·저작권 보호 때문에 이 앱에서 템플릿 이미지를 자동으로 가져올 수 없습니다.
+                마음에 드는 템플릿을 열어 <b>다운로드 → PNG/JPG 저장</b>하거나 화면을 캡처한 뒤, 아래에 올리면 이 앱의 <b>내 템플릿</b>으로 등록되어 표지·본문 배경과 PPTX에 그대로 들어갑니다.
+                <span id="mtplLicNote">무료 템플릿은 출처 표시 등 사용 조건이 있을 수 있으니 다운로드 화면의 안내를 확인해 주세요.</span>
+              </div>
+
+              <div class="sect-t" style="margin-top:16px"><span class="dot"></span>템플릿 등록 · 표지와 본문을 따로 올릴 수 있어요</div>
+              <div><label class="lab">템플릿 이름</label><input class="inp" id="mtplName" placeholder="예: 1월 새해 감사" autocomplete="off"></div>
+              <div class="mtpl-two">
+                <div class="mtpl-drop" id="mtplCoverZone">
+                  <img class="mtpl-thumb hidden" id="mtplCoverImg" alt="표지 미리보기">
+                  <div class="mtpl-ph"><b>1페이지 · 표지</b><span>비우면 본문 이미지를 함께 씁니다</span></div>
+                  <input type="file" id="mtplCoverFile" accept="image/*">
+                </div>
+                <div class="mtpl-drop" id="mtplBodyZone">
+                  <img class="mtpl-thumb hidden" id="mtplBodyImg" alt="본문 미리보기">
+                  <div class="mtpl-ph"><b>2페이지~ · 본문</b><span>기도문이 올라가는 배경</span></div>
+                  <input type="file" id="mtplBodyFile" accept="image/*">
+                </div>
+              </div>
+              <div class="mtpl-opts">
+                <div><label class="lab">글자색</label>
+                  <select class="inp" id="mtplText">
+                    <option value="auto">자동 — 배경 밝기로 고름</option>
+                    <option value="dark">어두운 글씨</option>
+                    <option value="light">밝은 글씨</option>
+                  </select>
+                </div>
+                <div><label class="lab">가독성 카드</label>
+                  <select class="inp" id="mtplCardSel">
+                    <option value="soft" selected>약하게 — 글자가 읽히게</option>
+                    <option value="strong">진하게</option>
+                    <option value="none">없음 — 템플릿 그대로</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row" style="margin-top:10px;gap:7px;flex-wrap:wrap">
+                <button class="btn gold" id="mtplSave" type="button">저장하고 적용</button>
+                <button class="btn sm" id="mtplClearDraft" type="button">올린 이미지 지우기</button>
+                <span class="hint" id="mtplStat">표지·본문 이미지를 올려 주세요</span>
+              </div>
+
+              <div class="sect-t" style="margin-top:18px"><span class="dot"></span>내 템플릿<span class="hint" id="mtplCount" style="font-weight:500;margin-left:2px"></span></div>
+              <div class="mtpl-applied hidden" id="mtplApplied">
+                <span>지금 적용: <b id="mtplAppliedName"></b></span>
+                <span style="color:var(--muted)">글자색</span>
+                <select class="inp" id="mtplApplyText" style="width:auto;min-width:112px">
+                  <option value="auto">자동</option><option value="dark">어두운 글씨</option><option value="light">밝은 글씨</option>
+                </select>
+                <span style="color:var(--muted)">카드</span>
+                <select class="inp" id="mtplApplyCard" style="width:auto;min-width:96px">
+                  <option value="none">없음</option><option value="soft">약하게</option><option value="strong">진하게</option>
+                </select>
+              </div>
+              <div class="mtpl-list" id="mtplList"></div>
+              <div class="hint" id="mtplLibNote" style="margin-top:9px"></div>
             </div>
           </div>
           <div class="card" style="margin-top:14px">
@@ -796,7 +899,14 @@ const AREA_META = [
 function defaultDesign() {
   const m = new Date().getMonth() + 1;
   // kicker·footer 는 더 이상 슬라이드에 넣지 않는다(본문만). 예전 자료와의 호환을 위해 값만 남겨 둔다.
-  return { month: m, variant: 0, customBg: null, kicker: '', footer: '' };
+  return {
+    month: m, variant: 0, kicker: '', footer: '',
+    customBg: null,        // 배경 이미지(본문·2페이지~, 예전 '올린 사진'과 호환)
+    customCover: null,     // 내 템플릿의 표지(1페이지) 이미지 — 없으면 customBg를 함께 쓴다
+    customTplId: null,     // 지금 적용한 '내 템플릿' id
+    customText: null,      // auto | dark | light
+    customCard: null       // none | soft | strong
+  };
 }
 
 function currentKey() { return state.ws ? state.ws.current : null; }
@@ -2215,7 +2325,10 @@ function backgroundKindOf(slide) {
 
 function currentBackgroundUrl(W, slide) {
   const d = state.ws.design;
+  /* 미리캔버스 템플릿: 표지(1페이지)는 customCover, 본문은 customBg */
+  if (backgroundKindOf(slide) === 'cover' && d.customCover) return d.customCover;
   if (d.customBg) return d.customBg;
+  if (d.customCover) return d.customCover;
   return backgroundUrl(d.month, d.variant, W || 960, backgroundKindOf(slide));
 }
 
@@ -2770,9 +2883,9 @@ async function buildPptx() {
   // ---- 배경 (본문용 image1 / 표지용 image2) ----
   const toJpg = async cv => new Uint8Array(await (await canvasToBlob(cv, 'image/jpeg', 0.94)).arrayBuffer());
   let bgBodyBytes, bgCoverBytes;
-  if (design.customBg) {
-    bgBodyBytes = dataUrlToBytes(design.customBg);
-    bgCoverBytes = bgBodyBytes;
+  if (design.customBg || design.customCover) {
+    bgBodyBytes = dataUrlToBytes(design.customBg || design.customCover);
+    bgCoverBytes = design.customCover ? dataUrlToBytes(design.customCover) : bgBodyBytes;
   } else {
     bgBodyBytes = await toJpg(renderBackgroundCanvas(design.month, design.variant, 1920, 1080, 'body'));
     bgCoverBytes = design.variant === XMAS_IDX
@@ -3496,8 +3609,10 @@ function renderDesign() {
       b.onclick = () => {
         d.month = i + 1;
         d.customBg = null;
+        d.customCover = null;
+        d.customTplId = null; d.customText = null; d.customCard = null;
         if (d.month !== 12 && d.variant === XMAS_IDX) d.variant = 0;   // 크리스마스 템플릿은 12월 전용
-        applyAutoColors();
+        resetTemplateColors();
         touchMonth(); renderDesign(); paintMini('#miniBg', '#miniText', '#miniLayer', '#miniPos', '#pvLabel'); renderStage(); renderSlideList();
       };
       b.dataset.m = i + 1;
@@ -3508,7 +3623,10 @@ function renderDesign() {
     const isOn = Number(b.dataset.m) === d.month;
     b.classList.toggle('on', isOn);
   });
-  $('#bgState').textContent = d.customBg ? '올린 사진을 배경으로 쓰고 있습니다' : '템플릿 배경을 쓰고 있습니다';
+  const appliedTpl = d.customTplId ? tplLib.list.find(t => t.id === d.customTplId) : null;
+  $('#bgState').textContent = d.customBg || d.customCover
+    ? (appliedTpl ? '「' + appliedTpl.name + '」 내 템플릿을 쓰고 있습니다' : '올린 사진을 배경으로 쓰고 있습니다')
+    : '템플릿 배경을 쓰고 있습니다';
 
   const tg = $('#tplGrid');
   tg.innerHTML = '';
@@ -3522,13 +3640,16 @@ function renderDesign() {
     card.append(cv, el('span', { class: 'nm' }, v.name));
     card.onclick = () => {
       d.variant = vi; d.customBg = null;
-      applyAutoColors();
+      d.customCover = null;
+      d.customTplId = null; d.customText = null; d.customCard = null;
+      resetTemplateColors();
       touchMonth(); renderDesign(); renderStage(); renderSlideList(); paintMini('#miniBg', '#miniText', '#miniLayer', '#miniPos', '#pvLabel');
     };
     tg.append(card);
   });
   const info = variantInfo(d.variant);
   $('#tplNote').textContent = (d.variant === XMAS_IDX ? '12월 · ' : SEASON[d.month].name + ' · ') + info.desc;
+  renderMyTemplates();
 }
 
 function applyAutoColors() {
@@ -3539,6 +3660,479 @@ function applyAutoColors() {
     }
   }
 }
+
+/* ---------- 미리캔버스 템플릿: 검색 · 등록 · 내 템플릿 ----------
+   · 미리캔버스는 로그인·저작권 보호로 이미지를 자동으로 가져올 수 없어,
+     사용자가 저장·캡처한 이미지를 올리면 이 앱의 '내 템플릿'으로 등록한다.
+   · 표지(1페이지)와 본문(2페이지~)을 따로 등록할 수 있고, 한 장만 올리면 둘 다 쓴다.
+   · 등록 이미지는 꾸미지 않은 원본(16:9)으로 보관하고, 글자색·가독성 카드는
+     적용할 때 배경 위에 그려 넣는다(옵션을 바꾸면 바로 다시 그려진다).
+   · 목록은 이 기기 localStorage에, 실제 적용된 배경은 작업 공간(암호화 동기화)에 들어간다.
+------------------------------------------------------------------ */
+const LS_TPL = 'dp.tpls.v1';
+const MIRI_SEARCH_URL = 'https://www.miricanvas.com/ko/template/presentation';
+const MTPL_TAGS = ['새해', '감사', '부활절', '추수감사', '크리스마스', '겨울', '봄', '여름', '가을', '기도'];
+const tplLib = { list: [], loaded: false };
+const mtplDraft = { cover: null, coverDark: null, body: null, bodyDark: null };
+
+function fmtSize(n) {
+  if (n < 1024) return n + 'B';
+  if (n < 1024 * 1024) return Math.round(n / 102.4) / 10 + 'KB';
+  return Math.round(n / 104857.6) / 10 + 'MB';
+}
+
+function loadTplLib() {
+  if (tplLib.loaded) return;
+  tplLib.loaded = true;
+  try {
+    const raw = localStorage.getItem(LS_TPL);
+    const arr = raw ? JSON.parse(raw) : [];
+    tplLib.list = Array.isArray(arr) ? arr.filter(t => t && t.id && (t.cover || t.body)) : [];
+  } catch (e) { tplLib.list = []; }
+}
+function tplLibBytes() {
+  try { return JSON.stringify(tplLib.list).length; } catch (e) { return 0; }
+}
+function saveTplLibOk() {
+  try { localStorage.setItem(LS_TPL, JSON.stringify(tplLib.list)); return true; }
+  catch (e) { console.warn('template save failed', e); return false; }
+}
+
+function loadImgEl(url) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error('이미지를 열 수 없습니다'));
+    im.src = url;
+  });
+}
+function fileDataUrl(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(new Error('파일을 읽을 수 없습니다'));
+    r.readAsDataURL(file);
+  });
+}
+
+/* 올린 사진을 16:9(가운데 기준)로 잘라 JPEG로 만든다 — 카드·막은 나중에 적용할 때 그린다 */
+async function cropTo169(file, W) {
+  const img = await loadImgEl(await fileDataUrl(file));
+  W = W || 1920;
+  const H = Math.round(W * 9 / 16);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const sc = Math.max(W / img.width, H / img.height);
+  const dw = img.width * sc, dh = img.height * sc;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
+/* 배경 밝기 — 가운데 영역(글자가 올라가는 곳)의 평균 밝기로 글자색을 추천한다 */
+async function imageBrightness(url) {
+  const img = await loadImgEl(url);
+  const w = 64, h = 36;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  let sum = 0, n = 0;
+  try {
+    const d = ctx.getImageData(0, 0, w, h).data;
+    for (let y = Math.round(h * 0.14); y < h * 0.9; y++) {
+      for (let x = Math.round(w * 0.08); x < w * 0.92; x++) {
+        const i = (y * w + x) * 4;
+        sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        n++;
+      }
+    }
+  } catch (e) { /* 캔버스를 읽을 수 없는 환경 */ }
+  const lum = n ? Math.round(sum / n) : 140;
+  return { lum: lum, dark: lum < 132 };
+}
+
+/* 배경 위에 글자색에 맞는 막과 가독성 카드를 그려 최종 배경 JPEG(1920×1080)를 만든다 */
+async function composeTemplateBg(rawUrl, opt) {
+  const img = await loadImgEl(rawUrl);
+  const W = 1920, H = 1080;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, W, H);
+  const light = !!opt.lightText;
+  const card = opt.card || 'none';
+  const tint = card === 'none' ? (light ? 0.30 : 0.10) : (light ? 0.22 : 0.05);
+  ctx.fillStyle = light ? 'rgba(0,0,0,' + tint + ')' : 'rgba(255,255,255,' + tint + ')';
+  ctx.fillRect(0, 0, W, H);
+  if (card !== 'none') {
+    const strong = card === 'strong';
+    const x = 0.72 * 144, y = 0.5 * 144, cw = W - 2 * x, ch = H - 1.0 * 144;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.24)'; ctx.shadowBlur = strong ? 46 : 22; ctx.shadowOffsetY = strong ? 12 : 5;
+    roundRect(ctx, x, y, cw, ch, strong ? 24 : 18);
+    ctx.fillStyle = light
+      ? 'rgba(0,0,0,' + (strong ? 0.60 : 0.42) + ')'
+      : 'rgba(255,255,255,' + (strong ? 0.84 : 0.60) + ')';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = light ? 'rgba(216,192,138,.28)' : 'rgba(184,155,94,.42)';
+    ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+  }
+  return c.toDataURL('image/jpeg', 0.88);
+}
+
+async function shrinkDataUrl(url, W) {
+  const img = await loadImgEl(url);
+  const H = Math.round(W * 9 / 16);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, W, H);
+  return c.toDataURL('image/jpeg', 0.78);
+}
+
+/* 템플릿 글자색 — 카드·막에 맞춰 제목은 표지 밝기, 나머지는 본문 밝기로 고른다 */
+function setTemplateColors(titleLight, bodyLight) {
+  const pal = {
+    light: { title: '#F7F3EA', part: '#EFE9DC', cat: '#F6EEDC', body: '#F2EDE4' },
+    dark: { title: '#1B2430', part: '#26313F', cat: '#1B2430', body: '#222B38' }
+  };
+  const A = state.ws.areas;
+  A.title.color = pal[titleLight ? 'light' : 'dark'].title; A.title.autoColor = false;
+  ['part', 'cat', 'body'].forEach(k => {
+    A[k].color = pal[bodyLight ? 'light' : 'dark'][k]; A[k].autoColor = false;
+  });
+}
+
+function resetTemplateColors() {
+  const d = state.ws && state.ws.design;
+  const A = state.ws.areas;
+  /* 템플릿을 적용하기 전의 글자색(직접 고른 색 포함)으로 돌려놓는다 */
+  if (d && d.savedColors) {
+    ['title', 'part', 'cat', 'body'].forEach(k => {
+      if (d.savedColors[k]) {
+        A[k].color = d.savedColors[k].color;
+        A[k].autoColor = d.savedColors[k].autoColor !== false;
+      }
+    });
+    delete d.savedColors;
+    return;
+  }
+  ['title', 'part', 'cat', 'body'].forEach(k => { A[k].autoColor = true; });
+  applyAutoColors();
+}
+
+function repaintDesign() {
+  renderDesign();
+  renderStage();
+  renderSlideList();
+  if (state.tab === 'design') paintMini('#miniBg', '#miniText', '#miniLayer', '#miniPos', '#pvLabel');
+  if (state.tab === 'fonts') paintMini('#miniBg2', '#miniText2', '#miniLayer2', '#miniPos2', '#pvLabel2');
+}
+
+/* 내 템플릿 적용 — 표지·본문을 각각 그려 design.customCover / customBg 에 넣는다 */
+async function applyTemplate(t, over) {
+  if (!t || !state.ws) return;
+  if (!canEdit()) { toast('편집 권한이 있어야 배경을 바꿀 수 있습니다'); return; }
+  const d = state.ws.design;
+  const textMode = (over && over.textMode) || d.customText || t.textMode || 'auto';
+  const card = (over && over.card) || d.customCard || t.card || 'soft';
+  const bodyRaw = t.body || t.cover;
+  const coverRaw = t.cover || t.body;
+  const bodyDark = (typeof t.bodyDark === 'boolean') ? t.bodyDark : (await imageBrightness(bodyRaw)).dark;
+  const coverDark = t.cover ? ((typeof t.coverDark === 'boolean') ? t.coverDark : (await imageBrightness(t.cover)).dark) : bodyDark;
+  const lightBody = textMode === 'light' ? true : textMode === 'dark' ? false : bodyDark;
+  const lightCover = textMode === 'light' ? true : textMode === 'dark' ? false : coverDark;
+  toast('템플릿을 적용하는 중…', 1200);
+  const bodyImg = await composeTemplateBg(bodyRaw, { lightText: lightBody, card: card });
+  const coverImg = t.cover ? await composeTemplateBg(coverRaw, { lightText: lightCover, card: card }) : null;
+  d.customBg = bodyImg;
+  d.customCover = coverImg;          /* 표지 이미지를 따로 올렸을 때만 */
+  if (!d.customTplId || !d.savedColors) {
+    /* 템플릿 글자색을 처음 입히기 전의 색을 기억해 두었다가, 템플릿을 벗어날 때 돌려놓는다 */
+    const A0 = state.ws.areas;
+    d.savedColors = {};
+    ['title', 'part', 'cat', 'body'].forEach(k => {
+      d.savedColors[k] = { color: A0[k].color, autoColor: A0[k].autoColor !== false };
+    });
+  }
+  d.customTplId = t.id;
+  d.customText = textMode;
+  d.customCard = card;
+  setTemplateColors(lightCover, lightBody);
+  touchMonth();
+  repaintDesign();
+  toast('「' + t.name + '」 템플릿을 적용했습니다', 2600);
+}
+
+function clearTemplateBg() {
+  const d = state.ws.design;
+  d.customBg = null;
+  d.customCover = null;
+  d.customTplId = null;
+  d.customText = null;
+  d.customCard = null;
+  resetTemplateColors();
+  touchMonth();
+  repaintDesign();
+}
+
+/* ---------- 내 템플릿 목록 ---------- */
+function renderMyTemplates() {
+  const host = $('#mtplList');
+  if (!host) return;
+  const d = state.ws ? state.ws.design : null;
+  const applied = d && d.customTplId ? tplLib.list.find(t => t.id === d.customTplId) : null;
+  const cnt = $('#mtplCount');
+  if (cnt) cnt.textContent = tplLib.list.length ? ' · ' + tplLib.list.length + '개 · ' + fmtSize(tplLibBytes()) : '';
+  const note = $('#mtplLibNote');
+  if (note) note.textContent = tplLib.list.length
+    ? '내 템플릿 목록은 이 기기 브라우저에 저장됩니다(사진 용량 때문). 지금 적용한 배경은 기도문 설정과 함께 암호화되어 다른 기기로도 따라갑니다.'
+    : '';
+  const box = $('#mtplApplied');
+  if (box) {
+    box.classList.toggle('hidden', !applied);
+    if (applied) {
+      $('#mtplAppliedName').textContent = applied.name;
+      $('#mtplApplyText').value = d.customText || applied.textMode || 'auto';
+      $('#mtplApplyCard').value = d.customCard || applied.card || 'soft';
+    }
+  }
+  host.innerHTML = '';
+  if (!tplLib.list.length) {
+    host.innerHTML = '<div class="mtpl-empty">아직 등록한 템플릿이 없습니다.<br>위에서 미리캔버스 템플릿을 검색해 표지·본문 이미지를 올리면 여기에 쌓이고, 한 번 누르면 바로 적용됩니다.</div>';
+    return;
+  }
+  tplLib.list.forEach(t => {
+    const item = el('div', { class: 'mtpl-item' + (applied && applied.id === t.id ? ' on' : '') });
+    const shot = el('img', { class: 'shot', alt: t.name, src: t.cover || t.body });
+    const nm = el('span', { class: 'nm' }, t.name);
+    const tag = el('span', { class: 'tag' }, (t.cover ? '표지·본문 따로' : '표지·본문 공용') + ' · ' + fmtSize((t.cover || '').length + (t.body || '').length));
+    const acts = el('div', { class: 'acts' });
+    const bApply = el('button', { class: 'btn dark', type: 'button' }, applied && applied.id === t.id ? '적용됨' : '적용');
+    bApply.onclick = () => applyTemplate(t);
+    const bName = el('button', { class: 'btn', type: 'button', title: '이름 바꾸기' }, '이름');
+    bName.onclick = () => renameTemplate(t);
+    const bDel = el('button', { class: 'btn', type: 'button', title: '삭제' }, '삭제');
+    bDel.onclick = () => deleteTemplate(t);
+    acts.append(bApply, bName, bDel);
+    item.append(shot, nm, tag, acts);
+    host.append(item);
+  });
+}
+
+function renameTemplate(t) {
+  const m = modal({
+    title: '템플릿 이름 바꾸기',
+    body: '<div><label class="lab">템플릿 이름</label><input class="inp" id="rtName" autocomplete="off" value="' + esc(t.name) + '"></div>',
+    buttons: [
+      { label: '취소', fn: x => x.close() },
+      { label: '저장', cls: 'dark', fn: x => {
+        const v = (document.getElementById('rtName').value || '').trim();
+        if (!v) { toast('이름을 적어 주세요'); return; }
+        t.name = v.slice(0, 40);
+        saveTplLibOk();
+        renderMyTemplates();
+        x.close();
+        toast('이름을 바꿨습니다');
+      } }
+    ]
+  });
+  setTimeout(() => { const i = document.getElementById('rtName'); if (i) { i.focus(); i.select(); } }, 60);
+}
+
+function deleteTemplate(t) {
+  const m = modal({
+    title: '템플릿 삭제',
+    body: '<p style="font-size:13px;line-height:1.7;color:#5A6878">「' + esc(t.name) + '」 템플릿을 이 기기 목록에서 지울까요?<br>지금 배경으로 쓰고 있다면 배경은 그대로 두고 목록에서만 빠집니다.</p>',
+    buttons: [
+      { label: '취소', fn: x => x.close() },
+      { label: '삭제', cls: 'dark', fn: x => {
+        tplLib.list = tplLib.list.filter(o => o.id !== t.id);
+        saveTplLibOk();
+        if (state.ws && state.ws.design.customTplId === t.id) {
+          state.ws.design.customTplId = null;
+          touchMonth();
+        }
+        renderMyTemplates();
+        renderDesign();
+        x.close();
+        toast('템플릿을 지웠습니다');
+      } }
+    ]
+  });
+}
+
+/* ---------- 등록 폼 ---------- */
+function mtplStatText() {
+  const parts = [];
+  if (mtplDraft.cover) parts.push('표지 ' + (mtplDraft.coverDark ? '어두움' : '밝음'));
+  if (mtplDraft.body) parts.push('본문 ' + (mtplDraft.bodyDark ? '어두움' : '밝음'));
+  if (!parts.length) return '표지·본문 이미지를 올려 주세요';
+  const auto = ($('#mtplText') && $('#mtplText').value === 'auto');
+  return parts.join(' · ') + (auto ? ' → 글씨색을 자동으로 맞춥니다' : '');
+}
+function updateMtplStat() {
+  const n = $('#mtplStat');
+  if (n) n.textContent = mtplStatText();
+}
+function clearMtplDraft() {
+  mtplDraft.cover = mtplDraft.coverDark = mtplDraft.body = mtplDraft.bodyDark = null;
+  [['#mtplCoverImg', '#mtplCoverZone'], ['#mtplBodyImg', '#mtplBodyZone']].forEach(([imgSel, zoneSel]) => {
+    const img = $(imgSel), zone = $(zoneSel);
+    if (img) { img.removeAttribute('src'); img.classList.add('hidden'); }
+    if (zone) zone.classList.remove('has');
+  });
+  updateMtplStat();
+}
+async function pickMtplImage(which, file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { toast('이미지 파일(PNG·JPG)을 골라 주세요'); return; }
+  const zone = $(which === 'cover' ? '#mtplCoverZone' : '#mtplBodyZone');
+  const img = $(which === 'cover' ? '#mtplCoverImg' : '#mtplBodyImg');
+  const stat = $('#mtplStat');
+  if (zone) zone.classList.add('drag');
+  if (stat) stat.textContent = '이미지를 16:9로 맞추는 중…';
+  try {
+    const url = await cropTo169(file, 1920);
+    const br = await imageBrightness(url);
+    if (which === 'cover') { mtplDraft.cover = url; mtplDraft.coverDark = br.dark; }
+    else { mtplDraft.body = url; mtplDraft.bodyDark = br.dark; }
+    if (img) { img.src = url; img.classList.remove('hidden'); }
+    if (zone) zone.classList.add('has');
+    updateMtplStat();
+  } catch (e) {
+    toast('이미지를 읽지 못했습니다: ' + (e.message || '알 수 없는 오류'));
+    updateMtplStat();
+  } finally {
+    if (zone) zone.classList.remove('drag');
+  }
+}
+
+async function saveNewTemplate() {
+  if (!canEdit()) { toast('편집 권한이 있어야 템플릿을 저장할 수 있습니다'); return; }
+  const nameEl = $('#mtplName');
+  const name = (nameEl.value || '').trim();
+  if (!name) { toast('템플릿 이름을 적어 주세요'); nameEl.focus(); return; }
+  if (!mtplDraft.cover && !mtplDraft.body) { toast('표지나 본문 이미지를 하나 이상 올려 주세요'); return; }
+  const btn = $('#mtplSave');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  let newTpl = null;
+  try {
+    const t = {
+      id: uid(),
+      name: name.slice(0, 40),
+      cover: mtplDraft.cover || null,
+      body: mtplDraft.body || null,
+      coverDark: mtplDraft.coverDark,
+      bodyDark: mtplDraft.bodyDark,
+      textMode: $('#mtplText').value,
+      card: $('#mtplCardSel').value,
+      createdAt: Date.now()
+    };
+    newTpl = t;
+    tplLib.list.unshift(t);
+    let saved = saveTplLibOk();
+    if (!saved) {
+      /* 저장 공간이 모자라면 해상도를 낮춰 다시 시도한다 */
+      t.cover = t.cover ? await shrinkDataUrl(t.cover, 1280) : null;
+      t.body = t.body ? await shrinkDataUrl(t.body, 1280) : null;
+      saved = saveTplLibOk();
+    }
+    if (!saved) {
+      t.cover = t.cover ? await shrinkDataUrl(t.cover, 960) : null;
+      t.body = t.body ? await shrinkDataUrl(t.body, 960) : null;
+      saved = saveTplLibOk();
+    }
+    nameEl.value = '';
+    clearMtplDraft();
+    renderMyTemplates();
+    await applyTemplate(t);
+    if (!saved) {
+      toast('저장 공간이 부족해 이 기기에는 저장하지 못했습니다. 지금 화면에는 적용했지만 새로 고침하면 목록에서 사라집니다. 오래된 템플릿을 지워 보세요.', 5200);
+    } else {
+      toast('템플릿을 저장하고 적용했습니다', 2600);
+    }
+  } catch (e) {
+    if (newTpl) tplLib.list = tplLib.list.filter(o => o.id !== newTpl.id);
+    toast('템플릿을 저장하지 못했습니다: ' + (e.message || ''));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function openMiriSearch(kw) {
+  const q = String(kw == null ? ($('#miriKw') ? $('#miriKw').value : '') : kw).trim();
+  const url = q ? MIRI_SEARCH_URL + '?keyword=' + encodeURIComponent(q) : MIRI_SEARCH_URL;
+  let w = null;
+  try { w = window.open(url, '_blank'); if (w) { try { w.opener = null; } catch (e) { } } } catch (e) { w = null; }
+  if (!w) {
+    modal({
+      title: '미리캔버스에서 검색',
+      body: '<p style="font-size:13px;line-height:1.7;color:#5A6878">새 창이 막혀 있습니다. 아래 주소를 눌러 미리캔버스에서 검색해 주세요.</p>' +
+        '<p style="margin-top:8px;word-break:break-all"><a href="' + esc(url) + '" target="_blank" rel="noopener" style="color:#2A5C8A;font-size:12.5px">' + esc(url) + '</a></p>',
+      buttons: [{ label: '닫기', fn: m => m.close() }]
+    });
+  }
+}
+
+function wireTemplatePanel() {
+  loadTplLib();
+  const tags = $('#miriTags');
+  if (tags) {
+    MTPL_TAGS.forEach(t => {
+      const b = el('button', { class: 'mtpl-tag', type: 'button' }, t);
+      b.onclick = () => {
+        if ($('#miriKw')) $('#miriKw').value = t;
+        openMiriSearch(t);
+      };
+      tags.append(b);
+    });
+  }
+  const go = $('#miriGo');
+  if (go) go.onclick = () => openMiriSearch();
+  const kw = $('#miriKw');
+  if (kw) kw.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openMiriSearch(); } });
+
+  [['#mtplCoverFile', 'cover'], ['#mtplBodyFile', 'body']].forEach(([sel, which]) => {
+    const n = $(sel);
+    if (!n) return;
+    n.addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) pickMtplImage(which, f);
+    });
+  });
+  [['#mtplCoverZone', 'cover'], ['#mtplBodyZone', 'body']].forEach(([sel, which]) => {
+    const z = $(sel);
+    if (!z) return;
+    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('drag'); });
+    z.addEventListener('dragleave', () => z.classList.remove('drag'));
+    z.addEventListener('drop', e => {
+      e.preventDefault(); z.classList.remove('drag');
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) pickMtplImage(which, f);
+    });
+  });
+
+  if ($('#mtplText')) $('#mtplText').addEventListener('change', updateMtplStat);
+  const save = $('#mtplSave');
+  if (save) save.onclick = saveNewTemplate;
+  const clr = $('#mtplClearDraft');
+  if (clr) clr.onclick = () => { clearMtplDraft(); toast('올린 이미지를 지웠습니다'); };
+
+  const apT = $('#mtplApplyText'), apC = $('#mtplApplyCard');
+  const reapply = () => {
+    const t = state.ws && state.ws.design.customTplId ? tplLib.list.find(o => o.id === state.ws.design.customTplId) : null;
+    if (!t) { toast('먼저 내 템플릿을 적용해 주세요'); return; }
+    applyTemplate(t, { textMode: apT.value, card: apC.value });
+    t.textMode = apT.value; t.card = apC.value;
+    saveTplLibOk();
+  };
+  if (apT) apT.addEventListener('change', reapply);
+  if (apC) apC.addEventListener('change', reapply);
+}
+
 
 /* ---------- 글꼴 탭 ---------- */
 function fontOptions(sel) {
@@ -4047,6 +4641,7 @@ async function doLogin() {
   /* DKP-HOOK-END */function enterApp() {
   $('#lock').classList.add('hidden');
   $('#app').classList.remove('hidden');
+  loadTplLib();
   $('#whoName').textContent = state.user.name || state.user.id;
   $('#whoRole').textContent = ROLE_LABEL[state.user.role] || state.user.role;
   $('#avUser').textContent = (state.user.name || state.user.id).slice(0, 1);
@@ -4203,13 +4798,16 @@ function wire() {
       toast('사진을 배경으로 맞추는 중…', 1400);
       const url = await processBgImage(f);
       state.ws.design.customBg = url;
+      state.ws.design.customCover = null;
+      state.ws.design.customTplId = null; state.ws.design.customText = null; state.ws.design.customCard = null;
+      resetTemplateColors();
       touchMonth(); renderDesign(); renderStage(); renderSlideList();
       toast('배경 사진을 적용했습니다');
     } catch (err) { toast('사진을 적용하지 못했습니다: ' + err.message); }
   });
   $('#btnBgClear').onclick = () => {
-    state.ws.design.customBg = null;
-    touchMonth(); renderDesign(); renderStage(); renderSlideList();
+    clearTemplateBg();
+    toast('올린 배경을 지우고 템플릿 배경으로 돌아갔습니다');
   };
   $$('#bgZone').forEach(z => {
     z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('drag'); });
@@ -4319,6 +4917,7 @@ async function init() {
     return;
   }
   wire();
+  wireTemplatePanel();
   const ok = await tryRestoreSession();
   if (!ok) {
     $('#lock').classList.remove('hidden');
