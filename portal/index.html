@@ -457,6 +457,9 @@
       desc:'매월 공동체 중보기도문을 예배용 파워포인트로. 월별 배경, 영역별 글꼴, 자동 쪽 나눔을 지원합니다.' },
     { id:'worship', name:'찬양·악보 PPT', path:'../worship/', kind:'악보 전조 · 가사 PPT',
       desc:'악보 사진·PDF에서 코드를 읽어 원하는 키로 한 번에 옮기고, 가사는 송폼대로 예배용 PPTX로 만듭니다.' },
+    /* 다른 저장소(pptx-image)에서 돌아가는 앱 — 주소가 절대 경로이고, 포털 로그인 없이 새 창으로 엽니다. */
+    { id:'pptximg', name:'PPTX 이미지 변환', path:'https://hanseong1007.github.io/pptx-image/?from=church', kind:'PPTX → 이미지 PPTX', own:true,
+      desc:'파워포인트 슬라이드를 그림으로 바꿔 글꼴 깨짐 없이 새 PPTX로 저장합니다.' },
     /* 성경통독+설교노트 통합 앱 — 자체 계정(승인) 앱이라 포털 통합 로그인 없이 새 창으로 엽니다. */
     { id:'bibleplus', name:'성경통독노트', path:'../bible-plus/', kind:'통독 + 설교노트 한 앱', own:true,
       desc:'성경통독과 설교노트·찬송가를 하나로 합친 앱입니다. 한 번 로그인하면 아래 탭으로 통독·역본 비교·설교 필기·찬송가를 오갑니다.' },
@@ -468,7 +471,7 @@
       desc:'개역개정·새한글성경을 읽고 역본을 나란히 비교하며 찾습니다. 펜으로 설교노트를 쓰고 찬송가 645장을 펴 봅니다.' }
   ];
   var APP_IDS = APPS.map(function (a) { return a.id; });
-  var APP_LABEL = { ledger:'금전출납부', ppt:'재정보고 변환', prayer:'중보기도문 변환', worship:'찬양·악보 PPT', bibleplus:'성경통독노트', bible:'성경통독', biblenote:'성경노트' };
+  var APP_LABEL = { ledger:'금전출납부', ppt:'재정보고 변환', prayer:'중보기도문 변환', worship:'찬양·악보 PPT', pptximg:'PPTX 이미지 변환', bibleplus:'성경통독노트', bible:'성경통독', biblenote:'성경노트' };
   /* 자체 계정(회원가입·승인)으로 쓰는 앱 — 포털 권한과 상관없이 모든 사용자에게 보입니다. */
   var OWN_APP_IDS = APPS.filter(function (a) { return !!a.own; }).map(function (a) { return a.id; });
   function isOwnApp(a) { return OWN_APP_IDS.indexOf(a) >= 0; }
@@ -1071,6 +1074,12 @@
       return '<svg viewBox="0 0 24 24" fill="none"><path d="M9.6 17.4V6.6l8-1.6v10.6" stroke="#e7d9b8" stroke-width="1.5" stroke-linejoin="round"/>' +
         '<ellipse cx="7.6" cy="17.8" rx="2.4" ry="1.9" fill="#c2a058"/><ellipse cx="15.6" cy="16" rx="2.4" ry="1.9" fill="#c2a058"/>' +
         '<path d="M9.6 9.6l8-1.6" stroke="#c2a058" stroke-width="1.5" stroke-linecap="round"/></svg>';
+    }
+    if (app === 'pptximg') {
+      return '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4.6" width="18" height="14.8" rx="2" stroke="#e7d9b8" stroke-width="1.5"/>' +
+        '<rect x="5.6" y="7.2" width="12.8" height="9.6" rx="1.2" fill="#c2a058" fill-opacity="0.25"/>' +
+        '<circle cx="9.4" cy="10.4" r="1.4" fill="#c2a058"/>' +
+        '<path d="M6.2 15.6l3.8-3.4 2.6 2.2 2.4-2 3 3.2" stroke="#e7d9b8" stroke-width="1.4" stroke-linejoin="round"/></svg>';
     }
     if (app === 'ppt') {
       return '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4.5" width="18" height="12.4" rx="1.8" stroke="#e7d9b8" stroke-width="1.5"/>' +
