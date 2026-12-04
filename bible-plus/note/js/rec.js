@@ -524,6 +524,8 @@
     drawLive('');
     setLevel(0);
     updateAttach();
+    /* 받아쓰기한 글이 노트 어디로 들어가는지 바로 보이게 글 칸을 펴 둔다 */
+    if (typeof Notes.foldTextNote === 'function') Notes.foldTextNote(false);
     /* 누르는 즉시 화면이 바뀌어야 '반응이 없다'고 느끼지 않습니다. */
     if (sttWanted) showStatus('listening', '🎤 마이크 준비 중… 잠시만요');
     else showStatus('listening', '● 녹음 준비 중…');

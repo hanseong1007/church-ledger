@@ -398,7 +398,6 @@
     U.$('#kbText', el).style.fontSize = editor.kbSize + 'px';
     applyModeUI();
     fitKb(); kbCount(); memoCount();
-    foldTextNote(!(note.text || '').trim());     /* 빈 칸이면 접어 두고, 글이 들어오면 편다 */
   }
 
   /* ── 펜 / 키보드 모드 ──────────────────────────────────────────────── */
