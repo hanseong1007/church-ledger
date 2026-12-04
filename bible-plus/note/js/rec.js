@@ -28,7 +28,10 @@
     mr: null, chunks: [], stream: null,
     startedAt: 0, dur: 0, timer: null,
     sr: null, sttStop: true, sttFatal: false, sttErrRun: 0, restarts: 0,
-    finals: '', level: 0, lastErr: '',
+    segs: [], applied: 0, interim: '',     /* 확정 문장 · 노트에 넣은 수 · 임시 문장 */
+    finals: '', level: 0, lastErr: '', lastHeard: 0,
+    meter: null, meterActive: false, ac: null, ana: null, pulseT: null,
+    wd: null, wdN: 0,
     audio: null, blob: null, url: '', replaying: false
   };
 
@@ -94,6 +97,11 @@
       '<span class="txt" id="recStatusTxt"></span>' +
       '<span class="rec-lvl" id="recLvlBox" hidden><i id="recLvl"></i></span></div>' +
       '<div class="rec-live" id="recLive"><span class="muted">‘시작’을 누르고 말하면 여기에 받아쓰기가 됩니다.</span></div>' +
+      '<div class="rec-attach" id="recAttach" hidden>' +
+      '<span class="tiny muted" id="recAttachInfo">노트에 0자</span>' +
+      '<span class="grow"></span>' +
+      '<button class="kb-mini" id="recSee" title="설교노트의 글 칸을 봅니다">👀 보기</button>' +
+      '<button class="btn sm line" id="recPush" title="받아쓰기한 글을 설교노트에 넣습니다">📝 노트에 넣기</button></div>' +
       '<div class="row" style="gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap">' +
       '<button class="btn sm" id="recStart">● 시작</button>' +
       '<button class="btn sm line" id="recStop" hidden>■ 멈춤</button>' +
@@ -130,6 +138,10 @@
     $('#recClose').onclick = close;
     $('#recStart').onclick = start;
     $('#recStop').onclick = stop;
+    $('#recPush').onclick = pushToNote;
+    $('#recSee').onclick = function () {
+      if (Notes && Notes.showTextNote) Notes.showTextNote();
+    };
     U.$$('.rec-mode', p).forEach(function (b) {
       b.onclick = function () {
         if (b.disabled) {
@@ -162,6 +174,8 @@
     setMode(pickMode(c), c);
     loadAudio();
     drawBms();
+    st.segs = []; st.applied = 0; st.interim = ''; st.finals = '';
+    updateAttach();
     var sb0 = $('#sRec');
     if (sb0 && Array.isArray(st.note.bookmarks) && st.note.bookmarks.length) {
       sb0.textContent = '🎙️ 녹음·받아쓰기 · 🔖 ' + st.note.bookmarks.length;
@@ -333,6 +347,9 @@
     }
     var auto = $('#optAuto');
     if (auto && auto.parentNode) auto.parentNode.style.display = (st.mode === 'rec' ? 'none' : '');
+    var at = $('#recAttach');
+    if (at) at.hidden = (st.mode === 'rec');
+    updateAttach();
     try { localStorage.setItem(MODE_KEY, st.mode); } catch (e) {}
     if (!quiet && st.running) {
       stop();
@@ -367,9 +384,85 @@
   function setLevel(v) {
     var box = $('#recLvlBox'), i = $('#recLvl');
     if (!box || !i) return;
-    if (!isFinite(v) || v <= 0) { box.hidden = true; return; }
+    if (!isFinite(v)) v = 0;
+    if (v <= 0 && !st.meterActive) { box.hidden = true; return; }
     box.hidden = false;
-    i.style.width = Math.max(4, Math.min(100, v)) + '%';
+    i.style.width = Math.max(st.meterActive ? 3 : 4, Math.min(100, v)) + '%';
+  }
+
+  /* ── 마이크 입력 세기 ──────────────────────────────────────────────────
+     · 앱(안드로이드)은 음성인식기가 보내는 level 을 그대로 씁니다.
+     · 웹에서 마이크를 직접 잡고 있을 때(녹음+받아쓰기)는 AnalyserNode 로 잽니다.
+     · 마이크를 하나만 쓸 수 있는 곳에서는 음성인식과 부딪히지 않도록 잡지 않고,
+       말소리를 알아들은 순간에만 막대를 잠깐 채워 '소리가 들어가고 있다'를 보여 줍니다.
+   ─────────────────────────────────────────────────────────────────────── */
+  function stopMeter() {
+    st.meterActive = false;
+    if (st.lvlT) { clearInterval(st.lvlT); st.lvlT = null; }
+    if (st.meter) { clearInterval(st.meter); st.meter = null; }
+    if (st.ana) { try { st.ana.disconnect(); } catch (e) {} st.ana = null; }
+    if (st.ac) { try { st.ac.close(); } catch (e) {} st.ac = null; }
+  }
+
+  function startMeter(stream) {
+    try {
+      var AC = g.AudioContext || g.webkitAudioContext;
+      if (!AC || !stream) return false;
+      stopMeter();
+      st.ac = new AC();
+      if (st.ac.state === 'suspended') { try { st.ac.resume(); } catch (e) {} }
+      var src = st.ac.createMediaStreamSource(stream);
+      st.ana = st.ac.createAnalyser();
+      st.ana.fftSize = 1024;
+      src.connect(st.ana);
+      var buf = new Uint8Array(st.ana.fftSize);
+      st.meterActive = true;
+      st.meter = setInterval(function () {
+        if (!st.ana) return;
+        st.ana.getByteTimeDomainData(buf);
+        var peak = 0;
+        for (var i = 0; i < buf.length; i++) {
+          var d = buf[i] - 128; if (d < 0) d = -d;
+          if (d > peak) peak = d;
+        }
+        setLevel(Math.min(100, Math.round(peak * 2.2)));
+      }, 110);
+      return true;
+    } catch (e) { stopMeter(); return false; }
+  }
+
+  /* 말소리를 알아들은 순간 막대를 잠깐 채운다(마이크를 따로 잡지 못하는 곳) */
+  function pulse() {
+    if (st.meterActive) return;
+    setLevel(70);
+    if (st.pulseT) clearTimeout(st.pulseT);
+    st.pulseT = setTimeout(function () { if (!st.meterActive) setLevel(0); }, 900);
+  }
+
+  /* ── 반응이 없을 때 스스로 다시 붙이는 지킴이 ────────────────────────── */
+  function clearWatchdog() { if (st.wd) { clearTimeout(st.wd); st.wd = null; } }
+
+  function armWatchdog() {
+    clearWatchdog();
+    st.wd = setTimeout(watchdog, 7000);
+  }
+
+  function watchdog() {
+    st.wd = null;
+    if (!st.running || st.sttStop || st.sttFatal) return;
+    if (Date.now() - st.lastHeard < 6500) { st.wd = setTimeout(watchdog, 4000); return; }
+    st.wdN++;
+    if (st.wdN > 2) {
+      showError('마이크가 응답하지 않습니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
+      return;
+    }
+    showStatus('listening', '🎤 마이크에 다시 연결하는 중…');
+    if (st.sr) { try { st.sr.abort(); } catch (e) {} try { st.sr.start(); } catch (e) {} }
+    else if (g.DeoksinBible && g.DeoksinBible.startSpeech) {
+      try { g.DeoksinBible.startSpeech(); } catch (e) {}
+    }
+    st.lastHeard = Date.now();
+    st.wd = setTimeout(watchdog, 7000);
   }
 
   function badge(txt) {
@@ -403,6 +496,7 @@
     }
     b.innerHTML = f + (t ? (f ? ' ' : '') + t : '');
     b.scrollTop = b.scrollHeight;
+    updateAttach();                      /* 아직 안 넣은 임시 문장도 바로 알려 준다 */
   }
 
   /* ── 시작 / 멈춤 ─────────────────────────────────────────────────────── */
@@ -422,11 +516,17 @@
     var recWanted = (mode === 'rec' || mode === 'both');
     var sttWanted = (mode === 'stt' || mode === 'both');
 
-    st.finals = ''; st.restarts = 0; st.sttErrRun = 0; st.sttFatal = false;
+    st.segs = []; st.applied = 0; st.interim = ''; st.finals = '';
+    st.restarts = 0; st.sttErrRun = 0; st.sttFatal = false; st.wdN = 0;
     st.sttStop = false; st.replaying = false; st.lastErr = '';
     st.running = true; st.startedAt = Date.now(); st.dur = 0;
+    st.lastHeard = Date.now();
     drawLive('');
     setLevel(0);
+    updateAttach();
+    /* 누르는 즉시 화면이 바뀌어야 '반응이 없다'고 느끼지 않습니다. */
+    if (sttWanted) showStatus('listening', '🎤 마이크 준비 중… 잠시만요');
+    else showStatus('listening', '● 녹음 준비 중…');
     var s = $('#recStart'), p = $('#recStop');
     if (s) s.hidden = true;
     if (p) p.hidden = false;
@@ -445,11 +545,9 @@
         if (!sttWanted) stop();
       });
     }
-    if (sttWanted) startStt();
+    if (sttWanted) { startStt(); armWatchdog(); }
 
     if (mode === 'rec') showStatus('listening', '● 녹음 중… 소리를 녹음하고 있습니다.');
-    else if (mode === 'stt') showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
-    else showStatus('listening', '🎤 듣는 중… · ● 녹음 중…');
   }
 
   function tick() {
@@ -468,17 +566,21 @@
     st.sttStop = true;
     if (st.timer) { clearInterval(st.timer); st.timer = null; }
     badge('');
-    stopStt();
+    clearWatchdog();
+    stopStt();                       /* 남은 임시 문장은 여기서 확정되어 노트로 간다 */
     stopRec();
+    stopMeter();
     setLevel(0);
     var s = $('#recStart'), p = $('#recStop');
     if (s) s.hidden = false;
     if (p) p.hidden = true;
     var box = $('#recStatus');
     st.lastErr = '';
+    updateAttach();
     if (box) {
       showStatus('idle', '멈췄습니다. ' + clock(st.dur) + ' 동안 ' +
-        (st.mode === 'rec' ? '녹음했습니다.' : '받아쓰기했습니다.'));
+        (st.mode === 'rec' ? '녹음했습니다.' : '받아쓰기했습니다.') +
+        (st.note && (st.note.text || '').trim() ? ' · 노트에 ' + (st.note.text || '').trim().length.toLocaleString('ko-KR') + '자' : ''));
     }
   }
 
@@ -494,6 +596,7 @@
   function startRec() {
     return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
       st.stream = stream;
+      if (st.mode === 'both') startMeter(stream);   /* 같은 마이크를 재사용해 세기를 잽니다 */
       var mime = pickMime();
       var opt = mime ? { mimeType: mime } : {};
       try { st.mr = new g.MediaRecorder(stream, opt); } catch (e) { st.mr = new g.MediaRecorder(stream); }
@@ -675,6 +778,7 @@
   function startStt() {
     var c = caps();
     st.sttStop = false;
+    st.lastHeard = Date.now();
     if (c.stt === 'native') return startNativeStt();
     var SR = g.SpeechRecognition || g.webkitSpeechRecognition;
     if (!SR) {
@@ -687,13 +791,16 @@
     sr.interimResults = true;
     sr.maxAlternatives = 1;
     sr.onstart = function () {
+      st.lastHeard = Date.now();
+      st.wdN = 0;
       if (!st.sttStop && !st.lastErr) showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
     };
     sr.onaudiostart = function () {
+      st.lastHeard = Date.now();
       if (!st.sttStop && !st.lastErr) showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
     };
-    sr.onspeechstart = function () { setLevel(65); };
-    sr.onspeechend = function () { setLevel(0); };
+    sr.onspeechstart = function () { st.lastHeard = Date.now(); pulse(); };
+    sr.onspeechend = function () { if (!st.meterActive) setLevel(0); };
     sr.onresult = function (e) {
       var inter = '';
       for (var i = e.resultIndex; i < e.results.length; i++) {
@@ -703,13 +810,17 @@
       }
       st.sttErrRun = 0;
       st.lastErr = '';
-      if (inter) showStatus('listening', '🎤 듣는 중…');
+      st.lastHeard = Date.now();
+      st.wdN = 0;
+      st.interim = inter;
+      if (inter) { showStatus('listening', '🎤 듣는 중…'); pulse(); }
       drawLive(inter);
     };
     sr.onerror = function (e) {
       if (st.sttStop) return;                     /* 멈춘 뒤 늦게 오는 오류는 무시 */
       var err = (e && e.error) || '';
       st.sttErrRun++;
+      st.lastHeard = Date.now();
       if (err === 'no-speech') {
         if (!st.lastErr) showStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)');
         return;
@@ -721,6 +832,8 @@
         || err === 'language-not-supported');
     };
     sr.onend = function () {
+      /* 끝나기 직전에 잡힌 임시 문장을 잃지 않게 확정한다 */
+      if (st.interim) finalizeInterim();
       /* 말이 없어 저절로 끝나면 세션 동안 다시 붙입니다 */
       if (st.sttStop || st.sttFatal || !st.running) return;
       if (st.restarts >= 400) {
@@ -728,7 +841,8 @@
         return;
       }
       st.restarts++;
-      var wait = st.sttErrRun > 3 ? 1500 : 350;
+      /* 끊기자마자 다시 붙는다 — 기다리는 동안 들어온 말이 사라지지 않도록 */
+      var wait = st.sttErrRun > 2 ? 600 : 140;
       setTimeout(function () {
         if (!st.sttStop && !st.sttFatal && st.running) {
           try { sr.start(); } catch (e) {}
@@ -742,6 +856,8 @@
   }
 
   function stopStt(quiet) {
+    /* 아직 final 이 안 된 임시 문장도 버리지 않고 노트로 넘긴다 */
+    if (st.interim) finalizeInterim();
     st.sttStop = true;
     if (st.sr) {
       try { st.sr.stop(); } catch (e) {}
@@ -751,6 +867,8 @@
     if (g.DeoksinBible && g.DeoksinBible.stopSpeech) {
       try { g.DeoksinBible.stopSpeech(); } catch (e) {}
     }
+    stopMeter();
+    st.meterActive = false;
     setLevel(0);
     if (!quiet) drawLive('');
   }
@@ -782,31 +900,39 @@
       if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return; } }
       if (!o || !o.type) return;
       if (o.type === 'partial') {
-        st.sttErrRun = 0; st.lastErr = '';
+        st.sttErrRun = 0; st.lastErr = ''; st.wdN = 0;
+        st.lastHeard = Date.now();
+        st.interim = o.text || '';
         showStatus('listening', '🎤 듣는 중…');
         drawLive(o.text || '');
       } else if (o.type === 'final') {
-        st.sttErrRun = 0; st.lastErr = '';
+        st.sttErrRun = 0; st.lastErr = ''; st.wdN = 0;
+        st.lastHeard = Date.now();
         addFinal(o.text || '');
         drawLive('');
         showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
       } else if (o.type === 'level') {
         var v = +o.text;
+        st.lastHeard = Date.now();
         setLevel(isFinite(v) ? Math.round(Math.max(0, Math.min(1, (v + 2) / 12)) * 100) : 0);
       } else if (o.type === 'error') {
         if (st.sttStop) return;                    /* 멈춘 뒤에 늦게 오는 오류는 무시 */
         var code = +o.code || 0;
         st.sttErrRun++;
+        st.lastHeard = Date.now();
         var msg = o.text || NATIVE_ERR[code] || '';
         sttFailed(msg, code === 9 || code === 12 || code === 13);
       } else if (o.type === 'end') {
+        /* 세션이 끝나며 남은 임시 문장을 버리지 않는다 */
+        if (st.interim) finalizeInterim();
         if (st.sttStop || st.sttFatal || !st.running) return;
         if (st.restarts >= 400) {
           showError('받아쓰기가 자꾸 끊깁니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
           return;
         }
         st.restarts++;
-        var wait = st.sttErrRun > 3 ? 1500 : 400;
+        /* 앱은 말이 끊기면 세션이 끝나므로, 곧바로 다시 붙어야 다음 말을 놓치지 않는다 */
+        var wait = st.sttErrRun > 2 ? 600 : 150;
         setTimeout(function () {
           if (!st.sttStop && !st.sttFatal && st.running) {
             try { g.DeoksinBible.startSpeech(); } catch (e) {}
@@ -823,9 +949,43 @@
   function addFinal(txt) {
     txt = String(txt || '').trim();
     if (!txt) return;
-    st.finals = (st.finals ? st.finals + '\n' : '') + txt;
+    st.segs.push(txt);
+    st.interim = '';
+    st.finals = st.segs.join('\n');
     var auto = $('#optAuto');
-    if (auto && !auto.checked) return;
+    if (auto && !auto.checked) { updateAttach(); return; }
+    if (!st.note) { updateAttach(); return; }
+    appendText(txt);
+    st.applied = st.segs.length;
+    updateAttach();
+  }
+
+  /* 노트에 아직 넣지 않은 문장 — 확정된 것 + 화면에만 있던 임시 문장 */
+  function pendingText() {
+    var arr = st.segs.slice(st.applied);
+    var last = String(st.interim || '').trim();
+    if (last) arr = arr.concat([last]);
+    return arr.join('\n').trim();
+  }
+
+  /* 멈추기 직전에 남은 임시 문장도 버리지 않고 노트로 넘긴다 */
+  function finalizeInterim() {
+    var t = String(st.interim || '').trim();
+    st.interim = '';
+    if (!t) return;
+    st.segs.push(t);
+    st.finals = st.segs.join('\n');
+    var auto = $('#optAuto');
+    if ((!auto || auto.checked) && st.note) {
+      appendText(t);
+      st.applied = st.segs.length;
+    }
+    updateAttach();
+    drawLive('');
+  }
+
+  /* 받아쓰기한 글을 노트 본문(note.text)에 실제로 넣는다 */
+  function appendText(txt) {
     if (!st.note) return;
     var cur = st.note.text || '';
     var sep = !cur ? '' : (/\n$/.test(cur) ? '' : '\n');
@@ -837,13 +997,55 @@
       if (st.editor.mode === 'keyboard') {
         try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
         if (typeof Notes.fitKb === 'function') Notes.fitKb();
-        var cnt = $('#kbCount');
-        if (cnt) cnt.textContent = st.note.text.trim().length.toLocaleString('ko-KR') + '자';
       }
     }
     if (m && m.value !== st.note.text) m.value = st.note.text;
+    var cnt = $('#kbCount');
+    if (cnt) cnt.textContent = st.note.text.trim().length.toLocaleString('ko-KR') + '자';
+    if (typeof Notes.memoCount === 'function') Notes.memoCount();
     Notes.autosave();
   }
+
+  /* [📝 노트에 넣기] — 자동 입력을 껐거나 임시 문장만 남았을 때 한 번에 넣는다 */
+  function pushToNote() {
+    if (!st.note) return;
+    var t = pendingText();
+    if (!t) {
+      U.toast('아직 노트에 넣을 받아쓰기가 없습니다');
+      updateAttach();
+      return;
+    }
+    appendText(t);
+    if (st.interim) st.segs.push(String(st.interim).trim());
+    st.interim = '';
+    st.applied = st.segs.length;
+    st.finals = st.segs.join('\n');
+    drawLive('');
+    updateAttach();
+    if (typeof Notes.showTextNote === 'function') Notes.showTextNote();
+    U.toast('📝 노트에 ' + t.length.toLocaleString('ko-KR') + '자를 넣었습니다');
+  }
+
+  /* 패널 안의 '노트에 N자' 표시 */
+  function updateAttach() {
+    var el = $('#recAttachInfo');
+    if (!el || !st.note) return;
+    var txt = String(st.note.text || '').trim();
+    var pend = pendingText();
+    if (txt) {
+      var tail = txt.slice(-36).replace(/\n/g, ' ');
+      el.innerHTML = '노트에 <b>' + txt.length.toLocaleString('ko-KR') + '자</b>' +
+        (pend ? ' · 넣을 글 ' + pend.length.toLocaleString('ko-KR') + '자' : '') +
+        ' · …' + U.esc(tail);
+    } else {
+      el.innerHTML = pend
+        ? '받아쓰기 <b>' + pend.length.toLocaleString('ko-KR') + '자</b>가 아직 노트에 안 들어갔습니다'
+        : '아직 노트에 들어간 글이 없습니다';
+    }
+    if (typeof Notes.memoCount === 'function') Notes.memoCount();
+  }
+
+  function isRecording() { return st.running; }
 
   function isRecording() { return st.running; }
 

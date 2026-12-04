@@ -18,4 +18,4 @@ var SYNC_URL = 'https://script.google.com/macros/s/AKfycbyBm3PWDXhzyo7c1GVCmSWyF
 })();
 
 var APP_ID = 'bible-app';
-var APP_VERSION = '1.0.4';
+var APP_VERSION = '1.0.5';

@@ -191,7 +191,7 @@
   function openEditorDoc(note, isNew) {
     editor = {
       note: note, page: 0, tool: 'pen', color: COLORS[0], width: 2.4,
-      penOnly: !!settings().penOnly, zoom: 1, dirty: isNew,
+      penOnly: !!settings().penOnly, zoom: 1, dirty: isNew, pan: false,
       mode: note.mode === 'keyboard' ? 'keyboard' : 'pen',
       kbSize: +note.kbSize || +settings().noteKbSize || 17,
       inkHidden: false
@@ -243,10 +243,22 @@
       '<div class="kb-foot"><span class="tiny muted" id="kbCount">0자</span><span class="grow"></span>' +
       '<span class="tiny muted">저장은 자동입니다</span></div>' +
       '</div>' +
+      /* 📝 설교 텍스트 노트 — 펜 모드에서도 받아쓰기한 글이 바로 보이도록 쪽 위에 둔다 */
+      '<div class="card txt-note" id="edMemoCard">' +
+      '<div class="txt-note-head"><span class="ttl">📝 설교 텍스트 노트</span>' +
+      '<span class="tiny muted" id="edMemoCnt"></span><span class="grow"></span>' +
+      '<button class="kb-mini" id="edMemoFold" title="텍스트 노트 접기/펼치기">접기</button></div>' +
+      '<textarea class="textmemo" id="edText" placeholder="받아쓰기·키보드로 적은 글이 여기에 함께 담깁니다. 설교 요점·기도제목·적용점도 이 칸에 적으세요.">' + U.esc(note.text || '') + '</textarea>' +
+      '<div class="tiny muted" id="edMemoHint">🎙 받아쓰기한 글은 ‘글 자동 입력’이 켜져 있으면 바로 이 칸에 들어옵니다.</div>' +
+      '</div>' +
       '<div class="pages" id="edPages"></div>' +
-      '<div class="card" id="edMemoCard" style="margin-top:12px"><label class="tiny muted">글로 적는 메모</label>' +
-      '<textarea class="textmemo" id="edText" placeholder="설교 요점·기도제목·적용점">' + U.esc(note.text || '') + '</textarea></div>' +
-      '<div style="height:120px"></div>' +
+      '<div class="page-foot" id="edPageFoot">' +
+      '<button class="kb-mini" id="edPgPrev" title="이전 쪽으로">‹ 이전 쪽</button>' +
+      '<span class="tiny muted" id="edPgNum">1 / 1</span>' +
+      '<button class="kb-mini" id="edPgNext" title="다음 쪽으로">다음 쪽 ›</button>' +
+      '</div>' +
+      '<button class="add-page-big" id="edAddPageBig" title="새 필기 페이지를 더합니다">＋ 새 페이지 추가</button>' +
+      '<div style="height:96px"></div>' +
       '</div>' +
       '<div class="ed-tools">' +
       '<div class="tool-row" id="rowPens">' +
@@ -258,6 +270,9 @@
       }).join('') +
       '<span class="tool-sep"></span>' +
       '<button class="tool" id="tAddPage" title="쪽 더하기">＋</button>' +
+      '<button class="tool" id="tUp" title="위로 이동">▲</button>' +
+      '<button class="tool" id="tDown" title="아래로 이동">▼</button>' +
+      '<button class="tool wide" id="tPan" title="손가락으로 위아래 이동">✋ 이동</button>' +
       '<button class="tool wide" id="tBg" title="배경지">줄노트</button>' +
       '<button class="tool wide" id="tPenOnly" title="펜 전용">펜만</button>' +
       '<button class="tool" id="tZoom" title="확대">🔍</button>' +
@@ -291,6 +306,7 @@
     U.$('#edPreacher', el).addEventListener('input', function () { editor.note.preacher = this.value; editor.dirty = true; });
     U.$('#edText', el).addEventListener('input', function () {
       editor.note.text = this.value; editor.dirty = true;
+      memoCount();
       var k = U.$('#kbText');
       if (k && k.value !== this.value) { k.value = this.value; fitKb(); kbCount(); }
     });
@@ -364,6 +380,13 @@
     U.$('#kPrint', el).onclick = printNote;
     U.$('#tAddPage', el).onclick = function () { addPage(); };
     U.$('#tZoom', el).onclick = zoomSheet;
+    if (U.$('#edAddPageBig', el)) U.$('#edAddPageBig', el).onclick = function () { addPage(); };
+    if (U.$('#tUp', el)) U.$('#tUp', el).onclick = function () { scrollPage(-1); };
+    if (U.$('#tDown', el)) U.$('#tDown', el).onclick = function () { scrollPage(1); };
+    if (U.$('#tPan', el)) U.$('#tPan', el).onclick = function () { togglePan(this); };
+    if (U.$('#edPgPrev', el)) U.$('#edPgPrev', el).onclick = function () { gotoPage(editor.page - 1); };
+    if (U.$('#edPgNext', el)) U.$('#edPgNext', el).onclick = function () { gotoPage(editor.page + 1); };
+    if (U.$('#edMemoFold', el)) U.$('#edMemoFold', el).onclick = function () { foldTextNote(); };
 
     U.$('#tPenOnly', el).classList.toggle('on', editor.penOnly);
     var bgBtn = U.$('#tBg', el);
@@ -374,7 +397,8 @@
     renderPages();
     U.$('#kbText', el).style.fontSize = editor.kbSize + 'px';
     applyModeUI();
-    fitKb(); kbCount();
+    fitKb(); kbCount(); memoCount();
+    foldTextNote(!(note.text || '').trim());     /* 빈 칸이면 접어 두고, 글이 들어오면 편다 */
   }
 
   /* ── 펜 / 키보드 모드 ──────────────────────────────────────────────── */
@@ -389,6 +413,8 @@
     ['#rowPens', '#rowColors'].forEach(function (s) { var r = U.$(s, el); if (r) r.hidden = kb; });
     var rk = U.$('#rowKb', el); if (rk) rk.hidden = !kb;
     var memo = U.$('#edMemoCard', el); if (memo) memo.style.display = kb ? 'none' : '';
+    var big = U.$('#edAddPageBig', el); if (big) big.hidden = kb;
+    var foot = U.$('#edPageFoot', el); if (foot) foot.hidden = kb;
     if (kb) { setInkVisible(!editor.inkHidden); }
     else { setInkVisible(true); }
     applyInputMode();
@@ -421,13 +447,85 @@
   function el() { return U.$('.editor'); }
 
   function applyInputMode() {
-    var lock = !editor || editor.mode !== 'pen' || editor.penOnly;
+    var ed = editor;
+    var pen = !!ed && ed.mode === 'pen';
+    /* 펜 모드에서도 손가락 스크롤을 살린다 — 펜만 · ✋이동 모드 · 키보드 모드에서는
+       브라우저가 직접 위아래로 밀어 주고(pan-y), 그리기 모드에서는 두 손가락으로 민다. */
+    var nativeScroll = !pen || ed.penOnly || ed.pan;
     U.$$('.page-wrap').forEach(function (w) {
-      w.style.touchAction = lock ? 'pan-y' : 'none';
-      var c = U.$('canvas', w); if (c) c.style.touchAction = w.style.touchAction;
-      w.classList.toggle('penonly', !!(editor && editor.mode === 'pen' && editor.penOnly));
-      w.classList.toggle('kb-lock', !!(editor && editor.mode !== 'pen'));
+      w.style.touchAction = 'pan-y';
+      var c = U.$('canvas', w); if (c) c.style.touchAction = nativeScroll ? 'pan-y' : 'none';
+      w.classList.toggle('penonly', !!(pen && (ed.penOnly || ed.pan)));
+      w.classList.toggle('panning', !!(pen && ed.pan));
+      w.classList.toggle('kb-lock', !!ed && ed.mode !== 'pen');
     });
+    var pages = U.$('#edPages');
+    if (pages) pages.classList.toggle('pan-mode', !!(pen && ed.pan));
+    var panBtn = U.$('#tPan');
+    if (panBtn) panBtn.classList.toggle('on', !!(pen && ed.pan));
+    var big = U.$('#edAddPageBig');
+    if (big) big.hidden = !!(ed && ed.mode !== 'pen');
+    var foot = U.$('#edPageFoot');
+    if (foot) foot.hidden = !!(ed && ed.mode !== 'pen');
+  }
+
+  /* ▲ ▼ — 한 화면의 70%씩 부드럽게 띄운다 */
+  function scrollPage(dir) {
+    var b = U.$('#edScroll');
+    if (!b) return;
+    var dv = Math.max(180, Math.round((b.clientHeight || 600) * 0.7)) * (dir < 0 ? -1 : 1);
+    try { b.scrollBy({ top: dv, behavior: 'smooth' }); }
+    catch (e) { b.scrollTop += dv; }
+  }
+
+  /* ✋ 이동 — 손가락으로 바로 위아래로 밀 수 있는 모드 */
+  function togglePan(btn) {
+    if (!editor) return;
+    editor.pan = !editor.pan;
+    if (editor.pan) editor.penOnly = false;
+    applyInputMode();
+    App.saveSettings('penOnly', editor.penOnly);
+    var pb = U.$('#tPenOnly'); if (pb) pb.classList.toggle('on', editor.penOnly);
+    U.toast(editor.pan
+      ? '✋ 이동 모드 — 손가락으로 위아래로 밀어 보세요 (다시 필기하려면 ✋를 한 번 더)'
+      : '✏️ 그리기 모드로 돌아왔습니다 (두 손가락으로 밀어도 이동합니다)');
+  }
+
+  function memoCount() {
+    var c = U.$('#edMemoCnt');
+    if (!c || !editor) return;
+    var t = String(editor.note.text || '').trim();
+    c.textContent = t ? t.length.toLocaleString('ko-KR') + '자' : '아직 비어 있음';
+  }
+
+  function foldTextNote(force) {
+    var card = U.$('#edMemoCard');
+    if (!card) return;
+    var fold = (typeof force === 'boolean') ? force : !card.classList.contains('folded');
+    card.classList.toggle('folded', fold);
+    var b = U.$('#edMemoFold');
+    if (b) b.textContent = fold ? '펼치기' : '접기';
+  }
+
+  /* 받아쓰기한 글이 들어올 때 — 접혀 있으면 펼치고 잠깐 테두리를 빛낸다 */
+  function flashTextNote() {
+    var card = U.$('#edMemoCard');
+    if (!card) return;
+    foldTextNote(false);
+    var ta = U.$('#edText');
+    if (ta) { try { ta.scrollTop = ta.scrollHeight; } catch (e) {} }
+    card.classList.remove('flash');
+    void card.offsetWidth;
+    card.classList.add('flash');
+    setTimeout(function () { card.classList.remove('flash'); }, 1200);
+  }
+
+  function showTextNote() {
+    var card = U.$('#edMemoCard');
+    if (!card) return;
+    foldTextNote(false);
+    try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    flashTextNote();
   }
 
   function setKbSize(n) {
@@ -464,7 +562,7 @@
     editor.dirty = true;
     var m = U.$('#edText');
     if (m && m.value !== ta.value) m.value = ta.value;
-    fitKb(); kbCount(); queueSave();
+    fitKb(); kbCount(); memoCount(); queueSave();
   }
 
   function setInkVisible(show) {
@@ -617,18 +715,37 @@
   }
 
   function gotoPage(i) {
+    if (!editor) return;
     editor.page = U.clamp(i, 0, editor.note.pages.length - 1);
     var wraps = U.$$('.page-wrap');
-    if (wraps[editor.page]) wraps[editor.page].scrollIntoView({ block: 'center' });
-    U.$('#tBg').textContent = ({ blank: '무지', line: '줄노트', grid: '모눈', cornell: '코넬' })[editor.note.pages[editor.page].bg];
+    if (wraps[editor.page]) wraps[editor.page].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    var bg = U.$('#tBg');
+    if (bg) bg.textContent = ({ blank: '무지', line: '줄노트', grid: '모눈', cornell: '코넬' })[editor.note.pages[editor.page].bg];
+    paintPageFoot();
+  }
+
+  function paintPageFoot() {
+    if (!editor) return;
+    var n = U.$('#edPgNum');
+    if (n) n.textContent = (editor.page + 1) + ' / ' + editor.note.pages.length;
+    var pv = U.$('#edPgPrev'), nx = U.$('#edPgNext');
+    if (pv) pv.disabled = editor.page <= 0;
+    if (nx) nx.disabled = editor.page >= editor.note.pages.length - 1;
   }
 
   function addPage() {
-    editor.note.pages.push(newPage(editor.note.pages[editor.note.pages.length - 1].bg));
+    if (!editor) return;
+    var last = editor.note.pages[editor.note.pages.length - 1];
+    editor.note.pages.push(newPage(last ? last.bg : undefined));
     editor.page = editor.note.pages.length - 1;
+    editor.dirty = true;
     renderPages();
     var wraps = U.$$('.page-wrap');
-    if (wraps[editor.page]) wraps[editor.page].scrollIntoView({ block: 'center' });
+    if (wraps[editor.page]) {
+      try { wraps[editor.page].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
+    queueSave();                       /* 더한 쪽이 자동 저장에서 빠지지 않게 */
+    U.toast('📄 새 페이지를 더했습니다 (' + editor.note.pages.length + '쪽)');
   }
 
   /* ── 쪽 그리기 ──────────────────────────────────────────────────────── */
@@ -637,7 +754,7 @@
     if (!box) return;
     box.innerHTML = '';
     editor.note.pages.forEach(function (pg, i) {
-      var w = U.el('div', 'page-wrap' + (editor.penOnly ? ' penonly' : ''));
+      var w = U.el('div', 'page-wrap' + (editor.penOnly ? ' penonly' : '') + (editor.pan ? ' panning' : ''));
       w.style.width = Math.round(editor.zoom * 100) + '%';
       var c = document.createElement('canvas');
       w.appendChild(c);
@@ -649,6 +766,7 @@
       attachPen(c, pg, i);
     });
     applyInputMode();
+    paintPageFoot();
   }
 
   function fitCanvas(c) {
@@ -754,10 +872,14 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /* ── 펜 입력 ────────────────────────────────────────────────────────── */
+  /* ── 펜 입력 · 두 손가락 스크롤 ─────────────────────────────────────── */
   function attachPen(c, pg, pageIdx) {
     var ctx = c.getContext('2d');
     var drawing = false, cur = null, lastT = 0, lastP = null;
+    var touches = {};                       /* 손가락 위치 — 두 개가 닿으면 이동으로 바꾼다 */
+    var two = false, driver = 0;
+
+    function scroller() { return U.$('#edScroll'); }
 
     function toLocal(e) {
       var r = c.getBoundingClientRect();
@@ -769,12 +891,76 @@
       return [x, y, Math.round(pr * 100) / 100];
     }
 
+    /* 아직 확정하지 않은 획을 버리고 화면을 다시 그린다 */
+    function cancelStroke() {
+      if (!drawing && !cur) return;
+      drawing = false; cur = null; lastP = null;
+      drawPage(c, pg);
+    }
+
+    function beginScroll(e) {
+      two = true;
+      driver = e.pointerId;
+      var b = scroller();
+      var t = touches[e.pointerId];
+      if (t) { t.y0 = e.clientY; t.x0 = e.clientX; t.top0 = b ? b.scrollTop : 0; t.left0 = b ? b.scrollLeft : 0; }
+      window.addEventListener('pointermove', onScrollMove, { passive: false });
+      window.addEventListener('pointerup', onScrollEnd);
+      window.addEventListener('pointercancel', onScrollEnd);
+    }
+
+    function onScrollMove(ev) {
+      var t = touches[ev.pointerId];
+      if (!t) return;
+      t.lastY = ev.clientY; t.lastX = ev.clientX;
+      if (ev.pointerId !== driver) return;
+      var b = scroller();
+      if (!b) return;
+      if (ev.cancelable) ev.preventDefault();
+      b.scrollTop = t.top0 - (ev.clientY - t.y0);
+      b.scrollLeft = t.left0 - (ev.clientX - t.x0);
+    }
+
+    function onScrollEnd(ev) {
+      delete touches[ev.pointerId];
+      var ids = Object.keys(touches);
+      if (!ids.length) { endScroll(); return; }
+      if (ev.pointerId === driver) {          /* 끌던 손가락이 떨어지면 남은 손가락으로 이어 민다 */
+        driver = +ids[0];
+        var b = scroller(), t = touches[driver];
+        if (b && t) {
+          if (t.lastY != null) { t.y0 = t.lastY; t.x0 = t.lastX; }
+          t.top0 = b.scrollTop; t.left0 = b.scrollLeft;
+        }
+      }
+    }
+
+    function endScroll() {
+      two = false; driver = 0; touches = {};
+      window.removeEventListener('pointermove', onScrollMove, { passive: false });
+      window.removeEventListener('pointerup', onScrollEnd);
+      window.removeEventListener('pointercancel', onScrollEnd);
+    }
+
+    /* 그리다가 두 손가락이 닿으면 그리기를 그만두고 그 자리에서 위아래로 민다 */
     c.addEventListener('pointerdown', function (e) {
-      if (!editor || editor.mode !== 'pen') return;               /* 키보드 모드: 펜 입력 잠금 */
+      if (!editor || editor.mode !== 'pen' || editor.pan) return;   /* ✋이동 모드는 브라우저가 민다 */
       if (e.button && e.button !== 0) return;
-      if (editor.penOnly && e.pointerType === 'touch') return;    /* 손바닥·손가락 무시 → 스크롤 */
+      var touch = e.pointerType === 'touch';
+      if (touch && !editor.penOnly) {
+        touches[e.pointerId] = { y0: e.clientY, x0: e.clientX, lastY: e.clientY, lastX: e.clientX, top0: 0, left0: 0 };
+        if (Object.keys(touches).length >= 2) {
+          e.preventDefault();
+          cancelStroke();
+          beginScroll(e);
+          return;
+        }
+      }
+      if (two) return;
+      if (editor.penOnly && touch) return;    /* 펜만 모드 — 손가락은 스크롤에 맡긴다 */
       e.preventDefault();
-      c.setPointerCapture(e.pointerId);
+      try { c.setPointerCapture(e.pointerId); } catch (err) {}
+      editor.page = pageIdx;                  /* 실행취소·배경지가 이 쪽을 보게 */
       if (editor.tool === 'eraser') {
         drawing = true; cur = { t: 'eraser', c: '#000', w: editor.width * 2.2, p: [toLocal(e)] };
         lastP = toLocal(e);
@@ -790,7 +976,7 @@
     });
 
     c.addEventListener('pointermove', function (e) {
-      if (!drawing) return;
+      if (two || !drawing) return;
       if (editor.penOnly && e.pointerType === 'touch') return;
       e.preventDefault();
       var evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
@@ -811,6 +997,7 @@
     });
 
     function end(e) {
+      if (e && e.pointerId != null) delete touches[e.pointerId];
       if (!drawing) return;
       drawing = false;
       if (editor.tool === 'eraser') {
@@ -1087,6 +1274,8 @@
   g.Notes = {
     list: list, listView: listView, newNote: newNote, openEditor: openEditor,
     remove: remove, applyRemote: applyRemoteNotes, refreshList: refreshList,
-    save: save, openPrint: openPrint, autosave: queueSave, fitKb: fitKb
+    save: save, openPrint: openPrint, autosave: queueSave, fitKb: fitKb,
+    memoCount: memoCount, flashTextNote: flashTextNote, showTextNote: showTextNote,
+    foldTextNote: foldTextNote, addPage: addPage
   };
 })(window);
