@@ -175,9 +175,6 @@
   .menusel{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px}
   .mopt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink-2)}
   .mopt input{width:16px;height:16px;accent-color:var(--gold-2)}
-  .mopt.locked{color:var(--muted)}
-  .mopt.locked input{accent-color:#b9b3a3}
-  .mopt .own{font-style:normal;font-size:10.5px;font-weight:800;color:#6b7080;background:#f1eee6;border:1px solid #e3dccb;border-radius:999px;padding:0 5px;line-height:15px}
   .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
   .ureset{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .ureset .inp{flex:1;min-width:150px}
@@ -359,7 +356,7 @@
           <span class="sub">관리자 전용 · 앱마다 사용할 사람만 체크</span>
         </div>
         <div id="users-list"></div>
-        <p class="hint" style="margin:10px 0 0">성경 앱(성경통독노트·성경통독·성경노트)은 자체 계정으로 로그인하는 앱이라 모든 사용자에게 늘 보입니다. 관리자 줄에서도 나머지 앱은 그대로 체크·해제할 수 있습니다.</p>
+        <p class="hint" style="margin:10px 0 0">체크를 풀면 그 계정 화면과 앱 목록에서 그 앱이 빠집니다. 성경 앱(성경통독노트·성경통독·성경노트)과 PPTX 이미지 변환은 자체 계정으로 로그인하는 앱이라, 체크해 두면 포털 비밀번호 없이 새 창으로 열립니다.</p>
 
         <div class="addbox">
           <h3 style="margin:0 0 10px;font-size:13.5px;color:var(--navy)">＋ 사용자 추가</h3>
@@ -964,8 +961,9 @@
     }
   }, 20000);
 
-  function hasApp(u, a) { if (isOwnApp(a)) return !!u; /* 성경 앱들은 자체 계정으로 쓰므로 모두에게 보입니다 */
-    return !!(u && Array.isArray(u.apps) && u.apps.indexOf(a) >= 0); }
+  /* 포털에 등록된 모든 앱(성경 앱·PPTX 이미지 변환 포함)을 사용자별 앱 목록 하나로 똑같이 판단한다.
+     own(자체 계정) 앱은 '포털 SSO 없이 새 창으로 연다'는 열기 방식에만 쓴다. */
+  function hasApp(u, a) { return !!(u && Array.isArray(u.apps) && u.apps.indexOf(a) >= 0); }
 
   function storeLedgerAuth(r) {
     try {
@@ -1229,15 +1227,11 @@
           (mine ? '<span class="tag gray">나</span>' : '') +
         '</div>' +
         '<div class="menusel">' + APP_IDS.map(function (a) {
-          /* 관리자도 자기 줄·다른 관리자 줄의 앱을 그대로 체크·해제할 수 있다.
-             성경 앱(자체 계정)만 포털 권한과 무관하게 늘 켜져 있어 잠금 표시를 단다. */
-          var own = isOwnApp(a);
-          var on = own || (u.apps || []).indexOf(a) >= 0;
-          return '<label class="mopt' + (own ? ' locked' : '') + '"' +
-            (own ? ' title="자체 계정으로 쓰는 앱 · 모든 사용자에게 보입니다"' : '') +
-            '><input type="checkbox" data-menu="' + esc(u.id) + '" data-mkey="' + a + '"' +
-            (on ? ' checked' : '') + (own ? ' disabled' : '') + '> <span>' + APP_LABEL[a] +
-            (own ? ' <i class="own">모두</i>' : '') + '</span></label>';
+          /* 관리자도 자기 줄·다른 관리자 줄을 포함해 모든 앱을 그대로 체크·해제할 수 있다. */
+          var on = (u.apps || []).indexOf(a) >= 0;
+          return '<label class="mopt">' +
+            '<input type="checkbox" data-menu="' + esc(u.id) + '" data-mkey="' + a + '"' +
+            (on ? ' checked' : '') + '> <span>' + APP_LABEL[a] + '</span></label>';
         }).join('') + '</div>' +
         (mine ? '' :
           '<div class="acts">' +
@@ -1255,12 +1249,10 @@
 
   function paintNuApps() {
     $('#nu-apps').innerHTML = APP_IDS.map(function (a) {
-      var own = isOwnApp(a);
-      var on = own || (a === 'ledger');
-      return '<label class="mopt' + (own ? ' locked' : '') + '"' +
-        (own ? ' title="자체 계정으로 쓰는 앱 · 모든 사용자에게 보입니다"' : '') +
-        '><input type="checkbox" value="' + a + '"' + (on ? ' checked' : '') + (own ? ' disabled' : '') +
-        '> <span>' + APP_LABEL[a] + (own ? ' <i class="own">모두</i>' : '') + '</span></label>';
+      var on = (a === 'ledger');
+      return '<label class="mopt">' +
+        '<input type="checkbox" value="' + a + '"' + (on ? ' checked' : '') +
+        '> <span>' + APP_LABEL[a] + '</span></label>';
     }).join('');
   }
 

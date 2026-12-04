@@ -125,18 +125,6 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .sync-dot { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .sync-dot i { width: 7px; height: 7px; border-radius: 50%; background: #cfc3bc; display: block; }
 
-/* 교회 통합포털 돌아가기 버튼 (2026-12-01) */
-.home-portal {
-  display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px; border-radius: 11px;
-  background: #fff; border: 1px solid var(--line); color: var(--ink2); font-size: 12px; font-weight: 800;
-  text-decoration: none; white-space: nowrap; flex: 0 0 auto;
-}
-.home-portal:active { background: #f6f1ec; }
-@media (max-width: 480px) {
-  .home-portal { padding: 0; width: 34px; justify-content: center; gap: 0; }
-  .home-portal .hp-lbl { display: none; }
-}
-@media print { .home-portal { display: none !important; } }
 .sync-dot span { display: none; }
 .sync-dot.saved i { background: var(--mint); }
 .sync-dot.saving i { background: var(--amber); animation: pulse 1s infinite; }

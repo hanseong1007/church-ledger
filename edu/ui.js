@@ -150,7 +150,6 @@ function renderApp() {
   html += '<div class="appbar">';
   html += '<div class="mark">🏫</div>';
   html += '<div class="who"><b>' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 부서업무</b><span>' + esc(S.me.name) + (deptTxt ? ' · ' + esc(deptTxt) : '') + '</span></div>';
-  html += '<a class="home-portal" href="../portal/" target="_top" title="교회 통합포털로 돌아가기" aria-label="교회 통합포털로 돌아가기"><span aria-hidden="true">🏠</span><span class="hp-lbl">교회포털</span></a>';
   html += '<button class="sync-dot ' + S.sync + '" id="syncDot" data-act="force-pull" title="눌러서 새로 불러오기"><i></i><span>' + esc(S.syncMsg) + '</span></button>';
   if (myRoleDefs().length > 1) html += '<button class="role-switch" data-act="role-menu">' + esc(role.emoji || '') + ' ' + esc(role.label) + ' ⇄</button>';
   else html += '<span class="chip coral big">' + esc(role.emoji || '') + ' ' + esc(role.label) + '</span>';
