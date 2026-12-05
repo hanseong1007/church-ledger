@@ -527,6 +527,7 @@
       '<h1>' + esc(s.title || '') + '</h1>' +
       '<p class="pass">' + esc(s.passage || '') + '</p>' +
       '<div class="meta"><span>' + esc(s.preacher || '') + '</span><span>' + esc(b.season || '') + '</span><span>' + esc(b.dateLabel || '') + '</span></div>' +
+      (s.video ? '<div class="acts" style="margin-top:10px"><a class="btn gold" href="' + esc(s.video) + '" target="_blank" rel="noopener" style="width:100%">▶ 설교 영상 보기</a></div>' : '') +
       '<div class="acts"><button class="btn gold" data-copy="all" type="button">📋 전체 복사</button>' +
       '<button class="btn" id="sermonShare" type="button">📲 카톡 공유</button></div>' +
       '</div>' +
@@ -984,6 +985,7 @@
         '<label class="fld"><span>설교 제목</span><input type="text" data-path="sermon.title" value="' + esc(d.sermon.title) + '"></label>' +
         '<div class="grid2"><label class="fld"><span>본문</span><input type="text" data-path="sermon.passage" value="' + esc(d.sermon.passage) + '"></label>' +
         '<label class="fld"><span>설교자</span><input type="text" data-path="sermon.preacher" value="' + esc(d.sermon.preacher) + '"></label></div>' +
+        '<label class="fld"><span>설교 영상(유튜브) 주소 — 넣으면 설교 탭에 영상 버튼이 생깁니다</span><input type="url" data-path="sermon.video" value="' + esc(d.sermon.video || '') + '" placeholder="https://youtu.be/..."></label>' +
         '</div>';
       h += '<div class="abox"><h4>다음 주 말씀</h4><div class="grid2">' +
         '<label class="fld"><span>날짜</span><input type="text" data-path="nextSermon.date" value="' + esc(d.nextSermon.date) + '"></label>' +
@@ -1399,6 +1401,27 @@
     if (out.points && out.points.length) state.draft.sermon.points = out.points.slice(0, 3);
     if (out.questions && out.questions.length) state.draft.sermon.questions = out.questions;
     if (out.prayer) state.draft.sermon.prayer = out.prayer;
+    /* 요약과 함께 숏츠 컷도 이번 설교에 맞게 다시 만듭니다 */
+    state.shorts.cuts = cutsFromSermon(state.draft.sermon, bulletin());
+  }
+
+  /* 설교 요약 → 숏츠 3~5컷 (표지 + 핵심 3 + 초대) */
+  function cutsFromSermon(s, b) {
+    var pts = (s.points || []).slice(0, 3);
+    var cuts = [{
+      kind: 'cover', title: s.title || '이번 주 말씀',
+      sub: (pts[0] && pts[0].title) ? pts[0].title : '이번 주 설교',
+      passage: s.passage || ''
+    }];
+    pts.forEach(function (p, i) {
+      cuts.push({
+        label: '0' + (i + 1) + ' · ' + (p.title || '말씀'),
+        title: p.title || '',
+        sub: (p.text || '').slice(0, 60)
+      });
+    });
+    cuts.push({ label: '초대', title: '말씀 앞에 함께 서요', sub: ((b && b.season) || '') + ' · ' + state.data.church.name });
+    return cuts;
   }
 
   function aiSermon(text, key, cur) {
