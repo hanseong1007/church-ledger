@@ -236,7 +236,6 @@ async function fromReader(id) {
     const r = await timed('https://r.jina.ai/https://www.youtube.com/watch?v=' + id, {
       headers: { 'User-Agent': UA_DESKTOP, 'Accept': 'text/plain' }
     }, 12000);
-    if (!r.ok) return null;
     if (!r.ok) return { error: 'status:' + r.status };
     const body = await r.text();
     if (!body || /Sign in to confirm/i.test(body)) return { error: 'bot' };
