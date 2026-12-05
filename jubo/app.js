@@ -1490,7 +1490,9 @@
   function init() {
     loadData();
     renderAll();
-    setTab('bulletin');
+    var wantTab = '';
+    try { wantTab = (new URLSearchParams(location.search).get('tab') || '').trim(); } catch (e) {}
+    setTab(['bulletin', 'sermon', 'card'].indexOf(wantTab) >= 0 ? wantTab : 'bulletin');
 
     $$('.tabbar .tab').forEach(function (b) {
       b.addEventListener('click', function () { setTab(b.dataset.tab); });
