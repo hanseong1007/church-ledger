@@ -6,12 +6,14 @@
   'use strict';
 
   /* ─────────── 상수 ─────────── */
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
   /* 덕신교회 통합포털 계정 확인용(금전출납부 서버). 관리자 로그인에만 씁니다. */
   var LEDGER_URL = 'https://script.google.com/macros/s/AKfycbwyS5AWgCcTvLmvIHcpI_r_AoBE8Xx_mSvz_q_KJyg0nuyqHBP_xBJdhS1V1-F2kaHR/exec';
   var K_DATA = 'djubo.data.v1';
   var K_ADMIN = 'djubo.admin.v1';
   var K_SYNC = 'djubo.sync.v1';
+  /* 유튜브 자막 도우미(Cloudflare Pages 함수). 깃허브 페이지에서 열어도 부를 수 있게 주소를 박아 둡니다. */
+  var YT_API = 'https://deoksin-church.pages.dev/api/yt-transcript';
   var IDLE_MS = 30 * 60 * 1000;
 
   var DEFAULTS = JSON.parse(JSON.stringify(window.DJUBO || {}));
@@ -24,7 +26,13 @@
     draft: null,
     admPane: 'basic',
     card: { theme: 'navy', vi: 0 },
-    shorts: { theme: 'navy', style: 'bold', perCut: 4000, cuts: [], playing: false, blob: null, ext: 'webm' },
+    shorts: {
+      theme: 'navy', style: 'bold', perCut: 4000, cuts: [], playing: false, blob: null, ext: 'webm',
+      bg: 'motion', motion: 'light', fit: 'fill', audio: 'keep',
+      videoName: '', videoUrl: '', videoDur: 0, clip: { start: 0, end: 30 },
+      ytHl: [], ytIdx: 0, msg: '', busy: false
+    },
+    ocr: { cache: {}, busy: false, report: null, raw: '', msg: '' },
     manuscript: '',
     cardSub: 'card'
   };
@@ -635,12 +643,47 @@
       '<p class="card-note">휴대폰 갤러리에 저장되면 카톡·인스타에 그대로 올릴 수 있습니다.</p></div></div>' +
 
       '<div id="paneShorts"' + (state.cardSub === 'shorts' ? '' : ' hidden') + '>' +
-      '<div class="blk"><div class="blk-h"><h2><span class="ic">🎬</span>설교 숏츠 (9:16)</h2><span class="pill" id="fmtPill">—</span></div>' +
-      '<p class="card-note" style="margin-top:0">핵심 문장을 3~5컷으로 나눠 세로 영상으로 만듭니다. 배경·자막 모양을 고르고 [영상 만들기]를 누르면 이 기기에서 바로 파일이 만들어집니다.</p>' +
+      ytLinkHtml() +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">✍️</span>설교 자막 컷</h2><span class="pill" id="fmtPill">—</span></div>' +
+      '<div class="row2" style="margin-bottom:8px"><button class="btn ghost" id="fillCuts" type="button">🤖 설교 요약으로 컷 채우기</button>' +
+      '<button class="btn ghost" id="addCut" type="button">＋ 컷 추가</button></div>' +
+      '<div class="cutlist" id="cutList"></div>' +
+      '<p class="hint" style="margin-top:8px">유튜브 주소를 넣고 원고를 자동으로 채우면, 요약·핵심 포인트에서 숏츠 3~5컷 문구가 함께 만들어집니다.</p>' +
+      '</div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">🎬</span>9:16 미리보기</h2></div>' +
       '<div class="canvas-hold vertical"><span class="badge">1080 × 1920</span><canvas id="shortCanvas" width="1080" height="1920"></canvas></div>' +
+      '<video id="clipVideo" playsinline preload="metadata" style="display:none"></video>' +
+      '<div class="bgpick" id="bgPick">' +
+      '<button type="button" data-bg="motion"' + (state.shorts.bg === 'motion' ? ' class="on"' : '') + '>✨ 움직이는 배경</button>' +
+      '<button type="button" data-bg="video"' + (state.shorts.bg === 'video' ? ' class="on"' : '') + '>🎞️ 내 영상</button>' +
+      '<button type="button" data-bg="plain"' + (state.shorts.bg === 'plain' ? ' class="on"' : '') + '>🎨 색 배경</button>' +
+      '</div>' +
+      (state.shorts.bg === 'motion' ?
+        '<div class="motionpick" id="motionPick">' +
+        '<button type="button" data-motion="light"' + (state.shorts.motion === 'light' ? ' class="on"' : '') + '>은혜의 빛</button>' +
+        '<button type="button" data-motion="candle"' + (state.shorts.motion === 'candle' ? ' class="on"' : '') + '>촛불 모션</button>' +
+        '<button type="button" data-motion="stars"' + (state.shorts.motion === 'stars' ? ' class="on"' : '') + '>별빛 입자</button>' +
+        '</div>' +
+        '<p class="hint">영상 파일 없이도 빛·불꽃·입자가 실제로 움직이는 영상 숏츠를 만듭니다.</p>' : '') +
+      (state.shorts.bg === 'video' ?
+        '<div class="clipbox">' +
+        '<label class="btn ghost wide" style="display:flex">🎞️ 설교 영상 파일 올리기 (mp4·mov·webm)<input type="file" id="clipIn" accept="video/*" hidden></label>' +
+        '<div class="msg" id="clipInfo" style="color:#6f7686">' + esc(state.shorts.videoName || '올린 영상이 없습니다') + (state.shorts.videoDur ? ' · ' + window.JUBO_YT.mmss(state.shorts.videoDur) : '') + '</div>' +
+        '<div class="grid2"><label class="fld"><span>시작 (초)</span><input type="number" id="clipStart" min="0" step="1" value="' + Math.round(state.shorts.clip.start || 0) + '"></label>' +
+        '<label class="fld"><span>끝 (초)</span><input type="number" id="clipEnd" min="1" step="1" value="' + Math.round(state.shorts.clip.end || 30) + '"></label></div>' +
+        '<div class="grid2"><label class="fld"><span>화면 채우기</span><select id="clipFit">' +
+        '<option value="fill"' + (state.shorts.fit === 'fill' ? ' selected' : '') + '>꽉 채우기 (가운데 잘림)</option>' +
+        '<option value="blur"' + (state.shorts.fit === 'blur' ? ' selected' : '') + '>블러 배경 + 원본 그대로</option>' +
+        '</select></label>' +
+        '<label class="fld"><span>소리</span><select id="clipAudio">' +
+        '<option value="keep"' + (state.shorts.audio === 'keep' ? ' selected' : '') + '>원본 설교 음성 넣기</option>' +
+        '<option value="mute"' + (state.shorts.audio === 'mute' ? ' selected' : '') + '>무음</option>' +
+        '</select></label></div>' +
+        '<p class="hint">영상 구간만큼 실제로 재생하며 화면+음성+자막을 한 파일로 만듭니다. 휴대폰에서는 화면을 켜 두세요.</p>' +
+        '</div>' : '') +
       '<div class="row2" style="margin-bottom:9px"><button class="btn dark" id="playShort" type="button">▶ 미리보기</button>' +
       '<button class="btn" id="fullShort" type="button">🔎 크게 보기</button></div>' +
-      '<div class="field-mini"><span>배경 테마</span><div class="themes" id="shortThemes">' + Object.keys(themes).map(function (k) {
+      '<div class="field-mini"><span>글씨 테마</span><div class="themes" id="shortThemes">' + Object.keys(themes).map(function (k) {
         var th = themes[k];
         return '<button class="theme' + (state.shorts.theme === k ? ' on' : '') + '" type="button" data-theme="' + k + '">' +
           '<i style="background:linear-gradient(160deg,' + th.bg[0] + ',' + th.bg[1] + ')"></i>' + esc(th.name) + '</button>';
@@ -655,15 +698,14 @@
       '<option value="4000"' + (state.shorts.perCut === 4000 ? ' selected' : '') + '>4초 (보통)</option>' +
       '<option value="5000"' + (state.shorts.perCut === 5000 ? ' selected' : '') + '>5초 (천천히)</option>' +
       '</select></label></div>' +
-      '<div class="cutlist" id="cutList"></div>' +
-      '<button class="btn ghost wide" id="addCut" type="button">＋ 컷 추가</button>' +
       '</div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">💾</span>영상 만들기</h2></div>' +
-      '<button class="btn primary wide" id="makeVideo" type="button">🎥 영상 만들기 (약 ' + Math.round(state.shorts.cuts.length * state.shorts.perCut / 1000) + '초)</button>' +
+      '<button class="btn primary wide" id="makeVideo" type="button">🎥 영상 만들기' +
+      (state.shorts.bg === 'video' ? ' (영상 구간+음성+자막)' : ' (약 ' + Math.round(state.shorts.cuts.length * state.shorts.perCut / 1000) + '초)') + '</button>' +
       '<div class="msg" id="vidMsg" style="color:#6f7686"></div>' +
       '<div id="vidOut" hidden><div class="row2"><button class="btn primary" id="saveVid" type="button">⬇ 영상 저장</button>' +
       '<button class="btn" id="shareVid" type="button">📲 공유</button></div></div>' +
-      '<p class="card-note">만들어진 영상은 유튜브 숏츠·인스타 릴스에 올릴 수 있습니다. 길이는 컷 수 × 컷당 길이입니다.</p></div>' +
+      '<p class="card-note">만들어진 영상은 유튜브 숏츠·인스타 릴스에 올릴 수 있습니다. 화면을 벗어나거나 잠그면 녹화가 끊깁니다.</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">#️⃣</span>올릴 때 쓸 문구</h2>' +
       '<button class="btn mini" id="copyMeta" type="button">복사</button></div>' +
       '<div class="prayer" id="metaText" style="font-family:inherit;font-size:12.8px"></div></div>' +
@@ -727,10 +769,43 @@
     }
   }
 
+  function ytLinkHtml() {
+    var b = bulletin();
+    var d = state.draft || b;
+    var url = String((d.sermon && d.sermon.video) || (b.sermon && b.sermon.video) || '').trim();
+    var id = ytIdOf(url);
+    var st = state.shorts;
+    if (!id) {
+      return '<div class="abox"><h4><span class="ic">🎥</span>설교 영상 연결</h4>' +
+        '<p class="hint" style="margin-top:0">관리자 → <b>기본</b> 탭에 설교 유튜브 주소를 넣으면, 여기서 설교 영상의 추천 구간을 잡아 세로 화면으로 바로 재생할 수 있습니다.</p></div>';
+    }
+    var hl = st.ytHl || [];
+    var cur = hl[st.ytIdx] || { start: st.clip.start || 0, end: (st.clip.start || 0) + 30 };
+    var chips = hl.map(function (h, i) {
+      return '<button class="hlchip' + (i === st.ytIdx ? ' on' : '') + '" type="button" data-hl="' + i + '">' +
+        window.JUBO_YT.mmss(h.start) + '~' + window.JUBO_YT.mmss(h.end) + ' · ' + esc((h.title || '').slice(0, 12)) + '</button>';
+    }).join('');
+    var cap = (st.cuts[0] || {});
+    return '<div class="abox"><h4><span class="ic">🎥</span>설교 영상 연결 <span class="pill">' + window.JUBO_YT.mmss(cur.start) + '~' + window.JUBO_YT.mmss(cur.end) + '</span></h4>' +
+      '<div class="yt9x16">' +
+      '<div class="yt9x16-vid"><iframe src="' + esc(window.JUBO_YT.embedUrl(id, cur.start, cur.end, true)) + '" title="설교 영상" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>' +
+      '<div class="yt9x16-cap"><b>' + esc(cap.title || (d.sermon && d.sermon.title) || '설교') + '</b><span>' + esc(cap.sub || (d.sermon && d.sermon.passage) || '') + '</span></div>' +
+      '</div>' +
+      '<div class="grid2" style="margin-top:8px">' +
+      '<label class="fld"><span>시작 (초)</span><input type="number" id="ytStart" min="0" step="1" value="' + Math.round(cur.start) + '"></label>' +
+      '<label class="fld"><span>끝 (초)</span><input type="number" id="ytEnd" min="1" step="1" value="' + Math.round(cur.end) + '"></label></div>' +
+      (chips ? '<div class="hlrow">' + chips + '</div>' : '<p class="hint">원고를 자동으로 채우면 설교 핵심 문장이 나온 위치를 추천 구간으로 잡아 줍니다.</p>') +
+      '<div class="row2" style="margin-top:8px"><button class="btn dark" id="ytPlay" type="button">▶ 이 구간 재생</button>' +
+      '<button class="btn ghost" id="ytOpen" type="button">🔗 유튜브에서 열기</button></div>' +
+      '<p class="hint" style="margin-top:8px">유튜브 영상은 이 화면에서 <b>구간 재생·공유</b>까지 됩니다. <b>파일(MP4/WebM)로 저장</b>하려면 아래 <b>[내 영상]</b>에서 설교 영상 파일을 올려 주세요. (유튜브는 정책상 앱에서 원본을 내려받아 다시 만드는 것을 허용하지 않습니다.)</p>' +
+      '</div>';
+  }
+
   function renderShortsPane() {
     var list = $('#cutList');
     if (!list) return;
-    list.innerHTML = state.shorts.cuts.map(function (c, i) {
+    var st = state.shorts, b = bulletin();
+    list.innerHTML = st.cuts.map(function (c, i) {
       return '<div class="cutrow" data-ci="' + i + '">' +
         '<span class="cn">' + (i + 1) + '</span>' +
         '<div class="ci"><input type="text" class="c-title" value="' + esc(c.title || '') + '" placeholder="큰 글씨">' +
@@ -743,39 +818,163 @@
     $$('#cutList .c-sub').forEach(function (inp, i) {
       inp.addEventListener('input', function () { state.shorts.cuts[i].sub = inp.value; });
     });
-    $$('#cutList [data-del]').forEach(function (b) {
-      b.addEventListener('click', function () {
+    $$('#cutList [data-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
         if (state.shorts.cuts.length <= 2) return toast('컷은 두 개 이상이어야 합니다');
-        state.shorts.cuts.splice(Number(b.dataset.del), 1);
-        renderShortsPane();
+        state.shorts.cuts.splice(Number(btn.dataset.del), 1);
+        renderCardView();
       });
     });
     $('#addCut').addEventListener('click', function () {
       if (state.shorts.cuts.length >= 6) return toast('컷은 6개까지 넣을 수 있습니다');
       state.shorts.cuts.push({ label: '말씀', title: '', sub: '' });
-      renderShortsPane();
+      renderCardView();
     });
-    $$('#shortThemes [data-theme]').forEach(function (b) {
-      b.addEventListener('click', function () { state.shorts.theme = b.dataset.theme; renderShortsPane(); });
+    var fillCut = $('#fillCuts');
+    if (fillCut) fillCut.addEventListener('click', function () {
+      admSession() ? null : null;
+      var d = state.data.bulletins.filter(function (x) { return x.id === state.bid; })[0] || bulletin();
+      state.shorts.cuts = cutsFromSermon(d.sermon || {}, d);
+      renderCardView();
+      toast('이번 설교 요약으로 숏츠 ' + state.shorts.cuts.length + '컷을 채웠습니다');
     });
-    $('#shortStyle').addEventListener('change', function (e) { state.shorts.style = e.target.value; drawPreview(0); });
+
+    $$('#shortThemes [data-theme]').forEach(function (btn) {
+      btn.addEventListener('click', function () { state.shorts.theme = btn.dataset.theme; renderCardView(); });
+    });
+    $('#shortStyle').addEventListener('change', function (e) { state.shorts.style = e.target.value; previewShort(); });
     $('#shortSpeed').addEventListener('change', function (e) { state.shorts.perCut = Number(e.target.value); });
 
     var fmt = window.SHORTS.pickMime();
     $('#fmtPill').textContent = fmt.mime ? ('영상 형식 · ' + (fmt.ext === 'mp4' ? 'MP4' : 'WebM')) : '영상 만들기 미지원';
 
-    var meta = '[' + (bulletin().season || '') + '] ' + (bulletin().sermon.title || '') + '\n' +
-      '생명을 택하고, 하나 되어 — 덕신교회 주보\n\n' +
-      '#덕신교회 #주일설교 #대림절 #말씀 #신명기 #에베소서 #shorts #숏츠';
-    $('#metaText').innerHTML = esc(meta).replace(/\n/g, '<br>');
+    /* 배경 고르기 */
+    $$('#bgPick [data-bg]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.shorts.bg = btn.dataset.bg;
+        renderCardView();
+      });
+    });
+    if ($('#motionPick')) {
+      $$('#motionPick [data-motion]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.shorts.motion = btn.dataset.motion;
+          renderCardView();
+        });
+      });
+    }
+    var clipIn = $('#clipIn');
+    if (clipIn) clipIn.addEventListener('change', function () {
+      var f = clipIn.files && clipIn.files[0];
+      if (!f) return;
+      if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) return toast('영상 파일(mp4·mov·webm)을 골라 주세요');
+      if (state.shorts.videoUrl) { try { URL.revokeObjectURL(state.shorts.videoUrl); } catch (e) {} }
+      state.shorts.videoUrl = URL.createObjectURL(f);
+      state.shorts.videoName = f.name;
+      state.shorts.bg = 'video';
+      state.shorts.clip = { start: 0, end: 30 };
+      renderCardView();
+      toast('영상을 올렸습니다 · 구간을 정해 주세요');
+    });
+    if ($('#clipStart')) {
+      $('#clipStart').addEventListener('change', function () {
+        state.shorts.clip.start = Math.max(0, Number(this.value) || 0);
+        previewShort();
+      });
+      $('#clipEnd').addEventListener('change', function () {
+        state.shorts.clip.end = Math.max(1, Number(this.value) || 30);
+        previewShort();
+      });
+      var fitSel = $('#clipFit');
+      if (fitSel) fitSel.addEventListener('change', function () { state.shorts.fit = this.value; previewShort(); });
+      var audioSel = $('#clipAudio');
+      if (audioSel) audioSel.addEventListener('change', function () { state.shorts.audio = this.value; });
+    }
+
+    /* 유튜브 구간 */
+    var ytPlay = $('#ytPlay');
+    if (ytPlay) {
+      $('#ytStart').addEventListener('change', function () {
+        state.shorts.clip.start = Math.max(0, Number(this.value) || 0);
+        state.shorts.ytIdx = -1;
+        renderCardView();
+      });
+      $('#ytEnd').addEventListener('change', function () {
+        state.shorts.clip.end = Math.max(1, Number(this.value) || 30);
+        state.shorts.ytIdx = -1;
+        renderCardView();
+      });
+      $$('#view-card [data-hl]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.dataset.hl);
+          state.shorts.ytIdx = i;
+          state.shorts.clip = { start: state.shorts.ytHl[i].start, end: state.shorts.ytHl[i].end };
+          renderCardView();
+        });
+      });
+      ytPlay.addEventListener('click', function () {
+        window.open(window.JUBO_YT.embedUrl(ytIdOfIt(), state.shorts.clip.start, state.shorts.clip.end, false)
+          .replace('/embed/', '/watch?v='), '_blank', 'noopener');
+      });
+      $('#ytOpen').addEventListener('click', function () {
+        window.open('https://www.youtube.com/watch?v=' + ytIdOfIt() + '&t=' + Math.round(state.shorts.clip.start) + 's', '_blank', 'noopener');
+      });
+    }
+
+    $('#metaText').innerHTML = esc(shortMetaText()).replace(/\n/g, '<br>');
     $('#copyMeta').addEventListener('click', function () {
-      copyText(meta).then(function (ok) { toast(ok ? '올릴 때 쓸 문구를 복사했습니다' : '복사하지 못했습니다'); });
+      copyText(shortMetaText()).then(function (ok) { toast(ok ? '올릴 때 쓸 문구를 복사했습니다' : '복사하지 못했습니다'); });
     });
 
-    drawPreview(0);
+    previewShort();
     $('#playShort').addEventListener('click', playPreview);
     $('#fullShort').addEventListener('click', openFs);
     $('#makeVideo').addEventListener('click', makeVideo);
+  }
+
+  function ytIdOfIt() {
+    var b = bulletin(), d = state.draft || b;
+    return ytIdOf((d.sermon && d.sermon.video) || (b.sermon && b.sermon.video) || '');
+  }
+
+  function clipVideoEl() { return $('#clipVideo'); }
+
+  function previewShort() {
+    var cv = $('#shortCanvas');
+    if (!cv) return;
+    var st = state.shorts, b = bulletin();
+    var cut = st.cuts[0] || {};
+    var ctx = cv.getContext('2d');
+    if (st.bg === 'video') {
+      var v = clipVideoEl();
+      if (v && st.videoUrl && v.getAttribute('src') !== st.videoUrl) {
+        v.setAttribute('src', st.videoUrl);
+        v.onloadedmetadata = function () {
+          st.videoDur = v.duration || 0;
+          if (!st.clip.end || st.clip.end > st.videoDur) st.clip.end = Math.min(st.videoDur || 30, 30);
+          try { v.currentTime = st.clip.start || 0; } catch (e) {}
+          var info = $('#clipInfo');
+          if (info) info.textContent = st.videoName + ' · ' + window.JUBO_YT.mmss(st.videoDur);
+        };
+      }
+      cv.width = 1080; cv.height = 1920;
+      window.SHORTS.drawVideoFrame(ctx, 1080, 1920, {
+        video: v, cut: cut, index: 0, cutCount: st.cuts.length, t: 0.5,
+        fit: st.fit, theme: st.theme, style: st.style,
+        churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
+      });
+      if (v && Math.abs((v.currentTime || 0) - (st.clip.start || 0)) > 0.2) {
+        try { v.currentTime = st.clip.start || 0; } catch (e) {}
+      }
+    } else {
+      window.SHORTS.drawCut(cv, {
+        cut: cut, index: 0, cutCount: st.cuts.length, t: 0.55, allT: 0,
+        theme: st.theme, style: st.style,
+        motion: st.bg === 'motion' ? st.motion : null, bgTime: 1.2,
+        label: (b.season || '') + ' · ' + (b.dateLabel || ''),
+        churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
+      });
+    }
   }
 
   function drawPreview(t) {
@@ -783,13 +982,15 @@
     if (!cv) return;
     var cuts = state.shorts.cuts;
     var n = cuts.length || 1;
-    if (!t && !state.shorts.playing) t = 0.5 / n;   /* 멈춰 있을 때는 첫 컷이 보이게 */
+    if (!t && !state.shorts.playing) t = 0.5 / n;
     var idx = Math.min(n - 1, Math.floor(t * n));
     var b = bulletin();
     window.SHORTS.drawCut(cv, {
       cut: cuts[idx], index: idx, cutCount: n,
       t: (t * n) - idx, allT: t,
       theme: state.shorts.theme, style: state.shorts.style,
+      motion: state.shorts.bg === 'motion' ? state.shorts.motion : null,
+      bgTime: (t * n * state.shorts.perCut) / 1000,
       label: (b.season || '') + ' · ' + (b.dateLabel || ''),
       churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
     });
@@ -798,11 +999,43 @@
   function playPreview() {
     if (state.shorts.playing) return;
     state.shorts.playing = true;
-    var cv = $('#shortCanvas');
     var btn = $('#playShort');
     btn.textContent = '⏸ 재생 중…';
-    var total = state.shorts.cuts.length * state.shorts.perCut;
+    var st = state.shorts, b = bulletin();
+    var total = st.cuts.length * st.perCut;
     var t0 = performance.now();
+
+    if (st.bg === 'video') {
+      var v = clipVideoEl();
+      var cv = $('#shortCanvas');
+      var ctx = cv.getContext('2d');
+      if (!v || !st.videoUrl) { state.shorts.playing = false; btn.textContent = '▶ 미리보기'; return toast('설교 영상 파일을 먼저 올려 주세요'); }
+      var start = st.clip.start, end = Math.min(st.clip.end, v.duration || st.clip.end);
+      var dur = Math.max(1, end - start);
+      var per = dur / st.cuts.length;
+      try { v.currentTime = start; } catch (e) {}
+      v.play().catch(function () {});
+      (function loop() {
+        if (!state.shorts.playing || !$('#shortCanvas')) return;
+        var pos = v.currentTime - start;
+        var p = Math.max(0, Math.min(1, pos / dur));
+        var idx = Math.min(st.cuts.length - 1, Math.floor(pos / per));
+        window.SHORTS.drawVideoFrame(ctx, 1080, 1920, {
+          video: v, cut: st.cuts[idx], index: idx, cutCount: st.cuts.length, t: (pos - idx * per) / per,
+          fit: st.fit, theme: st.theme, style: st.style,
+          churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
+        });
+        if (v.currentTime >= end - 0.05 || v.ended) {
+          v.pause();
+          state.shorts.playing = false;
+          btn.textContent = '▶ 미리보기';
+          return;
+        }
+        requestAnimationFrame(loop);
+      })();
+      return;
+    }
+
     function frame(now) {
       var p = Math.min(1, (now - t0) / total);
       drawPreview(p);
@@ -811,7 +1044,7 @@
         state.shorts.playing = false;
         btn.textContent = '▶ 미리보기';
         if (state.cardSub !== 'shorts') return;
-        drawPreview(0);
+        previewShort();
       }
     }
     requestAnimationFrame(frame);
@@ -820,16 +1053,11 @@
   function openFs() {
     var cv = $('#fsCanvas');
     var b = bulletin();
-    var cuts = state.shorts.cuts;
-    window.SHORTS.drawCut(cv, {
-      cut: cuts[0], index: 0, cutCount: cuts.length, t: 0.9, allT: 0,
-      theme: state.shorts.theme, style: state.shorts.style,
-      label: (b.season || '') + ' · ' + (b.dateLabel || ''),
-      churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
-    });
+    var st = state.shorts;
+    var cuts = st.cuts;
     $('#fsWrap').hidden = false;
     document.body.style.overflow = 'hidden';
-    var total = cuts.length * state.shorts.perCut, t0 = performance.now();
+    var total = cuts.length * st.perCut, t0 = performance.now();
     (function loop(now) {
       if ($('#fsWrap').hidden) return;
       var p = Math.min(1, (now - t0) / total);
@@ -837,7 +1065,9 @@
       window.SHORTS.drawCut(cv, {
         cut: cuts[idx], index: idx, cutCount: cuts.length,
         t: (p * cuts.length) - idx, allT: p,
-        theme: state.shorts.theme, style: state.shorts.style,
+        theme: st.theme, style: st.style,
+        motion: st.bg === 'motion' ? st.motion : null,
+        bgTime: (now - t0) / 1000,
         label: (b.season || '') + ' · ' + (b.dateLabel || ''),
         churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
       });
@@ -848,23 +1078,41 @@
   function makeVideo() {
     var btn = $('#makeVideo'), msg = $('#vidMsg');
     if (btn.disabled) return;
+    var st = state.shorts, b = bulletin();
     btn.disabled = true;
     msg.style.color = '#6f7686';
-    msg.textContent = '녹화를 준비하는 중…';
-    var b = bulletin();
-    window.SHORTS.record({
-      cuts: state.shorts.cuts,
-      perCut: state.shorts.perCut,
-      theme: state.shorts.theme,
-      style: state.shorts.style,
+    $('#vidOut').hidden = true;
+
+    var common = {
+      cuts: st.cuts, perCut: st.perCut, theme: st.theme, style: st.style,
       label: (b.season || '') + ' · ' + (b.dateLabel || ''),
-      churchName: state.data.church.name,
-      season: b.season,
-      dateLabel: b.dateLabel,
+      churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel,
       onProgress: function (p, idx) {
-        msg.textContent = '녹화 중… ' + Math.round(p * 100) + '% (' + (idx + 1) + '/' + state.shorts.cuts.length + '컷)';
+        msg.textContent = '만드는 중… ' + Math.round(p * 100) + '% (' + (idx + 1) + '/' + st.cuts.length + '컷)';
       }
-    }).then(function (res) {
+    };
+
+    var job;
+    if (st.bg === 'video') {
+      var v = clipVideoEl();
+      if (!v || !st.videoUrl) {
+        btn.disabled = false;
+        msg.style.color = '#b4463b';
+        msg.textContent = '설교 영상 파일을 먼저 올려 주세요';
+        return;
+      }
+      msg.textContent = '영상과 자막을 합치는 중… (영상 길이만큼 걸립니다)';
+      job = window.SHORTS.recordVideo(Object.assign({}, common, {
+        video: v, clip: st.clip, fit: st.fit, audio: st.audio
+      }));
+    } else {
+      msg.textContent = '배경과 자막을 그리는 중…';
+      job = window.SHORTS.record(Object.assign({}, common, {
+        motion: st.bg === 'motion' ? st.motion : null
+      }));
+    }
+
+    job.then(function (res) {
       state.shorts.blob = res.blob;
       state.shorts.ext = res.ext;
       msg.style.color = '#3f7a52';
@@ -892,6 +1140,355 @@
         download(state.shorts.blob, '덕신교회-숏츠.' + state.shorts.ext);
       }
     };
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     유튜브 설교 → 원고·요약·숏츠 자동 채우기
+     ══════════════════════════════════════════════════════════════════ */
+  function ytIdOf(url) { return window.JUBO_YT.id(url); }
+
+  function setYtMsg(text, color) {
+    ['#ytMsg', '#ytMsg2'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.textContent = text || '';
+      el.style.color = color || '#6f7686';
+    });
+  }
+
+  /* /api/yt-transcript 부르기 (실패해도 던지지 않고 이유를 돌려줍니다) */
+  function ytFetch(id) {
+    if (!id) return Promise.resolve({ ok: false, reason: 'NO_ID' });
+    var url = YT_API + '?v=' + encodeURIComponent(id) + '&t=' + Date.now();
+    var ctl = window.AbortController ? new AbortController() : null;
+    var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+    return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { clearTimeout(tm); return j || { ok: false, reason: 'EMPTY' }; })
+      .catch(function () { clearTimeout(tm); return { ok: false, reason: 'NETWORK' }; });
+  }
+
+  function geminiCall(key, body) {
+    var models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    function attempt(i) {
+      if (i >= models.length) return Promise.reject(new Error('AI 응답을 받지 못했습니다 (키·인터넷 확인)'));
+      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(key), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        if (!r.ok) {
+          if (r.status === 400 || r.status === 404 || r.status === 429) return attempt(i + 1);
+          throw new Error('AI 응답 오류 (' + r.status + ')');
+        }
+        return r.json();
+      }).then(function (j) {
+        if (!j) return attempt(i + 1);
+        var t = j.candidates && j.candidates[0] && j.candidates[0].content &&
+          j.candidates[0].content.parts && j.candidates[0].content.parts[0] &&
+          j.candidates[0].content.parts[0].text;
+        if (!t) return attempt(i + 1);
+        return t;
+      });
+    }
+    return attempt(0);
+  }
+
+  /* 유튜브 영상에서 설교 받아쓰기 (Gemini 무료 키) */
+  function aiVideoTranscript(videoUrl, key) {
+    var prompt = '이 영상은 한국 교회의 주일 설교입니다. 설교 부분을 빠짐없이 받아쓰기해 주세요.\n' +
+      '형식: 한 줄에 하나씩 "[분:초] 들은 문장" (예: [12:35] 오늘 우리는 이 말씀 앞에 섰습니다).\n' +
+      '찬양·기도·광고·인사말은 빼고 설교 내용만. 요약하지 말고 들은 그대로 옮겨 주세요.';
+    return geminiCall(key, {
+      contents: [{
+        parts: [
+          { file_data: { file_uri: videoUrl } },
+          { text: prompt }
+        ]
+      }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
+      safetySettings: []
+    }).then(function (text) {
+      var segs = window.JUBO_YT.parseStamped(text);
+      var plainText = segs.length ? segs.map(function (x) { return x.text; }).join(' ') : String(text || '');
+      return { text: plainText.trim(), segments: segs };
+    });
+  }
+
+  /* 설교 본문과 같은 책의 구절을 말씀카드 기본값으로 */
+  function pickVerseForSermon(passage) {
+    var vs = state.data.verses || [];
+    var book = String(passage || '').split(/[\s,]/)[0];
+    if (!book) return;
+    for (var i = 0; i < vs.length; i++) {
+      if (String(vs[i].ref || '').indexOf(book) === 0) { state.card.vi = i; return; }
+    }
+  }
+
+  /* 숏츠에 쓸 업로드 문구·해시태그 (설교에 맞춰 자동) */
+  function shortMetaText() {
+    var b = bulletin(), d = state.draft || b;
+    var sm = (d && d.sermon) || b.sermon || {};
+    var first = String(sm.passage || '').split(/[\s,]/)[0] || '말씀';
+    var tags = ['#덕신교회', '#주일설교', '#' + first.replace(/\s/g, ''), '#말씀', '#shorts'];
+    if (b.season) tags.splice(2, 0, '#' + String(b.season).replace(/\s/g, ''));
+    var pts = (sm.points || []).map(function (p) { return p.title; }).filter(Boolean).slice(0, 2);
+    var line = pts.length ? ('· ' + pts.join(' · ')) : '';
+    return '[' + (b.season || '') + '] ' + (sm.title || '') + '\n' +
+      (sm.passage || '') + ' ' + line + '\n\n' + tags.join(' ') + '\n— 덕신교회 · ' + (b.dateLabel || '');
+  }
+
+  /* 원고를 받았을 때: 원고·요약·포인트·나눔·기도·숏츠 컷까지 한 번에 */
+  function applyManuscriptAndSummary(text, opts) {
+    opts = opts || {};
+    var d = state.draft;
+    if (!d) return Promise.resolve(false);
+    text = String(text || '').trim();
+    if (text.length < 40) return Promise.resolve(false);
+    if (text.length > 60000) text = text.slice(0, 60000);
+    d.sermon.manuscript = text;
+    state.manuscript = text;
+
+    var out = makeSermonLocal(text, d.sermon);
+    applySermon(out);
+    pickVerseForSermon(d.sermon.passage);
+    if (opts.segments && opts.segments.length) {
+      state.shorts.segments = opts.segments;
+      state.shorts.ytHl = window.JUBO_YT.highlights(opts.segments, d.sermon, 45);
+      state.shorts.ytIdx = 0;
+    }
+
+    var key = (jget('djubo.gem', '') || '').trim();
+    var finish = function (note) {
+      admRender();
+      setYtMsg(note, '#3f7a52');
+      var s2 = d.sermon;
+      toast('원고 ' + text.length.toLocaleString() + '자 · 요약 ' + (s2.summary || []).length + '문단 · ' +
+        '포인트 ' + (s2.points || []).length + ' · 나눔 ' + (s2.questions || []).length +
+        ' · 기도문 · 숏츠 ' + state.shorts.cuts.length + '컷을 채웠습니다');
+      return true;
+    };
+
+    if (!key) return Promise.resolve(finish('요약·나눔지·숏츠 문구까지 채웠습니다 (Gemini 키를 넣으면 더 자연스럽게 다듬습니다)'));
+    setYtMsg('AI가 요약을 다듬는 중…');
+    return aiSermon(text, key, d.sermon).then(function (ai) {
+      applySermon(ai);
+      pickVerseForSermon(d.sermon.passage);
+      return finish('AI가 다듬은 요약·나눔지·숏츠 문구까지 채웠습니다');
+    }).catch(function () {
+      return finish('요약·나눔지·숏츠 문구를 채웠습니다 (AI 다듬기는 건너뛰었습니다)');
+    });
+  }
+
+  /* 버튼 하나로: 유튜브 → 원고 → 요약 → 숏츠 */
+  function autoFromYoutube(opt) {
+    opt = opt || {};
+    var d = state.draft;
+    if (!d) return Promise.resolve(false);
+    var url = String(d.sermon.video || '').trim();
+    if (!url && opt.askUrl !== false) {
+      var typed = prompt('설교 영상(유튜브) 주소를 넣어 주세요', 'https://youtu.be/');
+      if (!typed || !ytIdOf(typed)) { toast('유튜브 주소를 확인해 주세요'); return Promise.resolve(false); }
+      d.sermon.video = typed.trim();
+      url = d.sermon.video;
+    }
+    var id = ytIdOf(url);
+    if (!id) { toast('유튜브 주소를 확인해 주세요'); return Promise.resolve(false); }
+    var key = (jget('djubo.gem', '') || '').trim();
+
+    setYtMsg('유튜브 영상을 확인하는 중…');
+    return ytFetch(id).then(function (res) {
+      var got = [];
+      var desc = (res && res.description) || '';
+      var p = window.JUBO_YT.parseDesc(desc, (res && res.title) || '');
+      if (p.title) { d.sermon.title = p.title; got.push('제목'); }
+      if (p.passage) { d.sermon.passage = p.passage; got.push('본문'); }
+      if (p.preacher) { d.sermon.preacher = p.preacher; got.push('설교자'); }
+      var info = got.length ? '영상 정보로 ' + got.join('·') + '을 채웠습니다. ' : '';
+
+      if (res && res.ok && res.text && res.text.length >= 40) {
+        setYtMsg(info + '자막 ' + res.text.length.toLocaleString() + '자를 받았습니다 · 요약을 만드는 중…');
+        return applyManuscriptAndSummary(res.text, { segments: res.segments || [] });
+      }
+
+      if (!key) {
+        var why = res && res.reason === 'NO_CAPTION' ? '이 영상에는 아직 자막이 없습니다.' : '유튜브가 서버 자막 내려받기를 막았습니다(봇 확인).';
+        setYtMsg(info + why + ' — 무료 Gemini 키를 넣으면 영상에서 직접 원고를 받아씁니다.', '#b4761f');
+        admRender();
+        toast(info ? (info + '원고는 자동으로 못 채웠습니다') : '원고를 자동으로 받아오지 못했습니다');
+        return false;
+      }
+
+      setYtMsg(info + 'AI가 영상에서 설교를 받아쓰는 중… (1~2분 걸립니다)');
+      return aiVideoTranscript(url, key).then(function (r) {
+        if (!r.text || r.text.length < 40) throw new Error('영상에서 설교를 읽지 못했습니다');
+        setYtMsg('받아쓴 원고 ' + r.text.length.toLocaleString() + '자 · 요약을 만드는 중…');
+        return applyManuscriptAndSummary(r.text, { segments: r.segments || [] });
+      }).catch(function (e) {
+        setYtMsg((info || '') + '받아쓰기에 실패했습니다: ' + ((e && e.message) || '알 수 없는 오류') +
+          ' — 유튜브 앱 [스크립트]를 복사해 원고 칸에 붙여 넣어 주세요.', '#b4463b');
+        admRender();
+        return false;
+      });
+    });
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     주보 사진 → OCR → 주보 칸 자동 채우기 (무료 Tesseract.js)
+     ══════════════════════════════════════════════════════════════════ */
+  var TESS_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      if (document.querySelector('script[data-src="' + src + '"]')) return resolve(true);
+      var el = document.createElement('script');
+      el.src = src;
+      el.async = true;
+      el.setAttribute('data-src', src);
+      el.onload = function () { resolve(true); };
+      el.onerror = function () { reject(new Error('내려받지 못했습니다: ' + src)); };
+      document.head.appendChild(el);
+    });
+  }
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return loadScript(TESS_CDN).then(function () {
+      if (!window.Tesseract) throw new Error('OCR 프로그램을 불러오지 못했습니다 (인터넷 확인)');
+      return window.Tesseract;
+    });
+  }
+
+  /* 사진을 OCR에 알맞게 (회색 + 살짝 진하게 + 충분한 크기) */
+  function prepForOcr(dataUrl) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        var w = img.width, h = img.height;
+        var scale = Math.min(2, Math.max(1, 1600 / Math.max(1, w)));
+        var c = document.createElement('canvas');
+        c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+        var ctx = c.getContext('2d');
+        ctx.filter = 'grayscale(1) contrast(1.2)';
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.92));
+      };
+      img.onerror = function () { resolve(dataUrl); };
+      img.src = dataUrl;
+    });
+  }
+
+  function ocrOne(worker, dataUrl, onProgress) {
+    return worker.recognize(dataUrl).then(function (res) {
+      if (onProgress) onProgress(1);
+      return (res && res.data && res.data.text) || '';
+    });
+  }
+
+  function runPhotoOcr(opt) {
+    opt = opt || {};
+    var d = state.draft;
+    if (!d) return Promise.resolve(false);
+    var photos = (d.photos || []).filter(Boolean);
+    if (!photos.length) { toast('먼저 주보 사진을 넣어 주세요'); return Promise.resolve(false); }
+    if (state.ocr.busy) return Promise.resolve(false);
+    state.ocr.busy = true;
+    var msgEl = $('#ocrMsg');
+    function say(t, color) { if (opt.silent) return; if (msgEl) { msgEl.textContent = t; msgEl.style.color = color || '#6f7686'; } }
+
+    say('글자를 읽는 준비 중… (처음 한 번은 OCR 자료를 내려받습니다)');
+    return loadTesseract().then(function (T) {
+      return T.createWorker('kor+eng', 1, {
+        logger: function (m) {
+          if (m.status === 'recognizing text' && m.progress) say('사진에서 글자를 읽는 중… ' + Math.round(state.ocr.pageProgress * 100) + '%');
+        }
+      });
+    }).then(function (worker) {
+      var texts = [];
+      var chain = Promise.resolve();
+      photos.forEach(function (ph, i) {
+        chain = chain.then(function () {
+          state.ocr.pageProgress = i / photos.length;
+          say('사진 ' + (i + 1) + '/' + photos.length + ' 읽는 중…');
+          var key = String(ph).slice(0, 64) + ':' + String(ph).length;
+          if (state.ocr.cache[key]) { texts.push(state.ocr.cache[key]); return null; }
+          return prepForOcr(ph).then(function (prep) {
+            return ocrOne(worker, prep, function () {
+              state.ocr.pageProgress = (i + 0.6) / photos.length;
+            });
+          }).then(function (text) {
+            state.ocr.cache[key] = text;
+            texts.push(text);
+          });
+        });
+      });
+      return chain.then(function () {
+        say('읽은 글을 주보 칸에 나누는 중…');
+        return worker.terminate().then(function () { return texts; }).catch(function () { return texts; });
+      });
+    }).then(function (texts) {
+      var parsed = window.JUBO_OCR.parse(texts);
+      state.ocr.raw = parsed.raw;
+      var changed = applyParsedBulletin(parsed);
+      state.ocr.report = { changed: changed, removed: parsed.offeringLinesRemoved, counts: parsed.counts };
+      state.ocr.busy = false;
+      admRender();
+      var r = state.ocr.report;
+      toast(changed.length ? (changed.join('·') + ' 칸을 채웠습니다' + (r.removed ? ' · 헌금 명단 ' + r.removed + '줄 제외' : ''))
+        : '읽은 내용을 주보 칸으로 나누지 못했습니다 · 아래 읽은 글을 확인해 주세요');
+      return true;
+    }).catch(function (e) {
+      state.ocr.busy = false;
+      say((e && e.message) || '사진을 읽지 못했습니다', '#b4463b');
+      admRender();
+      return false;
+    });
+  }
+
+  /* 읽은 내용을 초안(draft)에 반영 — 저장 전이라 되돌릴 수 있습니다 */
+  function applyParsedBulletin(p) {
+    var d = state.draft;
+    var changed = [];
+    if (!d || !p) return changed;
+
+    if (p.date) { d.date = p.date; d.dateLabel = p.dateLabel || d.dateLabel; d.dateLong = p.dateLong || d.dateLong; d.id = p.date; changed.push('날짜'); }
+    if (p.season) { d.season = p.season; changed.push('절기'); }
+    if (p.sermon.title) { d.sermon.title = p.sermon.title; changed.push('설교 제목'); }
+    if (p.sermon.passage) { d.sermon.passage = p.sermon.passage; changed.push('본문'); }
+
+    if (p.worship.rows.length) {
+      p.worship.rows.forEach(function (row) {
+        var hit = (d.worship.rows || []).filter(function (r) { return r.label === row.label; })[0];
+        if (hit) {
+          if (row.common != null) { hit.common = row.common; delete hit.v1; delete hit.v2; }
+          else { hit.v1 = row.v1; hit.v2 = row.v2; delete hit.common; }
+        } else {
+          d.worship.rows.push(row);
+        }
+      });
+      changed.push('예배순서 ' + p.worship.rows.length + '줄');
+    }
+    if (p.midweek.rows.length) {
+      p.midweek.rows.forEach(function (row) {
+        var hit = (d.midweek.rows || []).filter(function (r) { return r.label === row.label; })[0];
+        if (hit) hit.wed = row.wed;
+        else d.midweek.rows.push({ label: row.label, wed: row.wed, dawn: '' });
+      });
+      changed.push('수요기도회 ' + p.midweek.rows.length + '줄');
+    }
+    if (p.midweek.dawnRows.length) { d.midweek.dawnRows = p.midweek.dawnRows; changed.push('새벽기도회 ' + p.midweek.dawnRows.length + '일'); }
+    if (p.schedule.rows.length) { d.schedule.rows = p.schedule.rows; changed.push('일정 ' + p.schedule.rows.length + '개'); }
+    if (p.schedule.quote) { d.schedule.quote = p.schedule.quote; changed.push('묵상 인용'); }
+    if (p.schedule.quoteNote) d.schedule.quoteNote = p.schedule.quoteNote;
+    if (p.schedule.note) d.schedule.note = p.schedule.note;
+    if (p.news.length) {
+      d.news = p.news;
+      changed.push('소식 ' + p.news.reduce(function (n, g) { return n + g.items.length; }, 0) + '항목');
+    }
+    if (p.members.rows.length) { d.members.rows = p.members.rows; changed.push('봉사위원'); }
+    if (p.nextSermon && p.nextSermon.title) {
+      d.nextSermon = { date: p.nextSermon.date || d.nextSermon.date, passage: p.nextSermon.passage || '', title: p.nextSermon.title };
+      changed.push('다음 주 말씀');
+    }
+    return changed;
   }
 
   /* ─────────── 관리자 ─────────── */
@@ -996,7 +1593,10 @@
         '<label class="fld"><span>설교 제목</span><input type="text" data-path="sermon.title" value="' + esc(d.sermon.title) + '"></label>' +
         '<div class="grid2"><label class="fld"><span>본문</span><input type="text" data-path="sermon.passage" value="' + esc(d.sermon.passage) + '"></label>' +
         '<label class="fld"><span>설교자</span><input type="text" data-path="sermon.preacher" value="' + esc(d.sermon.preacher) + '"></label></div>' +
-        '<label class="fld"><span>설교 영상(유튜브) 주소 — 넣으면 설교 탭에 영상 버튼이 생깁니다</span><input type="url" data-path="sermon.video" value="' + esc(d.sermon.video || '') + '" placeholder="https://youtu.be/..."></label>' +
+        '<label class="fld"><span>설교 영상(유튜브) 주소 — 넣으면 원고·요약·숏츠까지 자동으로 채웁니다</span><input type="url" data-path="sermon.video" value="' + esc(d.sermon.video || '') + '" placeholder="https://youtu.be/..."></label>' +
+        '<button class="btn dark wide" id="ytFill1" type="button" style="margin-top:8px">🎬 유튜브에서 원고·요약 자동 채우기</button>' +
+        '<div class="msg" id="ytMsg" style="color:#6f7686"></div>' +
+        '<p class="hint" style="margin-top:4px">한 번 누르면 ① 영상 설명글에서 제목·본문·설교자를 읽고 ② 자막(또는 AI 받아쓰기)으로 원고를 채우고 ③ 요약·포인트·나눔·기도문과 숏츠 문구까지 만듭니다.</p>' +
         '</div>';
       h += '<div class="abox"><h4>다음 주 말씀</h4><div class="grid2">' +
         '<label class="fld"><span>날짜</span><input type="text" data-path="nextSermon.date" value="' + esc(d.nextSermon.date) + '"></label>' +
@@ -1098,13 +1698,25 @@
             '<span>' + (i + 1) + '장</span></span>';
         }).join('') + '</div>' +
         '<label class="btn ghost wide" style="margin-top:10px;display:flex">📷 사진 넣기<input type="file" id="photoIn" accept="image/*" multiple hidden></label>' +
-        '<label class="fld" style="margin-top:10px"><span>사진 설명</span><input type="text" data-path="photoNote" value="' + esc(d.photoNote || '') + '"></label></div>';
+        '<label class="fld" style="margin-top:10px"><span>사진 설명</span><input type="text" data-path="photoNote" value="' + esc(d.photoNote || '') + '"></label>' +
+        '<div class="ocr-box"><h4>🪄 주보 사진에서 내용 자동 채우기</h4>' +
+        '<p class="hint" style="margin-top:2px">사진을 넣으면 바로 읽습니다. 날짜·절기·예배순서·수요/새벽·일정·소식·봉사·다음 주 말씀을 채우고, <b>헌금자 명단(성도 이름)은 넣지 않고 걸러 냅니다.</b></p>' +
+        '<button class="btn dark wide" id="ocrRun" type="button">🪄 주보 이미지에서 내용 자동 채우기</button>' +
+        '<div class="msg" id="ocrMsg" style="color:#6f7686">' + esc(state.ocr.msg || '') + '</div>' +
+        ocrReportHTML() +
+        (state.ocr.raw ? '<button class="btn ghost wide" id="ocrRawToggle" type="button" style="margin-top:8px">📄 읽은 글 보기 / 접기</button>' +
+          '<pre id="ocrRaw" class="ocr-raw" hidden>' + esc(state.ocr.raw) + '</pre>' : '') +
+        '</div></div>';
     }
 
     if (pane === 'sermon') {
+      if (d.sermon.manuscript) state.manuscript = d.sermon.manuscript;
       h += '<div class="abox"><h4>설교 원고로 요약·나눔지 만들기</h4>' +
         '<p class="hint">원고를 붙여 넣고 [요약·나눔지 만들기]를 누르면 이 기기에서 바로 만듭니다(무료). Gemini 키를 넣으면 더 자연스럽게 다듬습니다.</p>' +
-        '<textarea id="manuscript" rows="6" placeholder="설교 원고나 메모를 붙여 넣으세요">' + esc(state.manuscript) + '</textarea>' +
+        '<button class="btn dark wide" id="ytFill2" type="button" style="margin-bottom:8px">🎬 유튜브 설교에서 원고·요약 자동 채우기</button>' +
+        (d.sermon.video ? '<p class="hint" style="margin:-2px 0 6px">영상 · <a href="' + esc(d.sermon.video) + '" target="_blank" rel="noopener">' + esc(d.sermon.video) + '</a></p>' : '') +
+        '<div class="msg" id="ytMsg2" style="color:#6f7686;margin-bottom:6px"></div>' +
+        '<textarea id="manuscript" data-path="sermon.manuscript" rows="6" placeholder="설교 원고나 메모를 붙여 넣으세요">' + esc(d.sermon.manuscript || state.manuscript) + '</textarea>' +
         '<div class="grid2" style="margin-top:8px"><button class="btn primary" id="genLocal" type="button">🧩 요약·나눔지 만들기</button>' +
         '<button class="btn dark" id="genAi" type="button">✨ AI로 다듬기</button></div>' +
         '<label class="fld" style="margin-top:9px"><span>Gemini API 키 (선택 · 이 기기에만 저장)</span><input type="password" id="gemKey" value="' + esc(jget('djubo.gem', '') || '') + '" placeholder="AIza..."></label>' +
@@ -1142,6 +1754,22 @@
 
     body.innerHTML = h;
     bindAdminEvents(pane);
+  }
+
+  function ocrReportHTML() {
+    var r = state.ocr.report;
+    if (!r) return '';
+    var rows = [];
+    if (r.changed && r.changed.length) {
+      rows.push('<div class="ocr-ok">✔ 채운 칸 · ' + esc(r.changed.join(' · ')) + '</div>');
+    } else {
+      rows.push('<div class="ocr-warn">읽은 내용을 칸으로 나누지 못했습니다 · [읽은 글 보기]로 확인해 주세요</div>');
+    }
+    if (r.removed) {
+      rows.push('<div class="ocr-warn">🔒 헌금자 명단(성도 이름)으로 보이는 ' + r.removed + '줄은 어떤 칸에도 넣지 않고 지웠습니다</div>');
+    }
+    rows.push('<p class="hint" style="margin-top:6px">저장을 누르기 전까지는 이 화면 안에만 있습니다 · [예배]·[일정]·[소식] 탭에서 확인하고 고쳐 주세요.</p>');
+    return '<div class="ocr-report">' + rows.join('') + '</div>';
   }
 
   function bindAdminEvents(pane) {
@@ -1187,13 +1815,22 @@
     if (ph) ph.addEventListener('change', function () {
       var files = Array.prototype.slice.call(ph.files || []);
       if (!files.length) return;
-      var jobs = files.map(function (f) { return resizeImage(f, 1200, 0.72); });
+      var jobs = files.map(function (f) { return resizeImage(f, 1400, 0.75); });
       Promise.all(jobs).then(function (urls) {
         admCollect();
         state.draft.photos = (state.draft.photos || []).concat(urls);
+        state.ocr.report = null;
         admRender();
-        toast(urls.length + '장을 넣었습니다 · 저장을 눌러 주세요');
+        toast(urls.length + '장을 넣었습니다 · 내용을 자동으로 읽습니다');
+        runPhotoOcr();
       }).catch(function () { toast('사진을 읽지 못했습니다'); });
+    });
+    var ob = $('#ocrRun');
+    if (ob) ob.addEventListener('click', function () { admCollect(); runPhotoOcr(); });
+    var ot = $('#ocrRawToggle');
+    if (ot) ot.addEventListener('click', function () {
+      var box = $('#ocrRaw');
+      if (box) box.hidden = !box.hidden;
     });
     $$('[data-delphoto]', body).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1205,7 +1842,12 @@
     var nb = $('#admNew');
     if (nb) nb.addEventListener('click', newBulletin);
 
+    var yf1 = $('#ytFill1');
+    if (yf1) yf1.addEventListener('click', function () { admCollect(); autoFromYoutube(); });
+
     if (pane === 'sermon') {
+      var yf2 = $('#ytFill2');
+      if (yf2) yf2.addEventListener('click', function () { admCollect(); autoFromYoutube(); });
       $('#manuscript').addEventListener('input', function (e) { state.manuscript = e.target.value; });
       $('#genLocal').addEventListener('click', function () {
         var txt = $('#manuscript').value.trim();
@@ -1589,6 +2231,8 @@
       admCollect();
       var idx = state.data.bulletins.findIndex(function (x) { return x.id === state.bid; });
       var d = state.draft;
+      var prevVideo = ((state.data.bulletins[idx] || {}).sermon || {}).video || '';
+      var videoIsNew = !!(d.sermon.video && d.sermon.video !== prevVideo);
       d.id = d.date || d.id;
       if (idx >= 0) state.data.bulletins[idx] = d; else state.data.bulletins.push(d);
       state.bid = d.id;
@@ -1597,6 +2241,11 @@
       saveData('저장했습니다');
       renderAll();
       admRender();
+      if (videoIsNew && !d.sermon.manuscript) {
+        toast('영상 주소를 등록했습니다 · 원고를 자동으로 받아오는 중…');
+        setTab('sermon');
+        autoFromYoutube({ askUrl: false });
+      }
     });
     /* 안내 화면의 교회 정보는 저장할 때 state.data.church 로 */
     document.addEventListener('input', function (e) {

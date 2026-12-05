@@ -44,6 +44,79 @@
     ctx.fillRect(0, 0, w, h);
   }
 
+  /* ── 움직이는 배경 (영상 없이도 진짜 동영상처럼) ── */
+  function seed(i) { var x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }
+
+  function motionBG(ctx, w, h, kind, time, th) {
+    var t = time || 0;
+    bg(ctx, w, h, th);
+    if (kind === 'candle') {
+      /* 촛불 — 아래에서 타오르는 세 개의 불꽃 */
+      var base = h * 0.94;
+      glow(ctx, w * 0.5, base - 160, 760, 'rgba(255,176,64,.26)');
+      for (var c = 0; c < 3; c++) {
+        var cx = w * (0.26 + c * 0.24);
+        var hgt = (c === 1 ? 210 : 150) + Math.sin(t * 3.1 + c * 2) * 26 + Math.sin(t * 7.7 + c) * 12;
+        var sway = Math.sin(t * 1.7 + c * 1.3) * 14;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, base);
+        ctx.bezierCurveTo(cx - 44, base - hgt * 0.45, cx + sway - 26, base - hgt * 0.8, cx + sway, base - hgt);
+        ctx.bezierCurveTo(cx + sway + 26, base - hgt * 0.8, cx + 44, base - hgt * 0.45, cx, base);
+        var fg = ctx.createLinearGradient(cx, base - hgt, cx, base);
+        fg.addColorStop(0, 'rgba(255,250,220,.98)');
+        fg.addColorStop(0.45, 'rgba(255,196,86,.92)');
+        fg.addColorStop(1, 'rgba(255,126,26,.2)');
+        ctx.fillStyle = fg;
+        ctx.fill();
+        ctx.restore();
+        glow(ctx, cx + sway * 0.4, base - hgt * 0.55, 190, 'rgba(255,206,120,.35)');
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      ctx.fillRect(0, base, w, h - base);
+      return;
+    }
+    if (kind === 'stars' || kind === 'particles') {
+      /* 떠오르는 빛 입자 */
+      for (var i = 0; i < 70; i++) {
+        var sx = seed(i) * w;
+        var speed = 0.16 + seed(i + 100) * 0.5;
+        var yy = h - ((t * speed * 220 + seed(i + 7) * h) % (h + 120));
+        var r = 3 + seed(i + 33) * 12;
+        var al = 0.16 + seed(i + 51) * 0.5;
+        glow(ctx, sx + Math.sin(t * 0.9 + i) * 18, yy, r * 3.2, 'rgba(255,236,190,' + (al * 0.5).toFixed(3) + ')');
+        ctx.beginPath();
+        ctx.arc(sx, yy, r * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,247,222,' + al.toFixed(3) + ')';
+        ctx.fill();
+      }
+      return;
+    }
+    /* 은혜의 빛 — 회전하는 빛줄기 */
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.18);
+    for (var k = 0; k < 9; k++) {
+      var ang = (k / 9) * Math.PI * 2 + t * 0.22;
+      var len = h * 1.1;
+      ctx.save();
+      ctx.rotate(ang);
+      var lg = ctx.createLinearGradient(0, 0, 0, len);
+      lg.addColorStop(0, 'rgba(255,238,196,' + (0.1 + 0.06 * Math.sin(t * 1.4 + k)) + ')');
+      lg.addColorStop(1, 'rgba(255,238,196,0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-90, len);
+      ctx.lineTo(90, len);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    glow(ctx, w * 0.5, h * 0.2, 720, th.glow);
+    glow(ctx, w * (0.5 + Math.sin(t * 0.4) * 0.18), h * 0.72, 620, 'rgba(255,226,168,.12)');
+  }
+
   function glow(ctx, x, y, r, color) {
     var g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, color);
@@ -268,7 +341,8 @@
     var cut = opt.cut || {};
     var style = opt.style || 'bold';
 
-    bg(ctx, w, h, th);
+    if (opt.motion) motionBG(ctx, w, h, opt.motion, opt.bgTime || 0, th);
+    else bg(ctx, w, h, th);
     glow(ctx, w * (0.3 + 0.4 * t), h * 0.28, 780, th.glow);
     glow(ctx, w * 0.5, h * 0.92, 640, 'rgba(0,0,0,.35)');
 
@@ -408,6 +482,7 @@
         drawCut(canvas, {
           cut: cuts[idx], index: idx, cutCount: cuts.length, t: local, allT: p,
           theme: opt.theme, style: opt.style, label: opt.label,
+          motion: opt.motion, bgTime: el / 1000,
           churchName: opt.churchName, season: opt.season, dateLabel: opt.dateLabel
         });
         if (opt.onProgress) opt.onProgress(p, idx);
@@ -428,12 +503,230 @@
     });
   }
 
+  /* ── 설교 영상 위에 자막을 얹은 9:16 프레임 ────────── */
+  function drawVideoFrame(ctx, w, h, opt) {
+    var th = THEMES[opt.theme] || THEMES.navy;
+    var v = opt.video;
+    var cut = opt.cut || {};
+    var t = Math.max(0, Math.min(1, opt.t || 0));
+    var style = opt.style || 'bold';
+
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+
+    if (v && v.videoWidth) {
+      var vw = v.videoWidth, vh = v.videoHeight;
+      if (opt.fit === 'blur') {
+        /* 블러 배경 + 가운데 원본 */
+        var sB = Math.max(w / vw, h / vh) * 1.12;
+        ctx.save();
+        ctx.filter = 'blur(34px) brightness(.55)';
+        ctx.drawImage(v, (w - vw * sB) / 2, (h - vh * sB) / 2, vw * sB, vh * sB);
+        ctx.restore();
+        var sC = Math.min(w / vw, h / vh);
+        ctx.drawImage(v, (w - vw * sC) / 2, (h - vh * sC) / 2, vw * sC, vh * sC);
+      } else {
+        var sF = Math.max(w / vw, h / vh);
+        ctx.drawImage(v, (w - vw * sF) / 2, (h - vh * sF) / 2, vw * sF, vh * sF);
+      }
+    } else {
+      bg(ctx, w, h, th);
+    }
+
+    /* 아래쪽 어둡게 — 자막이 잘 보이도록 */
+    var gr = ctx.createLinearGradient(0, h * 0.45, 0, h);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(0.55, 'rgba(0,0,0,.5)');
+    gr.addColorStop(1, 'rgba(0,0,0,.86)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, h * 0.45, w, h * 0.55);
+
+    /* 위쪽 진행 막대 */
+    var n = opt.cutCount || 1, idx = opt.index || 0;
+    var pad = 56, gap = 10, segW = (w - pad * 2 - gap * (n - 1)) / n;
+    for (var i = 0; i < n; i++) {
+      var x = pad + i * (segW + gap);
+      ctx.fillStyle = 'rgba(255,255,255,.2)';
+      roundRect(ctx, x, 74, segW, 6, 3); ctx.fill();
+      var fill = i < idx ? 1 : i > idx ? 0 : t;
+      if (fill > 0) {
+        ctx.fillStyle = th.accent;
+        roundRect(ctx, x, 74, Math.max(6, segW * fill), 6, 3); ctx.fill();
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (cut.label) {
+      ctx.font = '800 30px ' + SANS;
+      var lw = ctx.measureText(cut.label).width + 60;
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      roundRect(ctx, w / 2 - lw / 2, h - 770, lw, 62, 31); ctx.fill();
+      ctx.fillStyle = th.accent;
+      ctx.fillText(cut.label, w / 2, h - 738);
+    }
+
+    var titleSize = String(cut.title || '').length > 22 ? 78 : 92;
+    ctx.fillStyle = style === 'gold' ? th.accent : '#ffffff';
+    ctx.font = '900 ' + titleSize + 'px ' + SANS;
+    var hl = fitLines(wrap(ctx, cut.title || '', w - 160), 3);
+    var hy = h - 600 - ((hl.length - 1) * (titleSize * 1.18)) / 2;
+    hl.forEach(function (ln, i2) {
+      ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 18;
+      ctx.fillText(ln, w / 2, hy + i2 * titleSize * 1.18);
+      ctx.shadowBlur = 0;
+    });
+
+    if (cut.sub) {
+      ctx.fillStyle = 'rgba(255,255,255,.88)';
+      ctx.font = '600 42px ' + SANS;
+      var sb = fitLines(wrap(ctx, cut.sub, w - 200), 3);
+      sb.forEach(function (ln, i3) { ctx.fillText(ln, w / 2, hy + (hl.length - 1) * titleSize * 1.18 + 96 + i3 * 58); });
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ctx.font = '700 28px ' + SANS;
+    ctx.fillText((opt.churchName || '덕신교회') + ' · ' + (opt.season || ''), w / 2, h - 150);
+    ctx.fillStyle = th.accent;
+    ctx.font = '700 24px ' + SANS;
+    ctx.fillText(opt.dateLabel || '', w / 2, h - 104);
+  }
+
+  function audioStream(video) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      if (!video._acNode) {
+        var ac = new AC();
+        var src = ac.createMediaElementSource(video);
+        var dest = ac.createMediaStreamDestination();
+        src.connect(dest);                 /* 녹화에만 담고, 스피커로는 내보내지 않습니다 */
+        video._acNode = { ac: ac, dest: dest };
+      }
+      if (video._acNode.ac.state === 'suspended') video._acNode.ac.resume();
+      return video._acNode.dest.stream;
+    } catch (e) { return null; }
+  }
+
+  /* ── 설교 영상 파일로 숏츠 만들기 (화면 + 원본 음성 + 자막) ── */
+  function recordVideo(opt) {
+    return new Promise(function (resolve, reject) {
+      if (typeof MediaRecorder === 'undefined') return reject(new Error('이 브라우저는 영상 만들기를 지원하지 않습니다.'));
+      if (!HTMLCanvasElement.prototype.captureStream) return reject(new Error('이 브라우저는 캔버스 녹화를 지원하지 않습니다.'));
+      var video = opt.video;
+      if (!video) return reject(new Error('설교 영상 파일을 먼저 올려 주세요'));
+
+      var canvas = document.createElement('canvas');
+      canvas.width = 1080; canvas.height = 1920;
+      var ctx = canvas.getContext('2d');
+      var mime = pickMime();
+      var stream = canvas.captureStream(30);
+
+      var wantAudio = opt.audio !== 'mute';
+      if (wantAudio) {
+        try { video.muted = false; video.volume = 1; } catch (e) {}
+        var aStream = audioStream(video);
+        if (aStream && aStream.getAudioTracks().length) {
+          stream.addTrack(aStream.getAudioTracks()[0]);
+        }
+      } else {
+        try { video.muted = true; } catch (e) {}
+      }
+
+      var rec;
+      try {
+        rec = new MediaRecorder(stream, mime.mime ? { mimeType: mime.mime, videoBitsPerSecond: 6500000, audioBitsPerSecond: 128000 } : undefined);
+      } catch (e) { return reject(e); }
+
+      var cuts = (opt.cuts && opt.cuts.length) ? opt.cuts : [{ title: '' }];
+      var start = Math.max(0, Number(opt.clip && opt.clip.start) || 0);
+      var end = Number(opt.clip && opt.clip.end) || (start + 30);
+      if (video.duration && isFinite(video.duration)) end = Math.min(end, video.duration);
+      if (end - start < 2) end = Math.min(start + 2, video.duration || start + 2);
+      var dur = end - start;
+      var per = dur / cuts.length;
+      var chunks = [];
+      var stopped = false;
+
+      function finish() {
+        if (stopped) return;
+        stopped = true;
+        try { video.pause(); } catch (e) {}
+        setTimeout(function () { try { rec.stop(); } catch (e) { resolve({ blob: new Blob(chunks, { type: mime.mime || 'video/webm' }), ext: 'webm', type: mime.mime }); } }, 220);
+      }
+
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        var type = (chunks[0] && chunks[0].type) || mime.mime || 'video/webm';
+        resolve({ blob: new Blob(chunks, { type: type }), ext: /mp4/.test(type) ? 'mp4' : 'webm', type: type });
+      };
+      rec.onerror = function (e) { reject(e.error || new Error('녹화 중 문제가 생겼습니다')); };
+
+      function draw() {
+        var pos = video.currentTime - start;
+        var p = Math.max(0, Math.min(1, pos / dur));
+        var idx = Math.min(cuts.length - 1, Math.floor(pos / per));
+        var local = Math.max(0, Math.min(1, (pos - idx * per) / per));
+        drawVideoFrame(ctx, 1080, 1920, {
+          video: video, cut: cuts[idx], index: idx, cutCount: cuts.length,
+          t: local, fit: opt.fit, theme: opt.theme, style: opt.style,
+          churchName: opt.churchName, season: opt.season, dateLabel: opt.dateLabel
+        });
+        if (opt.onProgress) opt.onProgress(p, idx);
+      }
+
+      function loop() {
+        if (stopped) return;
+        draw();
+        if (video.currentTime >= end - 0.02 || video.ended) { finish(); return; }
+        requestAnimationFrame(loop);
+      }
+
+      function begin() {
+        rec.start(200);
+        video.play().then(function () { requestAnimationFrame(loop); }).catch(function () {
+          /* 소리 때문에 재생이 막히면 음소거로 한 번 더 */
+          try {
+            video.muted = true;
+            video.play().then(function () { requestAnimationFrame(loop); }).catch(function (e2) { finish(); reject(e2); });
+          } catch (e3) { finish(); reject(e3); }
+        });
+      }
+
+      try {
+        video.pause();
+        if (Math.abs(video.currentTime - start) > 0.15) {
+          video.addEventListener('seeked', function once() {
+            video.removeEventListener('seeked', once);
+            begin();
+          });
+          video.currentTime = start;
+        } else begin();
+      } catch (e) { reject(e); }
+    });
+  }
+
+  /* ── 유튜브 구간 되풀이 재생용 주소 ── */
+  function ytEmbed(id, start, end, mute) {
+    return 'https://www.youtube.com/embed/' + encodeURIComponent(id) +
+      '?start=' + Math.round(start || 0) + (end ? '&end=' + Math.round(end) : '') +
+      '&autoplay=' + (mute ? 1 : 0) + '&mute=' + (mute ? 1 : 0) +
+      '&loop=' + (end ? 0 : 1) + (end ? '' : '&playlist=' + encodeURIComponent(id)) +
+      '&rel=0&modestbranding=1&playsinline=1';
+  }
+
   window.SHORTS = {
     THEMES: THEMES,
     drawVerseCard: drawVerseCard,
     drawCoverCard: drawCoverCard,
     drawCut: drawCut,
     record: record,
+    recordVideo: recordVideo,
+    drawVideoFrame: drawVideoFrame,
+    motionBG: motionBG,
+    ytEmbed: ytEmbed,
     pickMime: pickMime
   };
 })();
