@@ -1429,6 +1429,80 @@
     });
   }
 
+  /* Gemini Vision으로 주보 사진을 한 번에 읽기 (키가 있을 때만) */
+  function aiReadPhotos() {
+    var d = state.draft;
+    if (!d) return Promise.resolve(false);
+    var photos = (d.photos || []).filter(function (p) { return /^data:image\//.test(String(p)); });
+    if (!photos.length) { toast('먼저 주보 사진을 넣어 주세요'); return Promise.resolve(false); }
+    var key = (jget('djubo.gem', '') || '').trim();
+    if (!key) {
+      toast('Gemini API 키를 [설교] 탭에 넣어 주세요 (무료)');
+      return Promise.resolve(false);
+    }
+    var msgEl = $('#ocrMsg');
+    function say(t, c) { if (msgEl) { msgEl.textContent = t; msgEl.style.color = c || '#6f7686'; } }
+    say('AI가 주보 사진을 읽는 중… (10~40초)');
+
+    var parts = [{ text:
+      '너는 한국 교회 주보 사진을 읽어 정리하는 도우미다. 아래 사진들은 한 주보의 여러 장이다.\n' +
+      '읽은 내용을 다음 JSON 하나로만 답하라(모르는 값은 빈 문자열/빈 배열).\n' +
+      '{"date":"YYYY-MM-DD","season":"대림절 제2주","sermon":{"title":"","passage":"책 30:19-20, 책 4:1-6","preacher":""},' +
+      '"worship":{"rows":[{"label":"인도","v1":"","v2":""},{"label":"송영기도","common":""}]},' +
+      '"midweek":{"rows":[{"label":"찬송","wed":""}],"dawnRows":[{"label":"12.7 (월)","text":"사 46:1-13"}]},' +
+      '"schedule":{"rows":[{"date":"12월 12일 (토)","what":"세례입교 문답"}],"quote":"","quoteNote":"","note":""},' +
+      '"news":[{"no":"①","title":"예배","items":["..."]}],' +
+      '"members":{"rows":[{"label":"기도","v":["","",""]}]},' +
+      '"nextSermon":{"date":"12/13","passage":"누가복음 1:46-55","title":"마리아의 노래"}}\n' +
+      '규칙: ① 예배순서는 주보 표 그대로(1부= v1, 2부= v2, 한 칸이면 common). ② 교회소식은 ①②③ 묶음과 1. 2. 3. 항목 그대로. ' +
+      '③ 성경 책 이름은 줄임말이면 정식 이름으로(신→신명기, 엡→에베소서). ④ **헌금자 명단(향기로운 예물·십일조·감사헌금 등에 적힌 성도 이름)은 절대 넣지 말 것**. ⑤ 사진이 흐려 확실치 않으면 넣지 말 것.'
+    }];
+    photos.slice(0, 6).forEach(function (p) {
+      var m = String(p).match(/^data:(image\/[a-z+]+);base64,(.*)$/);
+      if (m) parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
+    });
+
+    return geminiCall(key, {
+      contents: [{ parts: parts }],
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 8192 }
+    }).then(function (txt) {
+      var json = String(txt || '').match(/\{[\s\S]*\}/);
+      if (!json) throw new Error('AI 응답을 읽지 못했습니다');
+      var j = JSON.parse(json[0]);
+      var parsed = {
+        date: j.date || '', dateLabel: '', dateLong: '', season: j.season || '',
+        sermon: { title: (j.sermon && j.sermon.title) || '', passage: (j.sermon && j.sermon.passage) || '', preacher: (j.sermon && j.sermon.preacher) || '' },
+        worship: { rows: (j.worship && j.worship.rows) || [] },
+        midweek: { rows: (j.midweek && j.midweek.rows) || [], dawnRows: (j.midweek && j.midweek.dawnRows) || [] },
+        schedule: j.schedule || { rows: [] },
+        news: j.news || [],
+        members: j.members || { rows: [] },
+        nextSermon: j.nextSermon || null
+      };
+      if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+        var d2 = window.JUBO_OCR ? null : null;
+        var p2 = parsed.date.split('-');
+        parsed.dateLabel = p2[0] + '. ' + Number(p2[1]) + '. ' + Number(p2[2]) + '.';
+        var days = ['주일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+        var dt = new Date(parsed.date + 'T09:00:00');
+        parsed.dateLong = p2[0] + '년 ' + Number(p2[1]) + '월 ' + Number(p2[2]) + '일 ' + days[dt.getDay()];
+      }
+      /* 헌금자 명단 묶음이 섞여 들어오면 통째로 버리기 */
+      var OFFER_T = /(향기로운\s*예물|십일조|감사\s*헌금|건축\s*헌금|선교\s*헌금|헌금자\s*명단)/;
+      parsed.news = (parsed.news || []).filter(function (g) {
+        return !OFFER_T.test((g.title || '') + ' ' + (g.items || []).join(' '));
+      });
+      var changed = applyParsedBulletin(parsed);
+      state.ocr.report = { changed: changed, removed: 0, counts: { ai: 1 } };
+      admRender();
+      toast(changed.length ? ('AI가 ' + changed.join('·') + ' 칸을 채웠습니다') : 'AI가 읽은 내용을 칸으로 나누지 못했습니다');
+      return true;
+    }).catch(function (e) {
+      say('AI 읽기에 실패했습니다: ' + ((e && e.message) || '알 수 없는 오류') + ' — 무료 OCR 결과를 그대로 쓰셔도 됩니다.', '#b4463b');
+      return false;
+    });
+  }
+
   function runPhotoOcr(opt) {
     opt = opt || {};
     var d = state.draft;
@@ -1760,6 +1834,7 @@
         '<div class="ocr-box"><h4>🪄 주보 사진에서 내용 자동 채우기</h4>' +
         '<p class="hint" style="margin-top:2px">사진을 넣으면 바로 읽습니다. 날짜·절기·예배순서·수요/새벽·일정·소식·봉사·다음 주 말씀을 채우고, <b>헌금자 명단(성도 이름)은 넣지 않고 걸러 냅니다.</b></p>' +
         '<button class="btn dark wide" id="ocrRun" type="button">🪄 주보 이미지에서 내용 자동 채우기</button>' +
+        '<button class="btn ghost wide" id="ocrAi" type="button" style="margin-top:6px">✨ AI로 더 정확히 읽기 (Gemini 키)</button>' +
         '<div class="msg" id="ocrMsg" style="color:#6f7686">' + esc(state.ocr.msg || '') + '</div>' +
         ocrReportHTML() +
         (state.ocr.raw ? '<button class="btn ghost wide" id="ocrRawToggle" type="button" style="margin-top:8px">📄 읽은 글 보기 / 접기</button>' +
@@ -1886,6 +1961,8 @@
     });
     var ob = $('#ocrRun');
     if (ob) ob.addEventListener('click', function () { admCollect(); runPhotoOcr(); });
+    var oa = $('#ocrAi');
+    if (oa) oa.addEventListener('click', function () { admCollect(); aiReadPhotos(); });
     var ot = $('#ocrRawToggle');
     if (ot) ot.addEventListener('click', function () {
       var box = $('#ocrRaw');
