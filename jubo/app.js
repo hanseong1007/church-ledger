@@ -1116,7 +1116,8 @@
       state.shorts.blob = res.blob;
       state.shorts.ext = res.ext;
       msg.style.color = '#3f7a52';
-      msg.textContent = '완성했습니다 · ' + (res.ext === 'mp4' ? 'MP4' : 'WebM') + ' · ' + Math.round(res.blob.size / 1024) + 'KB';
+      msg.textContent = '완성했습니다 · ' + (res.ext === 'mp4' ? 'MP4' : 'WebM') + ' · ' + Math.round(res.blob.size / 1024) + 'KB' +
+        (res.withAudio ? ' · 설교 음성 포함' : '');
       $('#vidOut').hidden = false;
       btn.disabled = false;
       toast('영상이 만들어졌습니다 · 저장해 보세요');
@@ -1166,6 +1167,29 @@
       .then(function (r) { return r.json(); })
       .then(function (j) { clearTimeout(tm); return j || { ok: false, reason: 'EMPTY' }; })
       .catch(function () { clearTimeout(tm); return { ok: false, reason: 'NETWORK' }; });
+  }
+
+  /* 영상 설명글 읽기 — 이 기기(집·휴대폰 회선)에서 직접 읽습니다.
+     서버(Cloudflare)에서는 읽기 도우미가 몫당 호출 제한에 걸리기 때문입니다. */
+  function readerDesc(id) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 18000);
+    return fetch('https://r.jina.ai/https://www.youtube.com/watch?v=' + id, { signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(tm); return r.ok ? r.text() : ''; })
+      .then(function (body) {
+        if (!body || /Sign in to confirm/i.test(body)) return null;
+        var titleM = body.match(/^Title:\s*(.+)$/m);
+        var title = titleM ? titleM[1].replace(/\s*-\s*YouTube\s*$/, '').trim() : '';
+        var m = body.match(/설교[\s\S]{0,600}?/);
+        var desc = '';
+        if (m) {
+          desc = m[0].split('\n').filter(function (l) {
+            return /설교|본문|제목|설\s*교\s*자|자\s*[:：]/.test(l);
+          }).slice(0, 4).join(' ');
+        }
+        return { title: title, description: desc };
+      })
+      .catch(function () { clearTimeout(tm); return null; });
   }
 
   function geminiCall(key, body) {
@@ -1296,24 +1320,43 @@
     if (!id) { toast('유튜브 주소를 확인해 주세요'); return Promise.resolve(false); }
     var key = (jget('djubo.gem', '') || '').trim();
 
+    var got = [];
+    var info = '';
+    var res = {};
     setYtMsg('유튜브 영상을 확인하는 중…');
-    return ytFetch(id).then(function (res) {
-      var got = [];
-      var desc = (res && res.description) || '';
-      var p = window.JUBO_YT.parseDesc(desc, (res && res.title) || '');
+    return ytFetch(id).then(function (r0) {
+      res = r0 || {};
+      return window.JUBO_YT.parseDesc(res.description || '', res.title || '');
+    }).then(function (p0) {
+      var p = p0;
+      if ((!p.title && !p.passage) || !(res.title || '').length) {
+        setYtMsg('영상 설명글을 읽는 중…');
+        return readerDesc(id).then(function (extra) {
+          if (extra && (extra.description || extra.title)) {
+            var p2 = window.JUBO_YT.parseDesc(extra.description || '', res.title || extra.title || '');
+            if (!p.title && p2.title) p.title = p2.title;
+            if (!p.passage && p2.passage) p.passage = p2.passage;
+            if (!p.preacher && p2.preacher) p.preacher = p2.preacher;
+            if (!res.title && extra.title) res.title = extra.title;
+          }
+          return p;
+        });
+      }
+      return p;
+    }).then(function (p) {
       if (p.title) { d.sermon.title = p.title; got.push('제목'); }
       if (p.passage) { d.sermon.passage = p.passage; got.push('본문'); }
       if (p.preacher) { d.sermon.preacher = p.preacher; got.push('설교자'); }
-      var info = got.length ? '영상 정보로 ' + got.join('·') + '을 채웠습니다. ' : '';
+      info = got.length ? '영상 정보로 ' + got.join('·') + '을 채웠습니다. ' : '';
 
-      if (res && res.ok && res.text && res.text.length >= 40) {
+      if (res.ok && res.text && res.text.length >= 40) {
         setYtMsg(info + '자막 ' + res.text.length.toLocaleString() + '자를 받았습니다 · 요약을 만드는 중…');
         return applyManuscriptAndSummary(res.text, { segments: res.segments || [] });
       }
 
       if (!key) {
-        var why = res && res.reason === 'NO_CAPTION' ? '이 영상에는 아직 자막이 없습니다.' : '유튜브가 서버 자막 내려받기를 막았습니다(봇 확인).';
-        setYtMsg(info + why + ' — 무료 Gemini 키를 넣으면 영상에서 직접 원고를 받아씁니다.', '#b4761f');
+        var why = res.reason === 'NO_CAPTION' ? '이 영상에는 아직 자막이 없습니다.' : '유튜브가 서버에서 자막 내려받는 것을 막았습니다(봇 확인).';
+        setYtMsg(info + why + ' 무료 Gemini 키를 넣으면 영상에서 직접 원고를 받아씁니다.', '#b4761f');
         admRender();
         toast(info ? (info + '원고는 자동으로 못 채웠습니다') : '원고를 자동으로 받아오지 못했습니다');
         return false;
@@ -1325,7 +1368,7 @@
         setYtMsg('받아쓴 원고 ' + r.text.length.toLocaleString() + '자 · 요약을 만드는 중…');
         return applyManuscriptAndSummary(r.text, { segments: r.segments || [] });
       }).catch(function (e) {
-        setYtMsg((info || '') + '받아쓰기에 실패했습니다: ' + ((e && e.message) || '알 수 없는 오류') +
+        setYtMsg(info + '받아쓰기에 실패했습니다: ' + ((e && e.message) || '알 수 없는 오류') +
           ' — 유튜브 앱 [스크립트]를 복사해 원고 칸에 붙여 넣어 주세요.', '#b4463b');
         admRender();
         return false;

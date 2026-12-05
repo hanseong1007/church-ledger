@@ -624,11 +624,13 @@
       var stream = canvas.captureStream(30);
 
       var wantAudio = opt.audio !== 'mute';
+      var audioTrack = null;
       if (wantAudio) {
         try { video.muted = false; video.volume = 1; } catch (e) {}
         var aStream = audioStream(video);
         if (aStream && aStream.getAudioTracks().length) {
-          stream.addTrack(aStream.getAudioTracks()[0]);
+          audioTrack = aStream.getAudioTracks()[0];
+          stream.addTrack(audioTrack);
         }
       } else {
         try { video.muted = true; } catch (e) {}
@@ -660,7 +662,7 @@
       rec.onstop = function () {
         try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
         var type = (chunks[0] && chunks[0].type) || mime.mime || 'video/webm';
-        resolve({ blob: new Blob(chunks, { type: type }), ext: /mp4/.test(type) ? 'mp4' : 'webm', type: type });
+        resolve({ blob: new Blob(chunks, { type: type }), ext: /mp4/.test(type) ? 'mp4' : 'webm', type: type, withAudio: !!audioTrack });
       };
       rec.onerror = function (e) { reject(e.error || new Error('녹화 중 문제가 생겼습니다')); };
 
