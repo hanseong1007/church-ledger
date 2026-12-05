@@ -152,6 +152,7 @@
   .recent.has{color:#5b6b52}
   .recent.has .dot{background:#7d9a63;box-shadow:0 0 0 3px rgba(125,154,99,.16)}
   .empty-note{background:rgba(255,253,246,.8);border:1px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--muted);font-size:13.5px}
+  .mopt.pub{opacity:.72}
   .juboshare{margin-top:14px;background:rgba(255,253,246,.9);border:1px solid var(--line);border-radius:16px;padding:15px 16px}
   .juboshare .js-h b{font-size:13.5px;color:var(--navy)}
   .juboshare p{margin:4px 0 10px;font-size:12.3px;color:var(--muted);line-height:1.6}
@@ -982,7 +983,12 @@
 
   /* 포털에 등록된 모든 앱(성경 앱·PPTX 이미지 변환 포함)을 사용자별 앱 목록 하나로 똑같이 판단한다.
      own(자체 계정) 앱은 '포털 SSO 없이 새 창으로 연다'는 열기 방식에만 쓴다. */
-  function hasApp(u, a) { return !!(u && Array.isArray(u.apps) && u.apps.indexOf(a) >= 0); }
+  /* 교인 공유용 공개 앱 — 로그인 없이 열리므로 권한과 상관없이 모두에게 보입니다. */
+  var PUBLIC_APP_IDS = ['jubo'];
+  function hasApp(u, a) {
+    if (PUBLIC_APP_IDS.indexOf(a) >= 0) return true;
+    return !!(u && Array.isArray(u.apps) && u.apps.indexOf(a) >= 0);
+  }
 
   function storeLedgerAuth(r) {
     try {
@@ -1252,7 +1258,11 @@
           (mine ? '<span class="tag gray">나</span>' : '') +
         '</div>' +
         '<div class="menusel">' + APP_IDS.map(function (a) {
-          /* 관리자도 자기 줄·다른 관리자 줄을 포함해 모든 앱을 그대로 체크·해제할 수 있다. */
+          /* 관리자도 자기 줄·다른 관리자 줄을 포함해 모든 앱을 그대로 체크·해제할 수 있다.
+             교인 공개 앱(주보)은 권한과 상관없이 늘 열리므로 체크를 고정한다. */
+          if (PUBLIC_APP_IDS.indexOf(a) >= 0) {
+            return '<label class="mopt pub"><input type="checkbox" checked disabled> <span>' + APP_LABEL[a] + ' (교인 공개)</span></label>';
+          }
           var on = (u.apps || []).indexOf(a) >= 0;
           return '<label class="mopt">' +
             '<input type="checkbox" data-menu="' + esc(u.id) + '" data-mkey="' + a + '"' +
