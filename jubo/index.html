@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover">
+<title>덕신교회 주보 · 말씀</title>
+<meta name="description" content="덕신교회 주보를 한눈에, 설교 요약과 나눔지, 말씀카드와 숏츠까지 — 교인 공유용">
+<meta name="theme-color" content="#101b31">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="덕신 주보">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="bulletin">
+
+<!-- ══════════ 상단 ══════════ -->
+<header class="topbar">
+  <a class="brand" href="./" aria-label="덕신교회 주보 첫 화면">
+    <span class="mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40">
+        <path d="M17.4 6h5.2v8.6H31v5.2h-8.4V34h-5.2V19.8H9v-5.2h8.4z" fill="#c9534a"/>
+        <path d="M8.6 24.6c2.2-5 6-7.6 11.4-7.6s9.2 2.6 11.4 7.6c-3.4-1.6-7.2-2.4-11.4-2.4s-8 .8-11.4 2.4z" fill="#4f8a5b" opacity=".95"/>
+      </svg>
+    </span>
+    <span class="btext">
+      <b>덕신교회</b>
+      <small>주보 · 말씀</small>
+    </span>
+  </a>
+  <div class="tools">
+    <button class="tbtn" id="btnShare" type="button">
+      <span aria-hidden="true">📤</span> 주보 공유
+    </button>
+    <button class="tbtn icon" id="btnAdmin" type="button" aria-label="관리자" title="관리자">⚙️</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ══════════ 탭 1 · 주보 ══════════ -->
+  <section class="view" id="view-bulletin">
+    <div id="cover" class="cover"></div>
+    <div class="feed" id="feed"></div>
+    <div class="endbar" id="endbar"></div>
+    <nav class="rail" id="rail" aria-label="주보 바로가기"></nav>
+  </section>
+
+  <!-- ══════════ 탭 2 · 설교 요약 ══════════ -->
+  <section class="view" id="view-sermon" hidden></section>
+
+  <!-- ══════════ 탭 3 · 말씀카드 · 숏츠 ══════════ -->
+  <section class="view" id="view-card" hidden></section>
+
+</main>
+
+<!-- ══════════ 탭 바 ══════════ -->
+<nav class="tabbar" aria-label="탭">
+  <button class="tab on" data-tab="bulletin" type="button"><span>📰</span>주보</button>
+  <button class="tab" data-tab="sermon" type="button"><span>📖</span>설교·나눔</button>
+  <button class="tab" data-tab="card" type="button"><span>🎬</span>말씀카드·숏츠</button>
+</nav>
+
+<!-- ══════════ 공유 시트 ══════════ -->
+<div class="sheet-wrap" id="shareWrap" hidden>
+  <div class="sheet-bg" data-close="share"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="주보 공유">
+    <div class="sheet-grip"></div>
+    <h3>주보 공유</h3>
+    <p class="sheet-sub" id="shareSub">교인에게 보낼 링크와 문구를 준비했습니다.</p>
+    <div class="sheet-btns">
+      <button class="sbtn primary" id="shShare" type="button"><span>📲</span> 카톡·문자로 보내기</button>
+      <button class="sbtn" id="shLink" type="button"><span>🔗</span> 주보 링크 복사</button>
+      <button class="sbtn" id="shText" type="button"><span>💬</span> 카톡 공유 문구 복사</button>
+      <button class="sbtn" id="shCard" type="button"><span>🖼️</span> 표지 카드 이미지 저장</button>
+    </div>
+    <button class="sheet-close" data-close="share" type="button">닫기</button>
+  </div>
+</div>
+
+<!-- ══════════ 사진 보기 ══════════ -->
+<div class="photo-wrap" id="photoWrap" hidden>
+  <div class="photo-top">
+    <span id="photoTitle">원본 주보</span>
+    <button class="tbtn icon" data-close="photo" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="photo-stage" id="photoStage"></div>
+  <div class="photo-note" id="photoNote"></div>
+</div>
+
+<!-- ══════════ 관리자 로그인 ══════════ -->
+<div class="modal-wrap" id="gateWrap" hidden>
+  <div class="modal-bg" data-close="gate"></div>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="modal-head">
+      <h3 id="gateTitle">관리자 로그인</h3>
+      <button class="tbtn icon" data-close="gate" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <label class="fld"><span>아이디</span><input id="gateId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디"></label>
+      <label class="fld"><span>비밀번호</span><input id="gatePw" type="password" autocomplete="current-password" placeholder="비밀번호"></label>
+      <div class="msg" id="gateMsg" role="status" aria-live="polite"></div>
+      <button class="btn primary wide" id="gateBtn" type="button">로그인</button>
+      <p class="fine">덕신교회 통합포털 관리자 계정으로 로그인합니다. 교인은 로그인 없이 주보를 보실 수 있습니다.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 관리자 화면 ══════════ -->
+<div class="admin-wrap" id="adminWrap" hidden>
+  <header class="admin-head">
+    <div>
+      <b>주보 관리자</b>
+      <small id="adminWho">—</small>
+    </div>
+    <div class="admin-head-btns">
+      <button class="tbtn" id="admSave" type="button">💾 저장</button>
+      <button class="tbtn icon" id="admClose" type="button" aria-label="닫기">✕</button>
+    </div>
+  </header>
+  <div class="admin-tabs" id="adminTabs">
+    <button class="atab on" data-pane="basic" type="button">기본</button>
+    <button class="atab" data-pane="worship" type="button">예배</button>
+    <button class="atab" data-pane="schedule" type="button">일정</button>
+    <button class="atab" data-pane="news" type="button">소식</button>
+    <button class="atab" data-pane="serve" type="button">봉사</button>
+    <button class="atab" data-pane="info" type="button">안내</button>
+    <button class="atab" data-pane="photo" type="button">사진</button>
+    <button class="atab" data-pane="sermon" type="button">설교</button>
+    <button class="atab" data-pane="sync" type="button">동기화</button>
+  </div>
+  <div class="admin-body" id="adminBody"></div>
+</div>
+
+<!-- ══════════ 숏츠 미리보기 전체화면 ══════════ -->
+<div class="fs-wrap" id="fsWrap" hidden>
+  <div class="fs-top">
+    <span>숏츠 미리보기</span>
+    <button class="tbtn icon" data-close="fs" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="fs-stage"><canvas id="fsCanvas" width="1080" height="1920"></canvas></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="data.js"></script>
+<script src="shorts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
