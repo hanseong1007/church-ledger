@@ -395,11 +395,12 @@
     var list = state.data.bulletins.slice().sort(function (a, b2) { return String(b2.date).localeCompare(String(a.date)); });
     var c8 = '<div class="archive">' + list.map(function (x, i) {
       var d = String(x.date || '').split('-');
-      return '<button class="arc" data-bid="' + esc(x.id) + '" type="button"' + (i === 0 ? '' : ' disabled') + '>' +
+      var cur = (x.id === state.bid);
+      return '<button class="arc' + (cur ? ' on' : '') + '" data-bid="' + esc(x.id) + '" type="button">' +
         '<span class="ad">' + esc(d[1] || '') + '.' + esc(d[2] || '') + '</span>' +
         '<span class="at"><b>' + esc((x.sermon && x.sermon.title) || '(제목 없음)') + '</b>' +
         '<small>' + esc(x.season || '') + ' · ' + esc(x.dateLabel || '') + '</small></span>' +
-        (i === 0 ? '<span class="now">이번 주</span>' : '') + '</button>';
+        (i === 0 ? '<span class="now">이번 주</span>' : (cur ? '<span class="now">보는 중</span>' : '')) + '</button>';
     }).join('') + '</div>';
     if (list.length < 2) {
       c8 += '<p class="card-note">지난 주보는 관리자가 새 주보를 저장할 때마다 이곳에 쌓입니다.</p>';
@@ -409,6 +410,16 @@
     $('#feed').innerHTML = html;
     $$('#feed [data-photo]').forEach(function (t) {
       t.addEventListener('click', function () { openPhotos(Number(t.dataset.photo)); });
+    });
+    $$('#feed [data-bid]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.dataset.bid;
+        if (id === state.bid) return;
+        state.bid = id;
+        renderAll();
+        window.scrollTo(0, 0);
+        toast((bulletin().dateLabel || '') + ' 주보를 보고 있습니다');
+      });
     });
     var ca = $('#copyAcct');
     if (ca) ca.addEventListener('click', function () {
