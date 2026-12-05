@@ -1002,7 +1002,7 @@
           '<div class="wr-top"><input class="wl" type="text" value="' + esc(r.label) + '" placeholder="항목">' +
           '<label class="chk"><input class="wc" type="checkbox"' + (r.common != null ? ' checked' : '') + '> 공동</label>' +
           '<button class="rm" type="button" data-delrow="' + i + '">✕</button></div>' +
-          '<div class="wr-bot"><input class="w1" type="text" value="' + esc(r.common != null ? r.common : r.v1 || '') + '" placeholder="1부">' +
+          '<div class="wr-bot' + (r.common != null ? ' solo' : '') + '"><input class="w1" type="text" value="' + esc(r.common != null ? r.common : r.v1 || '') + '" placeholder="1부">' +
           '<input class="w2" type="text" value="' + esc(r.v2 || '') + '" placeholder="2부"' + (r.common != null ? ' style="display:none"' : '') + '></div></div>';
       }).join('');
       h += '<button class="aadd" type="button" data-addrow="worship">＋ 항목 추가</button></div>';
@@ -1165,8 +1165,11 @@
     });
     $$('.wrow-edit .wc', body).forEach(function (box) {
       box.addEventListener('change', function () {
-        var w2 = box.closest('.wrow-edit').querySelector('.w2');
+        var row = box.closest('.wrow-edit');
+        var w2 = row.querySelector('.w2');
         if (w2) w2.style.display = box.checked ? 'none' : '';
+        var bot = row.querySelector('.wr-bot');
+        if (bot) bot.classList.toggle('solo', box.checked);
       });
     });
     var ph = $('#photoIn');
