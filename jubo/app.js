@@ -919,7 +919,7 @@
     state.draft = clone(bulletin());
     state.admPane = 'basic';
     $('#adminWrap').hidden = false;
-    $('#adminWho').textContent = sess.id + (sess.name && sess.name !== sess.id ? ' (' + sess.name + ')' : '') + ' · 관리자';
+    $('#adminWho').textContent = sess.id + ' · 관리자';
     document.body.style.overflow = 'hidden';
     $$('#adminTabs .atab').forEach(function (b) {
       b.classList.toggle('on', b.dataset.pane === state.admPane);
