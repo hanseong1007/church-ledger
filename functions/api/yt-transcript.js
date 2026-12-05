@@ -237,8 +237,9 @@ async function fromReader(id) {
       headers: { 'User-Agent': UA_DESKTOP, 'Accept': 'text/plain' }
     }, 12000);
     if (!r.ok) return null;
+    if (!r.ok) return { error: 'status:' + r.status };
     const body = await r.text();
-    if (!body || /Sign in to confirm/i.test(body)) return null;
+    if (!body || /Sign in to confirm/i.test(body)) return { error: 'bot' };
     const titleM = body.match(/^Title:\s*(.+)$/m);
     const title = titleM ? decodeEntities(titleM[1]).replace(/\s*-\s*YouTube\s*$/, '') : '';
     const descM = body.match(/설교\s*일시[\s\S]{0,400}/);
@@ -247,9 +248,9 @@ async function fromReader(id) {
       const alt = body.match(/(?:설교\s*제목|본문)[^\n]{0,120}/);
       if (alt) description = alt[0];
     }
-    if (!title && !description) return null;
+    if (!title && !description) return { error: 'empty' };
     return { title, author: '', description, segments: [], source: 'reader' };
-  } catch (e) { return null; }
+  } catch (e) { return { error: 'err:' + (e && e.name || 'x') }; }
 }
 
 async function fromOembed(id) {
@@ -291,7 +292,8 @@ export async function onRequestGet(context) {
 
   if (!description && !metaOnly) {
     const rd = await fromReader(id);
-    if (rd) {
+    if (rd && rd.error) notes.push('reader:' + rd.error);
+    if (rd && !rd.error) {
       notes.push('reader:ok');
       title = title || rd.title;
       description = rd.description || '';
