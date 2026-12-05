@@ -1171,7 +1171,7 @@ function userModal(acct) {
   h += '<div class="field"><label id="uBirthLabel">생일 ' + (V.editUser.birthType === 'lunar' ? '(음력)' : '(양력)') + '</label><input id="uBirth" type="date" value="' + esc(rec.birth || '') + '"><div class="hint">부서 일정에 매년 자동 등록됩니다.</div></div>';
   h += '<div class="field"><label>비밀번호 ' + (isNew ? '' : '<span class="muted">(바꿀 때만 입력)</span>') + '</label><input id="uPw" type="password" placeholder="8자 이상" autocomplete="new-password"></div>';
   if (!isNew) h += '<p class="hint" style="margin:-4px 0 10px">비워 두면 기존 비밀번호가 그대로 유지됩니다.</p>';
-  h += '<div class="field"><label>역할 (여러 개 선택 가능)</label>' + roleChecks(rec.roles, 'user') + '</div>';
+  h += '<div class="field"><label>역할 (여러 개 선택 가능)</label>' + roleChecks(rec.roles, 'user') + '<div class="hint">목회자·교육부서담당 역할도 여기서 관리자만 지정·변경할 수 있습니다. 그 계정으로 로그인해 있으면 30초 안에 화면에 반영됩니다.</div></div>';
   h += '<div class="field"><label>담당 부서</label>' + deptChecks(rec.depts) + '<div class="hint">목회자·관리자는 지정하지 않으면 전체 부서를 봅니다.</div></div>';
   h += '<div class="field"><label>담당 반</label><div class="row wrap" id="uClassBox" style="gap:6px">' + userClassChips(rec.classes) + '</div><div class="hint">담당 부서를 먼저 고르면 그 부서의 반만 나옵니다.</div></div>';
   h += '<div class="field"><label>자녀 연결 (학부모용)</label><div class="row wrap" style="gap:6px">';

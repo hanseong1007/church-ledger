@@ -222,7 +222,7 @@ function approveView() {
   }
   if (chgOthers.length) {
     h += '<div class="sect-title">다른 담당자가 승인할 변경 신청</div><div class="list">';
-    chgOthers.forEach(r => { h += '<div class="item"><span class="av">🔁</span><span class="tx"><b>' + esc(r.name || '') + '</b><span>' + esc(roleSetText((r.to || {}).roles, (r.to || {}).depts)) + ' · 윗단계 승인 대기</span></span></div>'; });
+    chgOthers.forEach(r => { h += '<div class="item"><span class="av">🔁</span><span class="tx"><b>' + esc(r.name || '') + '</b><span>' + esc(roleSetText((r.to || {}).roles, (r.to || {}).depts)) + ' · ' + (hasProtectedRole((r.to || {}).roles) ? '관리자 승인 대기' : '윗단계 승인 대기') + '</span></span></div>'; });
     h += '</div>';
   }
 
@@ -368,11 +368,19 @@ function roleSetText(roles, depts) { return (roleLabelsOf(roles) || '역할 없�
 /* 내 정보 화면 카드 */
 function roleChangeCard() {
   if (!S.me) return '';
+  const locked = myRoleChangeLocked();
   const pend = myPendingChange();
   const done = changeRequests().filter(r => r.uid === S.me.uid && r.status !== 'pending')
     .sort((a, b) => (Number(b.at2) || Number(b.at) || 0) - (Number(a.at2) || Number(a.at) || 0))[0];
   let h = '<div class="card"><h3>🔁 역할·부서 변경</h3>';
   h += '<div class="kv"><span>지금</span><b>' + esc(roleSetText(S.me.roles, S.me.depts)) + '</b></div>';
+  if (locked) {
+    /* 목회자·교육부서담당은 관리자만 바꿉니다 — 신청 버튼 자체를 두지 않습니다 */
+    h += '<div class="banner amber">🔒 목회자·교육부서 담당자는 관리자만 역할·부서를 변경할 수 있습니다. 바꿀 일이 있으면 관리자에게 요청해 주세요.</div>';
+    if (pend) h += '<div class="kv"><span>신청</span><b>' + esc(roleSetText(pend.to.roles, pend.to.depts)) + ' · 관리자 승인 대기 ' + timeAgo(pend.at) + '</b></div>';
+    h += '</div>';
+    return h;
+  }
   if (pend) {
     h += '<div class="banner sky">🕒 <b>' + esc(roleSetText(pend.to.roles, pend.to.depts)) + '</b> (으)로 바꾸는 신청이 승인을 기다리고 있습니다 · ' + timeAgo(pend.at) + (pend.note ? '<br>사유: ' + esc(pend.note) : '') + '</div>';
   } else if (done) {
@@ -398,10 +406,12 @@ function refreshChangeHint() {
 
 function roleChangeModal() {
   if (!S.me) return;
+  if (myRoleChangeLocked()) return toast('목회자·교육부서 담당자는 관리자만 역할·부서를 변경할 수 있습니다', 'err');
+  const admin = iAmAdmin();
   const pend = myPendingChange();
   const src = pend ? pend.to : { roles: S.me.roles || [], depts: S.me.depts || [] };
   V.changeEdit = { roles: (src.roles || []).slice(), depts: Array.from(new Set((src.depts || []).map(canonDeptId))) };
-  const roles = (S.state.roles || []).filter(r => !r._del && roleDef(r.key).base !== 'admin');
+  const roles = (S.state.roles || []).filter(r => !r._del && roleDef(r.key).base !== 'admin' && (admin || !isProtectedRoleKey(r.key)));
   const depts = (S.state.departments || []).filter(d => !d._del && d.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
   let h = '<div class="banner sky">바꾸려는 역할·부서를 고르세요. <b>학부모와 교사</b>를 함께 고르면 교사로 활동하면서 자녀도 계속 볼 수 있습니다.</div>';
   h += '<div class="field"><label>역할 (여러 개 고를 수 있습니다)</label><div class="row wrap" style="gap:6px">';
@@ -409,7 +419,7 @@ function roleChangeModal() {
     const on = V.changeEdit.roles.indexOf(r.key) >= 0;
     h += '<button type="button" class="chip big ' + (on ? 'coral' : 'gray') + '" data-act="chg-role" data-key="' + esc(r.key) + '">' + esc((r.emoji || '') + ' ' + r.label) + '</button>';
   });
-  h += '</div><div class="hint">관리자 역할은 여기서 바꿀 수 없습니다. 필요하면 관리자에게 요청하세요.</div></div>';
+  h += '</div><div class="hint">관리자 역할은 여기서 바꿀 수 없습니다.' + (admin ? '' : ' 목회자·교육부서담당 역할은 관리자만 지정할 수 있습니다.') + ' 필요하면 관리자에게 요청하세요.</div></div>';
   h += '<div class="field"><label>소속 부서</label><div class="row wrap" style="gap:6px">';
   depts.forEach(d => {
     const on = V.changeEdit.depts.indexOf(d.id) >= 0;
@@ -424,6 +434,10 @@ function roleChangeModal() {
 
 /* 내 계정 기록만 고쳐 바로 적용 (자녀·담임 반은 그대로) */
 async function applySelfChange(roles, depts, note) {
+  if (!S.me) throw new Error('로그인이 필요합니다');
+  /* 함수 안에서도 막습니다 — 버튼을 숨겨도 콘솔로 부를 수 있기 때문입니다 */
+  if (myRoleChangeLocked()) throw new Error('목회자·교육부서 담당자는 관리자만 역할·부서를 변경할 수 있습니다');
+  if (!iAmAdmin() && hasProtectedRole(roles)) throw new Error('목회자·교육부서담당 역할은 관리자만 지정할 수 있습니다');
   const from = { roles: (S.me.roles || []).slice(), depts: (S.me.depts || []).map(canonDeptId) };
   /* 부서를 하나도 고르지 않았으면 지금 부서를 그대로 둡니다 (교사가 부서 없이 남는 것을 막음) */
   const finalDepts = depts.length ? depts.slice() : from.depts.slice();
@@ -444,8 +458,10 @@ async function applySelfChange(roles, depts, note) {
 async function submitRoleChange() {
   const e = V.changeEdit;
   if (!e) return;
+  if (myRoleChangeLocked()) return toast('목회자·교육부서 담당자는 관리자만 역할·부서를 변경할 수 있습니다', 'err');
   const roles = (e.roles || []).slice();
   if (!roles.length) return toast('역할을 하나 이상 골라 주세요', 'err');
+  if (!iAmAdmin() && hasProtectedRole(roles)) return toast('목회자·교육부서담당 역할은 관리자만 지정할 수 있습니다', 'err');
   const depts = Array.from(new Set((e.depts || []).map(canonDeptId)));
   const note = val('chgNote');
   const needDept = roles.some(r => ['teacher', 'edu', 'pastor'].indexOf(roleDef(r).base) >= 0);

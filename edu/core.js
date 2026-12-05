@@ -112,6 +112,18 @@ function rankOfRoleKey(key) { return ROLE_RANK[roleDef(key).base] || 0; }
 function rankOfKeys(keys) { return (keys || []).reduce((m, k) => Math.max(m, rankOfRoleKey(k)), 0); }
 function myRank() { return rankOfKeys(S.me && S.me.roles); }
 
+/* ---------------- 목회자·교육부서담당 역할은 관리자만 (2026-12-05 사용자 지시) ----------------
+   · 본인이 목회자·교육부서담당이면 「내 정보 → 역할·부서 변경」에서 스스로 바꿀 수 없습니다.
+   · 학부모·교사는 변경 신청에서 이 두 역할을 고를 수 없습니다.
+   · 이 두 역할이 걸린 변경 신청은 관리자만 승인합니다.
+   화면(버튼 숨김)뿐 아니라 함수 안에서도 막아 콘솔·DOM 우회로 바뀌지 않게 합니다. */
+const PROTECTED_ROLE_BASES = ['pastor', 'edu'];
+function isProtectedRoleKey(key) { return PROTECTED_ROLE_BASES.indexOf(roleDef(key).base) >= 0; }
+function hasProtectedRole(keys) { return (keys || []).some(isProtectedRoleKey); }
+function iAmAdmin() { return !!S.me && (S.me.roles || []).some(k => roleDef(k).base === 'admin'); }
+/* 내 역할·부서를 스스로 바꿀 수 없는 상태인가 (관리자는 언제나 가능) */
+function myRoleChangeLocked() { return !!S.me && !iAmAdmin() && hasProtectedRole(S.me.roles); }
+
 const PERM_LABELS = [
   ['attendance.check', '출석 체크'],
   ['attendance.stat', '출석 통계·현황'],
@@ -651,6 +663,9 @@ function sameKeySet(a, b) {
 function canApproveChange(r) {
   if (!r || r.status !== 'pending') return false;
   if (!can('user.approve') && !can('user.manage')) return false;
+  /* 목회자·교육부서담당이 걸린 변경은 관리자만 승인합니다 */
+  const touchRoles = [].concat((r.to && r.to.roles) || [], (r.from && r.from.roles) || []);
+  if (hasProtectedRole(touchRoles) && !iAmAdmin()) return false;
   const myR = myRank();
   if (!myR || myR <= rankOfKeys(r.to && r.to.roles)) return false;
   const base = roleDef(S.roleKey).base;
