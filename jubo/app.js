@@ -33,6 +33,7 @@
       ytHl: [], ytIdx: 0, msg: '', busy: false
     },
     ocr: { cache: {}, busy: false, report: null, raw: '', msg: '' },
+    yt: { msg: '', color: '#6f7686' },
     manuscript: '',
     cardSub: 'card'
   };
@@ -1149,6 +1150,8 @@
   function ytIdOf(url) { return window.JUBO_YT.id(url); }
 
   function setYtMsg(text, color) {
+    state.yt.msg = text || '';
+    state.yt.color = color || '#6f7686';
     ['#ytMsg', '#ytMsg2'].forEach(function (sel) {
       var el = $(sel);
       if (!el) return;
@@ -1356,7 +1359,7 @@
 
       if (!key) {
         var why = res.reason === 'NO_CAPTION' ? '이 영상에는 아직 자막이 없습니다.' : '유튜브가 서버에서 자막 내려받는 것을 막았습니다(봇 확인).';
-        setYtMsg(info + why + ' 무료 Gemini 키를 넣으면 영상에서 직접 원고를 받아씁니다.', '#b4761f');
+        setYtMsg(info + why + ' 원고까지 자동으로 채우려면 아래 [Gemini API 키]에 무료 키를 한 번만 넣어 주세요(aistudio.google.com/apikey, 카드 등록 없이 무료). 급하면 휴대폰 유튜브 앱 → 영상 → ⋯ → [스크립트] → 전체 복사해 원고 칸에 붙여 넣고 [요약·나눔지 만들기]를 누르세요.', '#b4761f');
         admRender();
         toast(info ? (info + '원고는 자동으로 못 채웠습니다') : '원고를 자동으로 받아오지 못했습니다');
         return false;
@@ -1459,7 +1462,11 @@
             });
           }).then(function (text) {
             state.ocr.cache[key] = text;
-            texts.push(text);
+            var head = String(text).replace(/\s+/g, '').slice(0, 90);
+            var dup = texts.some(function (t) {
+              return t && head && String(t).replace(/\s+/g, '').slice(0, 90) === head;
+            });
+            if (!dup) texts.push(text);
           });
         });
       });
@@ -1518,7 +1525,15 @@
       changed.push('수요기도회 ' + p.midweek.rows.length + '줄');
     }
     if (p.midweek.dawnRows.length) { d.midweek.dawnRows = p.midweek.dawnRows; changed.push('새벽기도회 ' + p.midweek.dawnRows.length + '일'); }
-    if (p.schedule.rows.length) { d.schedule.rows = p.schedule.rows; changed.push('일정 ' + p.schedule.rows.length + '개'); }
+    if (p.schedule.rows.length) {
+      var seen = {};
+      d.schedule.rows = p.schedule.rows.filter(function (r) {
+        var k = r.date + '|' + r.what;
+        if (seen[k]) return false;
+        seen[k] = 1; return true;
+      });
+      changed.push('일정 ' + d.schedule.rows.length + '개');
+    }
     if (p.schedule.quote) { d.schedule.quote = p.schedule.quote; changed.push('묵상 인용'); }
     if (p.schedule.quoteNote) d.schedule.quoteNote = p.schedule.quoteNote;
     if (p.schedule.note) d.schedule.note = p.schedule.note;
@@ -1638,7 +1653,7 @@
         '<label class="fld"><span>설교자</span><input type="text" data-path="sermon.preacher" value="' + esc(d.sermon.preacher) + '"></label></div>' +
         '<label class="fld"><span>설교 영상(유튜브) 주소 — 넣으면 원고·요약·숏츠까지 자동으로 채웁니다</span><input type="url" data-path="sermon.video" value="' + esc(d.sermon.video || '') + '" placeholder="https://youtu.be/..."></label>' +
         '<button class="btn dark wide" id="ytFill1" type="button" style="margin-top:8px">🎬 유튜브에서 원고·요약 자동 채우기</button>' +
-        '<div class="msg" id="ytMsg" style="color:#6f7686"></div>' +
+        '<div class="msg" id="ytMsg" style="color:' + (state.yt.color || '#6f7686') + '">' + esc(state.yt.msg || '') + '</div>' +
         '<p class="hint" style="margin-top:4px">한 번 누르면 ① 영상 설명글에서 제목·본문·설교자를 읽고 ② 자막(또는 AI 받아쓰기)으로 원고를 채우고 ③ 요약·포인트·나눔·기도문과 숏츠 문구까지 만듭니다.</p>' +
         '</div>';
       h += '<div class="abox"><h4>다음 주 말씀</h4><div class="grid2">' +
@@ -1758,10 +1773,11 @@
         '<p class="hint">원고를 붙여 넣고 [요약·나눔지 만들기]를 누르면 이 기기에서 바로 만듭니다(무료). Gemini 키를 넣으면 더 자연스럽게 다듬습니다.</p>' +
         '<button class="btn dark wide" id="ytFill2" type="button" style="margin-bottom:8px">🎬 유튜브 설교에서 원고·요약 자동 채우기</button>' +
         (d.sermon.video ? '<p class="hint" style="margin:-2px 0 6px">영상 · <a href="' + esc(d.sermon.video) + '" target="_blank" rel="noopener">' + esc(d.sermon.video) + '</a></p>' : '') +
-        '<div class="msg" id="ytMsg2" style="color:#6f7686;margin-bottom:6px"></div>' +
+        '<div class="msg" id="ytMsg2" style="color:' + (state.yt.color || '#6f7686') + ';margin-bottom:6px">' + esc(state.yt.msg || '') + '</div>' +
         '<textarea id="manuscript" data-path="sermon.manuscript" rows="6" placeholder="설교 원고나 메모를 붙여 넣으세요">' + esc(d.sermon.manuscript || state.manuscript) + '</textarea>' +
         '<div class="grid2" style="margin-top:8px"><button class="btn primary" id="genLocal" type="button">🧩 요약·나눔지 만들기</button>' +
         '<button class="btn dark" id="genAi" type="button">✨ AI로 다듬기</button></div>' +
+        '<p class="hint" style="margin-top:6px">키가 없으면? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> 에서 무료로 받아 붙여 넣으세요 (카드 등록 없음).</p>' +
         '<label class="fld" style="margin-top:9px"><span>Gemini API 키 (선택 · 이 기기에만 저장)</span><input type="password" id="gemKey" value="' + esc(jget('djubo.gem', '') || '') + '" placeholder="AIza..."></label>' +
         '<div class="msg" id="genMsg" style="color:#6f7686"></div></div>' +
         '<div class="abox"><h4>설교 요약</h4><textarea data-path="sermon.summary" data-list="para" rows="6">' + esc((d.sermon.summary || []).join('\n\n')) + '</textarea>' +
