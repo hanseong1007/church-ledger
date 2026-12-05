@@ -1533,9 +1533,12 @@
     (function () {
       var el = $('#jubo-url');
       if (!el) return;
-      el.textContent = location.origin + '/jubo/';
+      /* 포털 주소에서 jubo/ 자리를 계산합니다 — GitHub Pages(/church-ledger/portal/)와
+         Cloudflare(/portal/) 모두에서 맞습니다. */
+      var juboUrl = location.origin + location.pathname.replace(/portal\/?(index\.html)?$/, '') + 'jubo/';
+      el.textContent = juboUrl;
       $('#btn-copy-jubo').addEventListener('click', function () {
-        var txt = location.origin + '/jubo/';
+        var txt = juboUrl;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(txt).then(function () { toast('주보 링크를 복사했습니다'); })
             .catch(function () { fallbackCopy(txt); });
