@@ -1273,6 +1273,8 @@
   }
   function drawWizard() {
     var W = window.__wiz, b = $('#wBody');
+    /* 다시 그리게 되더라도 책 목록 박스의 스크롤 위치를 잃지 않게 */
+    var prevList = $('#wBookList'), keepScroll = (prevList && W.step === 2) ? prevList.scrollTop : null;
     $$('#wSteps div').forEach(function (d, i) { d.classList.toggle('on', i < W.step); });
     if (W.step === 1) {
       var methods = [
@@ -1298,13 +1300,18 @@
         (W.method === 'mcheyne' ? '' : '<div class="opt-list">' + scopeOpts.map(function (o) {
           return '<span class="mini-btn' + (W.scope === o[0] ? ' on' : '') + '" data-act="wiz-scope" data-v="' + o[0] + '" style="margin:0 5px 8px 0;display:inline-block">' + o[1] + '</span>';
         }).join('') + '</div>' +
-        (W.scope === 'custom' ? '<div style="margin:8px 0 14px;max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px">' + bookList + '</div>' : '')) +
+        (W.scope === 'custom' ? '<div id="wBookList" style="margin:8px 0 14px;max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px">' + bookList + '</div>' : '')) +
         (W.method === 'mcheyne' ? '' : '<div class="inlinelabel" style="margin:14px 0">반복 <input type="number" min="1" max="10" id="wReps" value="' + W.reps + '"> 독' +
           '<span class="muted">· 1년 안에 같은 범위를 몇 번 읽을지</span></div>') +
         '<div class="est" id="wEst"></div>' +
         '<div class="modal-foot"><button class="btn x" data-act="wiz-back">이전</button><button class="btn" data-act="wiz-next">다음 →</button></div>';
+      if (keepScroll) { var nl = $('#wBookList'); if (nl) nl.scrollTop = keepScroll; }
       var rp = $('#wReps');
-      if (rp) rp.onchange = function () { W.reps = Math.max(1, Number(this.value) || 1); drawWizard(); };
+      if (rp) rp.onchange = function () {
+        W.reps = Math.max(1, Number(this.value) || 1);
+        if (String(this.value) !== String(W.reps)) this.value = W.reps;
+        drawEstimate();
+      };
       drawEstimate();
     } else if (W.step === 3) {
       var dows = ['월', '화', '수', '목', '금', '토', '일'];
@@ -3203,7 +3210,11 @@
     var W = window.__wiz, id = t.dataset.id, i = W.books.indexOf(id);
     if (t.checked && i < 0) W.books.push(id);
     if (!t.checked && i >= 0) W.books.splice(i, 1);
-    drawWizard();
+    /* 목록 박스를 통째로 다시 그리면 스크롤이 맨 위로 튀므로,
+       고른 책 버튼 표시만 바꾸고 분량 계산만 새로 한다 */
+    var lbl = t.closest('label');
+    if (lbl) lbl.classList.toggle('on', !!t.checked);
+    drawEstimate();
   });
 
   function appliedLook(font, theme) {
