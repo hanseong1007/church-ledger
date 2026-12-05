@@ -38,28 +38,24 @@
   function escRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function loose(label) { return label.split('').map(escRe).join('[\\s_.,~`\'"·ㆍ:;|｜ㅣ-]*'); }
 
-  /* OCR이 한 글자씩 띄워 놓은 줄을 다시 붙입니다.
-     '박 상 식 목사' → '박상식 목사', '12 월 12 일 ( 토 )' → '12월 12일 (토)' */
+  /* OCR이 한 글자씩 띄워 놓은 줄을 붙입니다.
+     '박 상 식 목사' → '박상식 목사', '영 과 진 리 로 드리는 예배' → '영과진리로 드리는 예배' */
   function normRaw(line) {
     var toks = one(line).split(' ').filter(Boolean);
-    if (toks.length < 3) return one(line);
-    var single = toks.filter(function (t) { return /^[가-힣]$/.test(t); }).length;
-    var hangul = toks.filter(function (t) { return /^[가-힣]+$/.test(t); }).length;
-    if (hangul / toks.length < 0.6 || single / toks.length < 0.3) return one(line);
     var out = '';
-    toks.forEach(function (t, i) {
-      if (!i) { out = t; return; }
-      var prev = out.slice(-1);
-      var attach = (/^[가-힣]$|^[가-힣]{2,}$/.test(prev) || /[0-9]/.test(prev) || /[)）\]]$/.test(prev) === false && /^[가-힣]/.test(t)) &&
-        (/^[가-힣]/.test(t) || /^\d+$/.test(t));
-      if (/^[(（]/.test(t) || /^[)）\]]$/.test(t)) attach = false;
-      out += (attach ? '' : ' ') + t;
-    });
-    out = out.replace(/(\d)\s*월\s*(\d{1,2})\s*일/g, '$1월 $2일')
-      .replace(/(\d)\s*일\s*\(/g, '$1일 (')
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i], prev = toks[i - 1] || '';
+      var bothSingle = /^[가-힣]$/.test(t) && /^[가-힣]$/.test(prev);
+      var unit = /^(장|절|부|층|일|월|년|시|분|명|개|주|회|조)$/.test(t) && /[0-9]$/.test(out);
+      if (!out) { out = t; continue; }
+      out += (bothSingle || unit ? '' : ' ') + t;
+    }
+    return out
+      .replace(/(\d)\s+일/g, '$1일')
+      .replace(/(\d)\s+월/g, '$1월')
       .replace(/\(\s*([월화수목금토일])\s*\)/g, '($1)')
-      .replace(/(\d)(장|절|부|층|년|시|분|명|개|주)(?=[가-힣])/g, '$1$2 ');
-    return out.replace(/ {2,}/g, ' ').trim();
+      .replace(/\(\s+/g, '(')
+      .trim();
   }
 
   /* 이름·직책 칸 다듬기 */
@@ -67,8 +63,8 @@
   function tidy(s) {
     var t = one(s);
     if (!t) return '';
-    t = t.replace(/^[\s|｜ㅣ_.,·ㆍ~`'"<>\[\]{}()「」『』*※#@-]+/, '')
-      .replace(/[\s|｜ㅣ_.,·ㆍ~`'"<>\[\]{}「」『』*]+$/, '');
+    t = t.replace(/^[\s|｜ㅣ_.,·ㆍ~`'"<>\[\]{}()「」『』*※#@…‥-]+/, '')
+      .replace(/[\s|｜ㅣ_.,·ㆍ~`'"<>\[\]{}「」『』*…‥]+$/, '');
     if (t.length <= 26 && new RegExp(ROLES).test(t)) {
       t = t.replace(/([가-힣])\s+(?=[가-힣])/g, '$1');
       t = t.replace(new RegExp('\\s*' + ROLES), ' $1');
@@ -135,7 +131,10 @@
       s = s.replace(/(.+?(?:절|절기|주일|감사절))(?=제?\d)/, '$1 ');
       return s.trim();
     }
-    m = String(text).match(/(대림절|성탄절|부활절|맥추감사절|추수감사절|송구영신|신년|종려주일|부활주일|어린이주일|성령강림절|개교회창립)\s*(제?\s*\d+\s*주)?/);
+    m = String(text).match(/(대림절|성탄절|부활절|맥추감사절|추수감사절|송구영신|종려주일|부활주일|어린이주일|성령강림절)\s*제?\s*\d+\s*주/);
+    if (m) return one(m[0]).replace(/\s+/g, ' ').replace(/([가-힣])\s*(제?\s*\d+\s*주)/, '$1 $2');
+    var head = String(text).slice(0, 900);
+    m = head.match(/(대림절|성탄절|부활절|맥추감사절|추수감사절|송구영신|종려주일|부활주일|어린이주일|성령강림절|신년)\s*(제?\s*\d+\s*주)?/);
     return m ? one(m[0]).replace(/\s{2,}/g, ' ') : '';
   }
 
@@ -156,11 +155,12 @@
   ];
 
   function cells(rest) {
-    var t = String(rest || '').replace(/^[\s|｜ㅣ_.,·ㆍ~`'"<>\[\]{}()「」*※#-]+/, '')
+    var t = String(rest || '').replace(/^[\s|｜ㅣ_.,·ㆍ~`'"<>\[\]{}()「」*※#…‥-]+/, '')
       .replace(/[\s|｜ㅣ_`<>\[\]{}「」*]+$/, '');
-    var parts = t.split(/\s*[|｜ㅣ]\s*/).map(one).filter(Boolean);
+    var usable = function (v) { return /[가-힣0-9]/.test(v); };
+    var parts = t.split(/\s*[|｜ㅣ]\s*/).map(one).filter(usable);
     if (parts.length > 1) return parts;
-    var wide = t.split(/\s{2,}/).map(one).filter(Boolean);
+    var wide = t.split(/\s{2,}/).map(one).filter(usable);
     if (wide.length > 1) return wide;
     return parts;
   }
@@ -168,17 +168,17 @@
   function readWorship(lines, out) {
     var lastIdx = -1;
     lines.forEach(function (line) {
-      var s = normRaw(line);
-      if (!s) return;
+      var raw = String(line || '');
+      if (!raw.trim()) return;
       for (var i = lastIdx + 1; i < WROWS.length; i++) {
         var w = WROWS[i], tail = null;
         for (var a = 0; a < w.alts.length; a++) {
-          var m = s.match(new RegExp('^[^\\uac00-\\ud7a3]{0,8}' + loose(w.alts[a]) + '[\\s:：]*'));
-          if (m) { tail = s.slice(m[0].length); break; }
+          var m = raw.match(new RegExp('^[^\\uac00-\\ud7a3]{0,8}' + loose(w.alts[a]) + '[\\s:：]*'));
+          if (m) { tail = raw.slice(m[0].length); break; }
         }
         if (tail == null) continue;
         lastIdx = i;
-        var vals = cells(tail).map(function (v) { return tidy(fixTypos(v)); }).filter(Boolean);
+        var vals = cells(tail).map(function (v) { return tidy(fixTypos(normRaw(v))); }).filter(Boolean);
         if (!vals.length) return;
         var row = { label: w.label };
         if (vals.length === 1) row.common = vals[0];
@@ -210,14 +210,14 @@
     var lastIdx = -1, dawn = [];
     sec.forEach(function (line, li) {
       if (!li) return;
-      var s = normRaw(line);
-      if (!s) return;
+      var raw = String(line || '');
+      if (!raw.trim()) return;
       for (var i2 = Math.max(0, lastIdx); i2 < MID_LAB.length; i2++) {
-        var m2 = s.match(new RegExp('^[^\\uac00-\\ud7a3]{0,8}' + loose(MID_LAB[i2]) + '[\\s:：]*'));
+        var m2 = raw.match(new RegExp('^[^\\uac00-\\ud7a3]{0,8}' + loose(MID_LAB[i2]) + '[\\s:：]*'));
         if (!m2) continue;
         if (lastIdx >= 0 && i2 < lastIdx) return;
         lastIdx = i2;
-        var vals = cells(s.slice(m2[0].length)).map(one).filter(Boolean);
+        var vals = cells(raw.slice(m2[0].length)).map(function (v) { return normRaw(v); }).filter(Boolean);
         if (!vals.length) return;
         var wed = tidy(fixTypos(vals[0]));
         for (var v = 1; v < vals.length; v++) {
@@ -241,12 +241,12 @@
   function readSchedule(lines, out) {
     var rows = [];
     lines.forEach(function (line) {
-      var s = normRaw(line);
-      var m = s.match(/^[\s|｜ㅣ]*(\d{1,2}월\s*\d{1,2}일[^|｜ㅣ(]{0,14}(?:\([^)]{1,4}\))?)\s*(?:[-~〜]\s*(\d{1,2}일\s*(?:\([^)]{1,4}\))?))?\s*[|｜ㅣ]?\s*(.*)$/);
+      var s = String(line || '').replace(/[\u3000\u00a0]/g, ' ');
+      var m = s.match(/^[\s|｜ㅣ]*(\d{1,2}\s*월\s*\d{1,2}\s*일[^|｜ㅣ(]{0,14}(?:\(\s*[^)]{1,4}\s*\))?)\s*(?:[-~〜]\s*(\d{1,2}\s*일\s*(?:\(\s*[^)]{1,4}\s*\))?))?\s*[|｜ㅣ]?\s*(.*)$/);
       if (!m) return;
-      var dpart = one(m[1]).replace(/\s*\(\s*/g, ' (').replace(/\s*\)/g, ')').replace(/(\d)\s*월\s*/, '$1월 ').replace(/(\d)\s*일/, '$1일');
-      if (m[2]) dpart += ' - ' + one(m[2]).replace(/(\d)\s*일/, '$1일').replace(/\s*\(\s*/g, ' (').replace(/\s*\)/g, ')');
-      var what = tidy(fixTypos(String(m[3] || '').replace(/^[\s|｜ㅣ]+/, '')));
+      var dpart = normRaw(m[1]).replace(/\s*\(\s*/g, ' (').replace(/\s*\)/g, ')');
+      if (m[2]) dpart += ' - ' + normRaw(m[2]).replace(/\s*\(\s*/g, ' (').replace(/\s*\)/g, ')');
+      var what = tidy(fixTypos(normRaw(String(m[3] || '').replace(/^[\s|｜ㅣ]+/, ''))));
       if (!what || what.length < 2) return;
       rows.push({ date: dpart, what: what });
     });
@@ -268,18 +268,7 @@
     }
     return null;
   }
-  function newsNorm(line) {
-    var toks = one(line).split(' ').filter(Boolean);
-    var out = '';
-    for (var i = 0; i < toks.length; i++) {
-      var t = toks[i], prevTok = toks[i - 1] || '';
-      var bothSingle = /^[가-힣]$/.test(t) && /^[가-힣]$/.test(prevTok);
-      var unit = /^(장|절|부|층|일|월|년|시|분|명|개|주|회)$/.test(t) && /[0-9]$/.test(out);
-      if (!out) { out = t; continue; }
-      out += (bothSingle || unit ? '' : ' ') + t;
-    }
-    return out.replace(/(\d)\s*일\s*\(/g, '$1일 (').replace(/\(\s*([월화수목금토일])\s*\)/g, '($1)').trim();
-  }
+  function newsNorm(line) { return normRaw(line); }
 
   function readNews(lines, out) {
     var groups = [], cur = null, no = 0;
@@ -324,10 +313,19 @@
     for (var i = 0; i < lines.length; i++) {
       var s = normRaw(lines[i]);
       var m = s.match(/^[^\uac00-\ud7a3]{0,8}설\s*교\s*[|｜ㅣ\s]*(.+)$/);
-      if (!m) continue;
+      if (!m) {
+        /* '설 at 2027 …' 처럼 라벨이 깨진 줄도 본문 표기가 있으면 받아 줍니다 */
+        var m2 = s.match(/^[^\uac00-\ud7a3]{0,8}설[\s_.,:;|]*[가-힣a-zA-Z]{0,2}[\s_.,:;|]+(.+[)）])/);
+        if (!m2 || !/\d+\s*:\s*\d+/.test(m2[1])) continue;
+        m = m2;
+      }
       var v = tidy(fixTypos(m[1]));
       var pm = v.match(/^(.*?)\s*[（(]\s*([^\s)）][^)）]*?)\s*[)）]/);
-      if (pm && /\d+\s*:\s*\d+/.test(pm[2])) { out.sermon.title = pm[1].trim(); out.sermon.passage = expandBooks(pm[2]).replace(/\s*,\s*/g, ', '); }
+      if (pm && /\d+\s*:\s*\d+/.test(pm[2])) {
+        out.sermon.title = pm[1].trim();
+        /* 책 이름이 한글로 읽힌 경우에만 본문으로 받습니다 */
+        if (/[가-힣]{1,6}\s*\d+\s*:/.test(pm[2])) out.sermon.passage = expandBooks(pm[2]).replace(/\s*,\s*/g, ', ');
+      }
       else if (!out.sermon.title) out.sermon.title = v;
       if (out.sermon.title || out.sermon.passage) return;
     }
