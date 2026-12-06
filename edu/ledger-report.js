@@ -401,13 +401,15 @@ function printDocCss(landscape) {
     'table.led-form tr.sub th{background:#f5f5f5}' +
     'table.led-form th.title{background:#fff;font-size:11pt;height:8mm}' +
     'p.foot{font-size:7.5pt;color:#999;text-align:center;margin-top:4mm}' +
-    'p.hint{font-size:8pt;color:#666;margin:2mm 0 0}';
+    'p.hint{font-size:8pt;color:#666;margin:2mm 0 0}' +
+    'p.rcv-notice{font-size:8pt;color:#555;text-align:right;margin:2mm 0 0}' +
+    ((typeof ledReceiptCss === 'function') ? ledReceiptCss() : '');
 }
 function printDocHtml(title, body, landscape) {
   return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' +
     printDocCss(landscape) + '</style></head><body>' + body +
     '<p class="foot">' + esc(ledChurch()) + ' 교육부서 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
-    '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},300)}<\/script></body></html>';
+    ((typeof printWhenReadyScript === 'function') ? printWhenReadyScript() : '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},300)}<\/script>') + '</body></html>';
 }
 function printLedgerDoc(html) {
   const w = window.open('', '_blank');
@@ -456,12 +458,17 @@ function statPrintModal() {
   openModal('통계 인쇄', h);
 }
 
-/* 항목별 조회 인쇄 — 1번 양식 */
+/* 항목별 조회 인쇄 — 1번 양식 (+ 첨부 영수증) */
 function ledgerItemPrintHtml(cat) {
   const list = ledPeriodEntries().filter(e => ledCatOf(e) === cat);
   let body = '<h1 style="margin-bottom:3mm">' + esc(cat) + '</h1>';
   body += '<h2>' + esc(ledPeriodLabel()) + ' · ' + esc(ledDeptLabel()) + '</h2>';
   body += itemTableHtml(cat, list, { min: 12 });
+  const recs = list.filter(e => e.receipt && e.receipt.b64).slice().sort(ledByDate).map((e, i) => ({ e: e, no: i + 1 }));
+  if (recs.length && typeof ledReceiptSection === 'function') {
+    body += '<p class="rcv-notice">📷 이 항목에 붙인 영수증 ' + recs.length + '장을 다음 장에 함께 실었습니다</p>';
+    body += ledReceiptSection(recs, { title: '첨부 영수증 · ' + cat });
+  }
   return printDocHtml(cat, body, false);
 }
 

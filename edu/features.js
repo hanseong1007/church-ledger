@@ -976,7 +976,7 @@ function ledgerBookBody() {
 
   h += '<div class="stat-grid" style="margin-bottom:12px"><div class="stat present"><b>' + money(inc) + '</b><span>이번 달 수입</span></div><div class="stat absent"><b>' + money(exp) + '</b><span>이번 달 지출</span></div><div class="stat enroll"><b>' + money(inc - exp) + '</b><span>이번 달 수지</span></div><div class="stat new"><b>' + money(cumInc - cumExp) + '</b><span>누계 잔액</span></div></div>';
 
-  h += '<div class="row" style="margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
+  h += '<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn mint" data-act="lg-bulk-open">📋 대량 입력</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
 
   if (!list.length) h += '<div class="card">' + emptyBox('💰', '이 달 회계 기록이 없습니다', '수입·지출을 기록하면 주일보고 수입란에 자동으로 연결됩니다') + '</div>';
   else {
@@ -1081,24 +1081,255 @@ function saveLedger(id) {
   Sync.save().then(() => { renderApp(); toast('저장했습니다', 'ok'); });
 }
 
+/* ---------- 수입·지출 대량 입력 (2026-12-06) ----------
+   여러 줄을 한 화면에서 적고 한 번에 저장합니다. 빈 줄은 저장하지 않고,
+   줄마다 영수증 사진을 붙일 수 있습니다. 저장 방식은 기존 장부와 같습니다(암호화 동기화). */
+function lgBulkRow(date, type) {
+  return { type: type === 'in' ? 'in' : 'out', cat: '', memo: '', amount: '', date: date || ymd(), receipt: null, _err: '' };
+}
+function lgBulkOpen(type) {
+  if (typeof can === 'function' && !can('ledger.manage')) return toast('회계를 고칠 권한이 없습니다', 'err');
+  const depts = visibleDepts();
+  if (!depts.length) return toast('볼 수 있는 부서가 없습니다', 'err');
+  const today = ymd(), ym = ledgerState();
+  const base = (ym && monthKeyOf(today) !== ym) ? (ym + '-01') : today;
+  const rows = [];
+  for (let i = 0; i < 5; i++) rows.push(lgBulkRow(base, i === 0 && type === 'in' ? 'in' : 'out'));
+  V.lgBulk = { date: base, deptId: V.ledDept || (depts[0] || {}).id || '', rows: rows };
+  lgBulkModal();
+}
+function lgBulkSumHtml() {
+  const st = V.lgBulk || { rows: [] };
+  let inc = 0, out = 0, ni = 0, no = 0;
+  st.rows.forEach(r => {
+    const a = Number(String(r.amount || '').replace(/[^0-9]/g, '')) || 0;
+    if (!a) return;
+    if (r.type === 'in') { inc += a; ni++; } else { out += a; no++; }
+  });
+  return '수입 ' + ni + '건 ' + money(inc) + '원 · 지출 ' + no + '건 ' + money(out) + '원';
+}
+function lgBulkRefreshSum() {
+  const st = V.lgBulk;
+  if (!st) return;
+  st.rows.forEach((r, i) => {
+    const a = document.getElementById('lgbAmount' + i);
+    if (a) r.amount = String(a.value || '').replace(/[^0-9]/g, '');
+  });
+  const box = document.getElementById('lgbSum');
+  if (box) box.textContent = lgBulkSumHtml();
+}
+function lgBulkRowHtml(r, i) {
+  const isIn = r.type === 'in';
+  const cats = (typeof catListFor === 'function') ? catListFor(r.type, r.cat) : ['기타'];
+  const catOpts = cats.map(c => [c, c]).concat([['__custom__', '＋ 직접 입력…']]);
+  let h = '<div class="lgb-row' + (r._err ? ' has-err' : '') + '">';
+  h += '<div class="lgb-rowhead"><span class="lgb-no">' + (i + 1) + '</span>' +
+    '<button type="button" class="chip big ' + (isIn ? 'mint' : 'gray') + '" data-act="lgb-type" data-i="' + i + '" data-v="in">수입</button>' +
+    '<button type="button" class="chip big ' + (!isIn ? 'rose' : 'gray') + '" data-act="lgb-type" data-i="' + i + '" data-v="out">지출</button>' +
+    (r._err ? '<span class="lgb-err">' + esc(r._err) + '</span>' : '') +
+    '<span class="sp"></span><button type="button" class="btn sm ghost" data-act="lgb-del" data-i="' + i + '" aria-label="' + (i + 1) + '번째 줄 지우기">✕</button></div>';
+  h += '<div class="grid2"><div class="field"><label>날짜</label><input type="date" id="lgbDate' + i + '" value="' + esc(r.date || '') + '"></div>' +
+    '<div class="field"><label>금액(원)</label><input id="lgbAmount' + i + '" type="text" inputmode="numeric" value="' + esc(r.amount === '' ? '' : String(r.amount)) + '" placeholder="0"></div></div>';
+  h += '<div class="field"><label>항목</label><select id="lgbCat' + i + '" data-lgcat="' + i + '">' + opts(catOpts, r.cat || '') + '</select></div>';
+  h += '<div class="field"><label>세부 내역(적요)</label><input id="lgbMemo' + i + '" value="' + esc(r.memo || '') + '" placeholder="예: 달란트시장 과자류"></div>';
+  h += '<div class="row" style="gap:6px"><button type="button" class="btn sm' + (r.receipt ? ' mint' : '') + '" data-act="lgb-receipt" data-i="' + i + '">📷 ' + (r.receipt ? '영수증 바꾸기' : '영수증 올리기') + '</button><span class="sp"></span><span class="muted" id="lgbRcvInfo' + i + '" style="font-size:11px">' + (r.receipt ? '첨부됨' : '없음') + '</span></div>';
+  h += '<div id="lgbRcvBox' + i + '">' + (r.receipt ? receiptImg(r.receipt, 110) : '') + '</div>';
+  h += '</div>';
+  return h;
+}
+function lgBulkModal(scroll) {
+  const st = V.lgBulk;
+  if (!st) return;
+  const old = document.querySelector('.modal');
+  const top = old ? old.scrollTop : 0;
+  const depts = visibleDepts();
+  let h = '';
+  h += '<div class="banner sky">여러 건을 한 번에 적습니다. <b>빈 줄은 저장하지 않습니다.</b> 줄마다 영수증을 붙일 수 있어요.</div>';
+  h += '<div class="card flat" style="padding:12px;margin-bottom:12px"><div class="grid2">' +
+    '<div class="field" style="margin:0"><label>한꺼번에 쓸 날짜</label><input type="date" id="lgbCommonDate" value="' + esc(st.date) + '"></div>' +
+    '<div class="field" style="margin:0"><label>부서</label><select id="lgbCommonDept">' + opts(depts.map(d => [d.id, d.name]), st.deptId) + '</select></div></div>' +
+    '<div class="row wrap" style="margin-top:8px"><span class="sp"></span><button class="btn sm" data-act="lgb-apply-date">아래 모든 줄 날짜를 위 날짜로</button></div></div>';
+  h += '<div id="lgbRows" class="lgb-rows">' + st.rows.map((r, i) => lgBulkRowHtml(r, i)).join('') + '</div>';
+  h += '<div class="row wrap" style="gap:6px;margin-top:10px"><button class="btn sm" data-act="lgb-add" data-n="1">＋ 1줄</button><button class="btn sm" data-act="lgb-add" data-n="5">＋ 5줄</button><span class="sp"></span><button class="btn sm ghost" data-act="lgb-reset">모두 지우기</button></div>';
+  h += '<div class="card flat" style="padding:10px 12px;margin-top:12px"><span class="muted" id="lgbSum">' + lgBulkSumHtml() + '</span></div>';
+  h += '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-act="modal-close">취소</button><button class="btn primary" data-act="lgb-save">이대로 저장</button></div>';
+  openModal('수입·지출 대량 입력', h, { wide: true });
+  const m = document.querySelector('.modal');
+  if (m) { try { m.scrollTop = scroll === 'end' ? m.scrollHeight : top; } catch (e) { } }
+}
+function lgBulkRead() {
+  const st = V.lgBulk;
+  if (!st) return;
+  st.rows.forEach((r, i) => {
+    const a = document.getElementById('lgbAmount' + i);
+    const d = document.getElementById('lgbDate' + i);
+    const c = document.getElementById('lgbCat' + i);
+    const m = document.getElementById('lgbMemo' + i);
+    if (a) r.amount = String(a.value || '').replace(/[^0-9]/g, '');
+    if (d) r.date = String(d.value || '').trim();
+    if (c && c.value && c.value !== '__custom__') r.cat = c.value;
+    if (m) r.memo = String(m.value || '');
+  });
+  const cd = document.getElementById('lgbCommonDate');
+  if (cd && cd.value) st.date = cd.value;
+  const dp = document.getElementById('lgbCommonDept');
+  if (dp && dp.value) st.deptId = dp.value;
+}
+function lgBulkType(i, v) {
+  lgBulkRead();
+  const st = V.lgBulk;
+  if (!st || !st.rows[i]) return;
+  const r = st.rows[i];
+  r.type = v === 'in' ? 'in' : 'out';
+  r._err = '';
+  if (r.cat && (typeof ledgerCatsOf === 'function') && ledgerCatsOf(r.type).indexOf(r.cat) < 0) r.cat = '';
+  lgBulkModal();
+}
+function lgBulkAddRows(n) {
+  lgBulkRead();
+  const st = V.lgBulk;
+  if (!st) return;
+  const last = st.rows[st.rows.length - 1] || {};
+  const cnt = Math.max(1, Math.min(20, Number(n) || 1));
+  for (let k = 0; k < cnt; k++) st.rows.push(lgBulkRow(st.date, last.type));
+  lgBulkModal('end');
+}
+function lgBulkDelRow(i) {
+  lgBulkRead();
+  const st = V.lgBulk;
+  if (!st) return;
+  st.rows.splice(i, 1);
+  if (!st.rows.length) st.rows.push(lgBulkRow(st.date));
+  lgBulkModal();
+}
+function lgBulkApplyDate() {
+  lgBulkRead();
+  const st = V.lgBulk;
+  if (!st) return;
+  st.rows.forEach(r => { r.date = st.date; r._err = ''; });
+  lgBulkModal();
+  toast('모든 줄 날짜를 ' + fmtDate(st.date) + '로 맞췄습니다', 'ok');
+}
+function lgBulkReset() {
+  const st = V.lgBulk;
+  if (!st) return;
+  const d = st.date, dept = st.deptId;
+  st.rows = [];
+  for (let i = 0; i < 5; i++) st.rows.push(lgBulkRow(d));
+  st.deptId = dept;
+  lgBulkModal();
+  toast('입력한 줄을 모두 지웠습니다', 'ok');
+}
+async function lgBulkSave() {
+  const st = V.lgBulk;
+  if (!st) return;
+  lgBulkRead();
+  const errs = [];
+  st.rows.forEach((r, i) => {
+    r._err = '';
+    const amount = Number(String(r.amount || '').replace(/[^0-9]/g, '')) || 0;
+    const touched = amount || String(r.memo || '').trim() || r.receipt;
+    if (!touched) return;
+    if (!amount) { r._err = '금액을 적어 주세요'; errs.push((i + 1) + '번째 줄 금액'); return; }
+    if (!r.date) { r._err = '날짜를 골라 주세요'; errs.push((i + 1) + '번째 줄 날짜'); return; }
+    if (!r.cat) { r._err = '항목을 골라 주세요'; errs.push((i + 1) + '번째 줄 항목'); }
+  });
+  if (errs.length) {
+    lgBulkModal();
+    return toast('확인해 주세요 · ' + errs.slice(0, 3).join(' · ') + (errs.length > 3 ? ' 외 ' + (errs.length - 3) + '건' : ''), 'err');
+  }
+  const made = [];
+  const now = Date.now();
+  let inc = 0, out = 0;
+  st.rows.forEach((r, i) => {
+    const amount = Number(String(r.amount || '').replace(/[^0-9]/g, '')) || 0;
+    if (!amount) return;
+    made.push({
+      id: 'lg-' + Crypto.uid(), year: yearOfDate(r.date) || curYear(), by: S.me.uid, u: now + i,
+      date: r.date, type: r.type, category: r.cat || (r.type === 'in' ? '수입' : '지출'),
+      memo: String(r.memo || '').trim(), amount: amount, deptId: st.deptId || '', receipt: r.receipt || null
+    });
+    if (r.type === 'in') inc += amount; else out += amount;
+  });
+  if (!made.length) return toast('금액이 적힌 줄이 없습니다', 'err');
+  S.state.ledger = S.state.ledger || [];
+  made.forEach(x => S.state.ledger.push(x));
+  if (made[0].date) V.ledMonth = monthKeyOf(made[0].date) || V.ledMonth;
+  if (st.deptId) V.ledDept = st.deptId;
+  V.lgBulk = null;
+  closeModal();
+  renderApp();
+  toast(made.length + '건 저장 · 수입 ' + money(inc) + '원 · 지출 ' + money(out) + '원', 'ok');
+  const saved = await Sync.save();
+  renderApp();
+  if (!saved) toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요', 'err');
+}
+
+/* ---------- 인쇄할 때 영수증 사진도 함께 (2026-12-06) ---------- */
+function ledReceiptCss() {
+  return '.rcv-sec{margin-top:6mm;page-break-before:always;break-before:page}' +
+    '.rcv-h{font-size:11pt;text-align:left;margin:0 0 3mm;padding-bottom:1.4mm;border-bottom:1.6pt solid #333}' +
+    '.rcv-h .rcv-n{font-size:8.5pt;font-weight:600;color:#666;margin-left:2mm}' +
+    '.rcv-grid{display:grid;grid-template-columns:1fr 1fr;gap:3.5mm}' +
+    '.rcv{margin:0;border:.5pt solid #999;border-radius:1.5mm;padding:2mm;break-inside:avoid;page-break-inside:avoid}' +
+    '.rcv-grid.solo{grid-template-columns:1fr}' +
+    '.rcv-cap{font-size:8pt;color:#222;line-height:1.4;margin-bottom:1.5mm;font-weight:600;word-break:break-all}' +
+    '.rcv-cap b{display:inline-block;min-width:4.6mm;padding:0 .8mm;margin-right:1.2mm;background:#333;color:#fff;text-align:center;border-radius:.8mm;font-size:7.5pt}' +
+    '.rcv-img{text-align:center}' +
+    '.rcv-img img{max-width:100%;max-height:86mm;object-fit:contain;display:block;margin:0 auto}' +
+    '.rcv-grid.solo .rcv-img img{max-height:150mm}';
+}
+function ledReceiptSection(items, opts) {
+  opts = opts || {};
+  if (!items || !items.length) return '';
+  const solo = items.length === 1;
+  let h = '<div class="rcv-sec"><h2 class="rcv-h">' + esc(opts.title || '첨부 영수증') + '<span class="rcv-n">' + items.length + '장</span></h2><div class="rcv-grid' + (solo ? ' solo' : '') + '">';
+  items.forEach(x => {
+    const e = x.e || x;
+    const d = deptById(e.deptId) || {};
+    const parts = [fmtShort(e.date), d.name || '공통'];
+    if (e.category) parts.push(e.category);
+    const memo = String(e.memo || '').trim();
+    if (memo) parts.push(memo);
+    parts.push((e.type === 'in' ? '수입 ' : '지출 ') + money(e.amount) + '원');
+    h += '<figure class="rcv"><figcaption class="rcv-cap">' + (x.no ? '<b>' + x.no + '</b> ' : '') + esc(parts.join(' · ')) + '</figcaption>' +
+      '<div class="rcv-img"><img src="data:image/jpeg;base64,' + e.receipt.b64 + '" alt="영수증"></div></figure>';
+  });
+  h += '</div></div>';
+  return h;
+}
+/* 모든 사진이 다 그려진 뒤에 인쇄합니다(휴대폰·APK에서도 영수증이 빠지지 않게) */
+function printWhenReadyScript() {
+  return '<script>(function(){var done=false;function pr(){if(done)return;done=true;try{window.print()}catch(e){}}' +
+    'function go(){var imgs=[].slice.call(document.images||[]);var pend=imgs.filter(function(i){return !i.complete});' +
+    'if(!pend.length){setTimeout(pr,250);return;}var n=0;function one(){if(++n>=pend.length)setTimeout(pr,250)}' +
+    'pend.forEach(function(i){i.addEventListener("load",one);i.addEventListener("error",one)});setTimeout(pr,6000)}' +
+    'if(document.readyState==="complete")go();else window.addEventListener("load",go)})();<\/script>';
+}
+
 function printLedger() {
   const ym = ledgerState();
-  const depts = visibleDepts();
-  const all = (S.state.ledger || []).filter(e => !e._del && monthKeyOf(e.date) === ym && (!V.ledDept || e.deptId === V.ledDept));
+  const all = (S.state.ledger || []).filter(e => !e._del && monthKeyOf(e.date) === ym && (!V.ledDept || e.deptId === V.ledDept)).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const inc = incomeTotal(all), exp = expenseTotal(all);
   const w = window.open('', '_blank');
   if (!w) return toast('팝업이 차단되었습니다', 'err');
   const rows = all.map((e, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(e.date) + '</td><td>' + esc((deptById(e.deptId) || {}).name || '공통') + '</td><td>' + esc(e.category || '') + '</td><td>' + esc(e.memo || '') + '</td><td class="num">' + (e.type === 'in' ? money(e.amount) : '') + '</td><td class="num">' + (e.type === 'out' ? money(e.amount) : '') + '</td></tr>').join('');
+  const recs = all.map((e, i) => ({ e: e, no: i + 1 })).filter(x => x.e.receipt && x.e.receipt.b64);
+  const rcv = ledReceiptSection(recs, { title: '첨부 영수증' });
   const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>회계보고</title><style>' +
     'body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;padding:24px;color:#222}h1{font-size:19px;text-align:center;margin:0 0 4px}h2{font-size:12px;color:#777;text-align:center;margin:0 0 16px;font-weight:600}' +
     'table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:6px 7px}th{background:#f4f0ec}td.num{text-align:right}tfoot td{font-weight:700;background:#faf7f4}' +
+    '.rcv-notice{font-size:10.5px;color:#666;margin-top:6px;text-align:right}' +
+    ledReceiptCss() +
+    '@media print{body{padding:0}}' +
     '</style></head><body><h1>' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 회계보고</h1>' +
     '<h2>' + esc(monthLabel(ym)) + (V.ledDept ? ' · ' + esc((deptById(V.ledDept) || {}).name || '') : ' · 전체 부서') + '</h2>' +
     '<table><thead><tr><th>번호</th><th>날짜</th><th>부서</th><th>항목</th><th>내용</th><th>수입</th><th>지출</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" style="text-align:center">기록 없음</td></tr>') + '</tbody>' +
     '<tfoot><tr><td colspan="5">합계</td><td class="num">' + money(inc) + '</td><td class="num">' + money(exp) + '</td></tr>' +
     '<tr><td colspan="5">이번 달 수지</td><td class="num" colspan="2">' + money(inc - exp) + '</td></tr></tfoot></table>' +
+    (recs.length ? '<p class="rcv-notice">📷 첨부 영수증 ' + recs.length + '장을 다음 장에 함께 실었습니다</p>' : '') + rcv +
     '<p style="font-size:10px;color:#999;text-align:center;margin-top:14px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
-    '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
+    printWhenReadyScript() + '</body></html>';
   w.document.open(); w.document.write(html); w.document.close();
 }
 
@@ -1688,6 +1919,27 @@ document.addEventListener('click', async function (ev) {
       case 'led-month': V.ledMonth = shiftMonth(ledgerState(), Number(t.dataset.v)); renderApp(); return;
       case 'led-dept': V.ledDept = t.dataset.id; renderApp(); return;
       case 'new-ledger': ledgerModal(null, t.dataset.type); return;
+      case 'lg-bulk-open': lgBulkOpen(t.dataset.type); return;
+      case 'lgb-type': lgBulkType(Number(t.dataset.i), t.dataset.v); return;
+      case 'lgb-add': lgBulkAddRows(Number(t.dataset.n) || 1); return;
+      case 'lgb-del': lgBulkDelRow(Number(t.dataset.i)); return;
+      case 'lgb-apply-date': lgBulkApplyDate(); return;
+      case 'lgb-reset': confirmBox('입력 지우기', '적던 내용을 모두 지울까요?', '지우기', lgBulkReset); return;
+      case 'lgb-save': await lgBulkSave(); return;
+      case 'lgb-receipt': {
+        const i = Number(t.dataset.i);
+        fileInput('image/*', async f => {
+          try {
+            toast('사진을 줄이는 중…');
+            lgBulkRead();
+            if (!V.lgBulk || !V.lgBulk.rows[i]) return;
+            V.lgBulk.rows[i].receipt = await compressReceipt(f);
+            lgBulkModal();
+            toast((i + 1) + '번째 줄에 영수증을 붙였습니다', 'ok');
+          } catch (e) { toast((e && e.message) || '사진을 올리지 못했습니다', 'err'); }
+        });
+        return;
+      }
       case 'edit-ledger': { const e = (S.state.ledger || []).find(x => x.id === t.dataset.id); if (e) ledgerModal(e); return; }
       case 'led-type': { V.ledDraftType = t.dataset.v; document.querySelectorAll('[data-act="led-type"]').forEach(b => { const on = b.dataset.v === t.dataset.v; b.classList.toggle('mint', on && t.dataset.v === 'in'); b.classList.toggle('rose', on && t.dataset.v === 'out'); b.classList.toggle('gray', !on); }); return; }
       case 'save-ledger': saveLedger(t.dataset.id); return;
@@ -1761,7 +2013,21 @@ document.addEventListener('click', async function (ev) {
 /* 날짜 입력 변화 — 계획 주차 표시 */
 document.addEventListener('change', function (ev) {
   const t = ev.target;
-  if (!t || !t.dataset || !t.dataset.change) return;
+  if (!t || !t.dataset) return;
+  if (t.dataset.lgcat !== undefined) {
+    const i = Number(t.dataset.lgcat);
+    if (!V.lgBulk || !V.lgBulk.rows[i]) return;
+    if (t.value === '__custom__') {
+      const v = prompt('항목 이름을 입력하세요', '');
+      if (v && v.trim()) V.lgBulk.rows[i].cat = v.trim();
+      lgBulkModal();
+    } else {
+      V.lgBulk.rows[i].cat = t.value;
+      V.lgBulk.rows[i]._err = '';
+    }
+    return;
+  }
+  if (!t.dataset.change) return;
   if (t.dataset.change === 'plan-date') {
     const w = document.getElementById('plWeek');
     if (w) w.textContent = (weekOfMonth(t.value) || '-') + '주차';
@@ -1775,6 +2041,12 @@ document.addEventListener('change', function (ev) {
         : '생년월일을 넣으면 나이·학년과 진급 부서를 바로 보여 줍니다.';
     }
   }
+});
+
+/* 대량 입력 — 금액을 적을 때마다 합계를 바로 보여 줍니다 */
+document.addEventListener('input', function (ev) {
+  const t = ev.target;
+  if (t && t.id && t.id.indexOf('lgbAmount') === 0) lgBulkRefreshSum();
 });
 
 /* ---------------------------- 끝 ---------------------------- */
