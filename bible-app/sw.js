@@ -1,5 +1,5 @@
 /* 성경노트 서비스 워커 — 앱 껍데기만 저장해 두고, 본문·자료는 앱이 따로 캐시한다 */
-var CACHE = 'bible-app-v12';
+var CACHE = 'bible-app-v13';
 var FILES = [
   './', 'index.html', 'css/app.css',
   'js/config.js', 'js/util.js', 'js/db.js', 'js/marks.js', 'js/sync.js', 'js/text.js',

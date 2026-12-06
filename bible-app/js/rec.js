@@ -32,8 +32,80 @@
     finals: '', level: 0, lastErr: '', lastHeard: 0,
     meter: null, meterActive: false, ac: null, ana: null, pulseT: null,
     wd: null, wdN: 0,
+    /* 이어쓰기·재연결 상태 (2026-12-06) */
+    lastFinalAt: 0, lastSegAt: 0, lastSegFromInterim: false,
+    srActive: false, nativeLive: false, netErrRun: 0,
+    backoffT: null, overT: null, okT: null, statusOverride: '', nudgeAt: 0,
+    wake: null, visBound: false,
     audio: null, blob: null, url: '', replaying: false
   };
+
+  /* ── 이어쓰기 규칙 ───────────────────────────────────────────────────────
+     · 말한 그대로 즉시 적는다. 1~2초 호흡마다 줄을 바꾸지 않는다.
+     · 짧은 끊김·재연결 사이로 이어지는 말은 빈칸으로 붙여 한 흐름으로 잇고,
+       5초 이상 조용했다가 다시 말할 때만 새 줄(문단)로 나눈다.
+     ─────────────────────────────────────────────────────────────────────── */
+  var PAUSE_NEWLINE = 5000;   /* 이만큼 조용했다가 말하면 새 문단 */
+  var WD_TICK = 6000;         /* 지킴이가 다시 보는 간격 */
+  var WD_SILENT = 18000;      /* 이만큼 아무 신호도 없으면 엔진이 멈춘 것으로 본다 */
+  var WD_LIVE = 45000;        /* 앱 음성인식이 살아 있는데 신호만 없을 때 넛지 간격 */
+
+  function cleanTxt(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+
+  function buildFinals() {
+    var out = '';
+    for (var i = 0; i < st.segs.length; i++) {
+      var s = st.segs[i];
+      if (i) out += s.nl ? '\n' : ' ';
+      out += s.t;
+    }
+    st.finals = out;
+  }
+
+  /* 이번에 들어갈 조각이 새 줄로 시작해야 하는지 */
+  function nlFor(now) {
+    if (st.segs.length) return (now - (st.lastFinalAt || now)) >= PAUSE_NEWLINE;
+    return !!(st.note && String(st.note.text || '').trim());
+  }
+
+  function syncTextInputs() {
+    if (!st.note) return;
+    var txt = st.note.text || '';
+    var ta = $('#kbText'), m = $('#edText');
+    if (ta) {
+      var focused = (document.activeElement === ta);
+      var atEnd = true;
+      try { atEnd = (ta.selectionStart >= ta.value.length); } catch (e) {}
+      if (!focused || atEnd) {
+        ta.value = txt;
+        if (st.editor && st.editor.mode === 'keyboard') {
+          try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
+          if (typeof Notes.fitKb === 'function') Notes.fitKb();
+        }
+      }
+    }
+    if (m) {
+      var mf = (document.activeElement === m);
+      if (!mf || m.selectionStart >= m.value.length) m.value = txt;
+    }
+    var cnt = $('#kbCount');
+    if (cnt) cnt.textContent = txt.trim().length.toLocaleString('ko-KR') + '자';
+    if (typeof Notes.memoCount === 'function') Notes.memoCount();
+  }
+
+  /* 녹음 중 화면이 꺼져 마이크가 멈추지 않게 (지원하는 브라우저만) */
+  function keepAwake(on) {
+    try {
+      if (on) {
+        if (!st.wake && navigator.wakeLock && navigator.wakeLock.request) {
+          navigator.wakeLock.request('screen').then(function (s) { st.wake = s; }, function () {});
+        }
+      } else if (st.wake) {
+        try { st.wake.release(); } catch (e) {}
+        st.wake = null;
+      }
+    } catch (e) {}
+  }
 
   function $(s, r) { return U.$(s, r); }
 
@@ -175,6 +247,12 @@
     loadAudio();
     drawBms();
     st.segs = []; st.applied = 0; st.interim = ''; st.finals = '';
+    st.lastFinalAt = 0; st.lastSegAt = 0; st.lastSegFromInterim = false;
+    st.netErrRun = 0; st.statusOverride = ''; st.nudgeAt = 0;
+    if (!st.visBound && typeof document !== 'undefined' && document.addEventListener) {
+      st.visBound = true;
+      document.addEventListener('visibilitychange', onVisible);
+    }
     updateAttach();
     var sb0 = $('#sRec');
     if (sb0 && Array.isArray(st.note.bookmarks) && st.note.bookmarks.length) {
@@ -381,6 +459,96 @@
 
   function showError(text) { if (text) showStatus('error', text); }
 
+  /* ── 상태·오류 관리 (2026-12-06) ─────────────────────────────────────────
+     · 무음·못 알아들음·인식기 바쁨·잠깐의 연결 끊김은 설교 받아쓰기의 정상 흐름.
+       빨간 에러를 띄우지 않고 '듣는 중'을 유지한 채 조용히 다시 붙는다.
+     · 마이크 권한(9·not-allowed)·언어 미지원(12·13)만 분명히 안내하고 멈춘다.
+     · 진짜 연결이 돌아오면(lastErr·배너) 자동으로 지운다.
+     ─────────────────────────────────────────────────────────────────────── */
+  var NET_MSG = '🌐 인터넷 연결을 확인해 주세요. 연결되면 받아쓰기가 저절로 이어집니다.';
+
+  function listenText() {
+    if (st.mode === 'rec') return '● 녹음 중… 소리를 녹음하고 있습니다.';
+    if (st.mode === 'both') return '🎤📝 듣는 중… 말하면 글로 적고 함께 녹음합니다.';
+    return '🎤 듣는 중… 말하면 글로 적습니다.';
+  }
+
+  function paintListening() {
+    if (!st.running || st.sttStop || st.sttFatal) return;
+    if (st.statusOverride) { showStatus('listening', st.statusOverride); return; }
+    showStatus('listening', listenText());
+  }
+
+  function setOverride(msg, ms) {
+    st.statusOverride = msg || '';
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (msg && ms) st.overT = setTimeout(function () { st.statusOverride = ''; paintListening(); }, ms);
+    paintListening();
+  }
+
+  /* 잠시 뒤에도 조용하면 '연결이 살아 있다'로 보고 실패 횟수를 되돌린다 */
+  function markHealthySoon() {
+    if (st.okT) clearTimeout(st.okT);
+    st.okT = setTimeout(function () { st.okT = null; st.netErrRun = 0; st.sttErrRun = 0; st.restarts = 0; }, 3000);
+  }
+  function stopHealthy() { if (st.okT) { clearTimeout(st.okT); st.okT = null; } }
+
+  /* 실제로 다시 이어졌을 때 — 에러 배너·재시도 안내를 즉시 지운다 */
+  function recovered() {
+    st.lastErr = '';
+    st.statusOverride = '';
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    paintListening();
+  }
+
+  /* 일시적인 연결 끊김 — 1~4회는 조용히, 5회째부터만 안내(그래도 계속 재시도) */
+  function netFail() {
+    st.netErrRun++;
+    stopHealthy();
+    st.lastErr = '';
+    if (st.netErrRun >= 5) {
+      st.lastErr = NET_MSG;
+      showStatus('error', NET_MSG);
+    } else {
+      setOverride('🌐 연결 다시 잡는 중… (저절로 다시 연결합니다)', 0);
+    }
+  }
+
+  /* 마이크를 다른 앱이 쓰는 등 — 안내는 하되 계속 다시 붙어 본다 */
+  function micFail(msg) {
+    st.lastErr = msg || '마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 끄고 다시 시작해 주세요.';
+    showStatus('error', st.lastErr);
+  }
+
+  function fatalErr(msg) {
+    st.sttFatal = true;
+    clearWatchdog(); stopHealthy();
+    if (st.running) stop();
+    st.lastErr = msg;
+    showError(msg);
+  }
+
+  /* 다음 재연결까지 쉬는 시간 — 네트워크가 흔들리면 점점 길게 */
+  function restartDelay() {
+    if (st.netErrRun > 0) return Math.min(2000, 400 * Math.pow(2, Math.min(3, st.netErrRun - 1)));
+    if (st.sttErrRun > 2) return 500;
+    return 140;
+  }
+
+  function scheduleRestart(fn) {
+    st.restarts++;
+    var wait = restartDelay();
+    if (st.restarts >= 400) {          /* 아주 길게 붙였다 끊겼다 해도 멈추지 않는다 */
+      st.restarts = 1;
+      wait = 2500;
+    }
+    if (st.backoffT) clearTimeout(st.backoffT);
+    st.backoffT = setTimeout(function () {
+      st.backoffT = null;
+      if (!st.sttStop && !st.sttFatal && st.running) fn();
+    }, wait);
+  }
+
   function setLevel(v) {
     var box = $('#recLvlBox'), i = $('#recLvl');
     if (!box || !i) return;
@@ -439,30 +607,48 @@
     st.pulseT = setTimeout(function () { if (!st.meterActive) setLevel(0); }, 900);
   }
 
-  /* ── 반응이 없을 때 스스로 다시 붙이는 지킴이 ────────────────────────── */
+  /* ── 지킴이 ────────────────────────────────────────────────────────────
+     설교 중에는 수십 초를 조용히 듣기만 하는 게 정상입니다.
+     · 살아 있는 세션(srActive·nativeLive)은 절대 abort·재시작하지 않습니다.
+     · 엔진이 정말 죽어 onend 조차 안 올 때만, 에러 없이 조용히 다시 붙입니다.
+     ─────────────────────────────────────────────────────────────────────── */
   function clearWatchdog() { if (st.wd) { clearTimeout(st.wd); st.wd = null; } }
 
   function armWatchdog() {
     clearWatchdog();
-    st.wd = setTimeout(watchdog, 7000);
+    if (!st.running) return;
+    st.lastHeard = Date.now();
+    st.wd = setTimeout(watchdog, WD_TICK);
   }
 
   function watchdog() {
     st.wd = null;
     if (!st.running || st.sttStop || st.sttFatal) return;
-    if (Date.now() - st.lastHeard < 6500) { st.wd = setTimeout(watchdog, 4000); return; }
-    st.wdN++;
-    if (st.wdN > 2) {
-      showError('마이크가 응답하지 않습니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
-      return;
-    }
-    showStatus('listening', '🎤 마이크에 다시 연결하는 중…');
-    if (st.sr) { try { st.sr.abort(); } catch (e) {} try { st.sr.start(); } catch (e) {} }
-    else if (g.DeoksinBible && g.DeoksinBible.startSpeech) {
-      try { g.DeoksinBible.startSpeech(); } catch (e) {}
-    }
+    st.wd = setTimeout(watchdog, WD_TICK);
+    var silent = Date.now() - (st.lastHeard || 0);
+    if (silent < WD_SILENT) return;
+    /* 듣고 있는 세션은 건드리지 않는다 (긴 침묵도 정상) */
+    if (st.srActive) return;
+    if (st.nativeLive && silent < WD_LIVE) return;
+    if (Date.now() - (st.nudgeAt || 0) < 15000) return;
+    st.nudgeAt = Date.now();
     st.lastHeard = Date.now();
-    st.wd = setTimeout(watchdog, 7000);
+    /* 조용히 다시 붙인다 — 화면에는 아무 에러도 띄우지 않는다 */
+    if (st.sr) {
+      try { st.sr.start(); } catch (e) {}
+    } else if (g.DeoksinBible && g.DeoksinBible.startSpeech) {
+      try { g.DeoksinBible.startSpeech(); st.nativeLive = true; } catch (e) {}
+    }
+  }
+
+  /* 화면이 꺼졌다 켜지며 음성인식이 죽어 있으면 조용히 다시 붙인다 */
+  function onVisible() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!st.running || st.sttStop || st.sttFatal) return;
+    if (st.mode === 'rec') return;
+    st.lastHeard = 0;
+    clearWatchdog();
+    st.wd = setTimeout(watchdog, 900);
   }
 
   function badge(txt) {
@@ -519,8 +705,15 @@
     st.segs = []; st.applied = 0; st.interim = ''; st.finals = '';
     st.restarts = 0; st.sttErrRun = 0; st.sttFatal = false; st.wdN = 0;
     st.sttStop = false; st.replaying = false; st.lastErr = '';
+    st.lastFinalAt = 0; st.lastSegAt = 0; st.lastSegFromInterim = false;
+    st.srActive = false; st.nativeLive = false; st.netErrRun = 0;
+    st.statusOverride = ''; st.nudgeAt = 0;
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (st.backoffT) { clearTimeout(st.backoffT); st.backoffT = null; }
+    stopHealthy();
     st.running = true; st.startedAt = Date.now(); st.dur = 0;
     st.lastHeard = Date.now();
+    keepAwake(true);
     drawLive('');
     setLevel(0);
     updateAttach();
@@ -569,6 +762,7 @@
     if (st.timer) { clearInterval(st.timer); st.timer = null; }
     badge('');
     clearWatchdog();
+    keepAwake(false);
     stopStt();                       /* 남은 임시 문장은 여기서 확정되어 노트로 간다 */
     stopRec();
     stopMeter();
@@ -764,22 +958,14 @@
     'aborted': ''
   };
 
-  function sttFailed(text, fatal) {
-    if (fatal) {
-      st.sttFatal = true;
-      st.sttStop = true;
-    }
-    if (text) {
-      st.lastErr = text;
-      showError(text);
-    } else if (!st.sttFatal && !st.lastErr) {
-      showStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)');
-    }
-  }
+  /* 오류는 netFail(연결) · micFail(마이크 점유) · fatalErr(권한·언어) 로 나누어 다룹니다 */
 
   function startStt() {
     var c = caps();
     st.sttStop = false;
+    st.sttFatal = false;
+    st.netErrRun = 0;
+    st.sttErrRun = 0;
     st.lastHeard = Date.now();
     if (c.stt === 'native') return startNativeStt();
     var SR = g.SpeechRecognition || g.webkitSpeechRecognition;
@@ -793,13 +979,17 @@
     sr.interimResults = true;
     sr.maxAlternatives = 1;
     sr.onstart = function () {
+      st.srActive = true;
       st.lastHeard = Date.now();
       st.wdN = 0;
-      if (!st.sttStop && !st.lastErr) showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
+      if (st.sttStop) return;
+      recovered();                /* 에러 배너·재시도 안내를 지우고 '듣는 중'으로 */
+      markHealthySoon();
     };
     sr.onaudiostart = function () {
+      st.srActive = true;
       st.lastHeard = Date.now();
-      if (!st.sttStop && !st.lastErr) showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
+      if (!st.sttStop) paintListening();
     };
     sr.onspeechstart = function () { st.lastHeard = Date.now(); pulse(); };
     sr.onspeechend = function () { if (!st.meterActive) setLevel(0); };
@@ -810,12 +1000,14 @@
         if (r.isFinal) addFinal(r[0].transcript);
         else inter += r[0].transcript;
       }
-      st.sttErrRun = 0;
-      st.lastErr = '';
       st.lastHeard = Date.now();
       st.wdN = 0;
       st.interim = inter;
-      if (inter) { showStatus('listening', '🎤 듣는 중…'); pulse(); }
+      recovered();                /* 실제로 글이 들어오면 에러 표시를 즉시 지운다 */
+      st.restarts = 0;
+      st.sttErrRun = 0;
+      markHealthySoon();
+      if (inter) pulse();
       drawLive(inter);
     };
     sr.onerror = function (e) {
@@ -823,33 +1015,29 @@
       var err = (e && e.error) || '';
       st.sttErrRun++;
       st.lastHeard = Date.now();
-      if (err === 'no-speech') {
-        if (!st.lastErr) showStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)');
+      stopHealthy();
+      if (err === 'aborted') return;
+      if (err === 'no-speech') { paintListening(); return; }
+      if (err === 'network') { netFail(); return; }
+      if (err === 'audio-capture') { micFail(WEB_ERR['audio-capture']); return; }
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
+        fatalErr(WEB_ERR[err] || '마이크·음성인식 권한을 허용해 주세요.');
         return;
       }
-      if (err === 'aborted') return;
-      var msg = WEB_ERR[err];
-      if (msg === undefined) msg = '받아쓰기가 멈췄습니다(' + err + '). 잠시 뒤 다시 시도합니다.';
-      sttFailed(msg, err === 'not-allowed' || err === 'service-not-allowed'
-        || err === 'language-not-supported');
+      if (err === 'language-not-supported') {
+        fatalErr('한국어 음성인식을 쓸 수 없습니다. 휴대폰의 음성인식 언어에 한국어를 추가해 주세요.');
+        return;
+      }
+      /* 그 밖의 잠깐 오류는 조용히 다시 붙인다 */
+      paintListening();
     };
     sr.onend = function () {
+      st.srActive = false;
       /* 끝나기 직전에 잡힌 임시 문장을 잃지 않게 확정한다 */
       if (st.interim) finalizeInterim();
-      /* 말이 없어 저절로 끝나면 세션 동안 다시 붙입니다 */
       if (st.sttStop || st.sttFatal || !st.running) return;
-      if (st.restarts >= 400) {
-        showError('받아쓰기가 자꾸 끊깁니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
-        return;
-      }
-      st.restarts++;
-      /* 끊기자마자 다시 붙는다 — 기다리는 동안 들어온 말이 사라지지 않도록 */
-      var wait = st.sttErrRun > 2 ? 600 : 140;
-      setTimeout(function () {
-        if (!st.sttStop && !st.sttFatal && st.running) {
-          try { sr.start(); } catch (e) {}
-        }
-      }, wait);
+      /* 말이 없거나 잠깐 끊겨 저절로 끝나면 곧바로 다시 붙는다 */
+      scheduleRestart(function () { try { sr.start(); } catch (e) {} });
     };
     st.sr = sr;
     try { sr.start(); } catch (e) {
@@ -861,6 +1049,12 @@
     /* 아직 final 이 안 된 임시 문장도 버리지 않고 노트로 넘긴다 */
     if (st.interim) finalizeInterim();
     st.sttStop = true;
+    st.srActive = false;
+    st.nativeLive = false;
+    st.statusOverride = '';
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (st.backoffT) { clearTimeout(st.backoffT); st.backoffT = null; }
+    stopHealthy();
     if (st.sr) {
       try { st.sr.stop(); } catch (e) {}
       try { st.sr.abort && st.sr.abort(); } catch (e) {}
@@ -875,7 +1069,11 @@
     if (!quiet) drawLive('');
   }
 
-  /* 안드로이드 오류 코드 → 안내 문구 */
+  /* 안드로이드 오류 코드 → 안내 문구
+     · 9·12·13 만 정말 멈추는 오류입니다(권한·언어).
+     · 2·4·11 은 네트워크 흔들림 — 조용히 다시 붙습니다.
+     · 1·6·7·8·10·14·15(무음·못 알아들음·인식기 바쁨)와 3(마이크 점유)은
+       화면에 에러를 띄우지 않고 '듣는 중'을 유지합니다. */
   var NATIVE_ERR = {
     1: '음성인식이 조용해서 잠시 멈췄습니다.',
     2: '음성인식 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도합니다.',
@@ -893,118 +1091,168 @@
     14: '말소리를 알아듣지 못했습니다.',
     15: '너무 일찍 멈췄습니다.'
   };
+  var NATIVE_FATAL = { 9: 1, 12: 1, 13: 1 };
+  var NATIVE_NET = { 2: 1, 4: 1, 11: 1 };
+
+  function nativeErr(code, text) {
+    var msg = text || NATIVE_ERR[code] || '';
+    if (NATIVE_FATAL[code]) { fatalErr(msg); return; }
+    if (NATIVE_NET[code]) { netFail(); return; }
+    if (code === 3) { micFail(msg); return; }          /* 마이크 점유 — 안내만, 계속 다시 붙는다 */
+    if (code === 8) { st.sttErrRun = Math.max(st.sttErrRun, 3); }   /* 인식기 바쁨 — 500ms 쉬었다 */
+    paintListening();                                   /* 무음·못 알아들음 등은 그냥 계속 듣는다 */
+  }
 
   /* 앱(안드로이드) 음성인식 다리 */
   function startNativeStt() {
     st.sttStop = false;
+    st.nativeLive = false;
     g.__deoksinSpeech = function (payload) {
       var o = payload;
       if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return; } }
       if (!o || !o.type) return;
-      if (o.type === 'partial') {
-        st.sttErrRun = 0; st.lastErr = ''; st.wdN = 0;
+      if (o.type === 'start' || o.type === 'ready' || o.type === 'listening') {
+        st.nativeLive = true;
         st.lastHeard = Date.now();
+        if (!st.sttStop) { recovered(); markHealthySoon(); }
+        return;
+      }
+      if (o.type === 'partial') {
+        st.nativeLive = true;
+        st.lastHeard = Date.now(); st.wdN = 0;
         st.interim = o.text || '';
-        showStatus('listening', '🎤 듣는 중…');
+        recovered();
+        st.restarts = 0; st.sttErrRun = 0;
+        markHealthySoon();
+        pulse();
         drawLive(o.text || '');
       } else if (o.type === 'final') {
-        st.sttErrRun = 0; st.lastErr = ''; st.wdN = 0;
-        st.lastHeard = Date.now();
+        st.nativeLive = true;
+        st.lastHeard = Date.now(); st.wdN = 0;
+        recovered();
+        st.restarts = 0; st.sttErrRun = 0;
+        markHealthySoon();
         addFinal(o.text || '');
         drawLive('');
-        showStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
       } else if (o.type === 'level') {
         var v = +o.text;
         st.lastHeard = Date.now();
         setLevel(isFinite(v) ? Math.round(Math.max(0, Math.min(1, (v + 2) / 12)) * 100) : 0);
       } else if (o.type === 'error') {
         if (st.sttStop) return;                    /* 멈춘 뒤에 늦게 오는 오류는 무시 */
-        var code = +o.code || 0;
-        st.sttErrRun++;
         st.lastHeard = Date.now();
-        var msg = o.text || NATIVE_ERR[code] || '';
-        sttFailed(msg, code === 9 || code === 12 || code === 13);
+        stopHealthy();
+        nativeErr(+o.code || 0, o.text);
       } else if (o.type === 'end') {
+        st.nativeLive = false;
         /* 세션이 끝나며 남은 임시 문장을 버리지 않는다 */
         if (st.interim) finalizeInterim();
         if (st.sttStop || st.sttFatal || !st.running) return;
-        if (st.restarts >= 400) {
-          showError('받아쓰기가 자꾸 끊깁니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
-          return;
-        }
-        st.restarts++;
-        /* 앱은 말이 끊기면 세션이 끝나므로, 곧바로 다시 붙어야 다음 말을 놓치지 않는다 */
-        var wait = st.sttErrRun > 2 ? 600 : 150;
-        setTimeout(function () {
-          if (!st.sttStop && !st.sttFatal && st.running) {
-            try { g.DeoksinBible.startSpeech(); } catch (e) {}
-          }
-        }, wait);
+        /* 앱은 말이 끊기면 세션이 끝나므로 곧바로 다시 붙어야 다음 말을 놓치지 않는다 */
+        scheduleRestart(function () {
+          try { g.DeoksinBible.startSpeech(); st.nativeLive = true; } catch (e) {}
+        });
       }
     };
-    try { g.DeoksinBible.startSpeech(); } catch (e) {
+    try { g.DeoksinBible.startSpeech(); st.nativeLive = true; } catch (e) {
       showError('음성인식을 시작하지 못했습니다. 앱을 다시 열어 보세요.');
     }
   }
 
-  /* 확정된 문장을 노트에 잇는다 */
-  function addFinal(txt) {
-    txt = String(txt || '').trim();
+  /* 확정된 문장을 노트에 잇는다 — 말한 그대로, 흐름을 끊지 않고 */
+  function addFinal(txt, fromInterim) {
+    txt = cleanTxt(txt);
     if (!txt) return;
-    st.segs.push(txt);
+    var now = Date.now();
+    var last = st.segs.length ? st.segs[st.segs.length - 1] : null;
+
+    /* 재연결 직전에 확정한 임시 문장이 final 로 또 들어오는 중복을 막는다 */
+    if (last && st.lastSegFromInterim && (now - st.lastSegAt) < 12000) {
+      if (txt === last.t) {                     /* 같은 문장이 또 왔다 */
+        st.interim = '';
+        st.lastHeard = now;
+        drawLive('');
+        return;
+      }
+      if (txt.length > last.t.length && txt.indexOf(last.t) === 0) {
+        /* 앞서 넣은 토막이 더 긴 문장으로 확정됐다 — 그 토막을 이것으로 바꾼다 */
+        replaceTail(last, txt);
+        st.interim = '';
+        st.lastHeard = now;
+        drawLive('');
+        return;
+      }
+    }
+
+    var nl = nlFor(now);
+    var seg = { t: txt, nl: nl, applied: false };
+    st.segs.push(seg);
+    st.lastFinalAt = now; st.lastSegAt = now;
+    st.lastSegFromInterim = !!fromInterim;
     st.interim = '';
-    st.finals = st.segs.join('\n');
+    buildFinals();
+
     var auto = $('#optAuto');
-    if (auto && !auto.checked) { updateAttach(); return; }
-    if (!st.note) { updateAttach(); return; }
-    appendText(txt);
+    if (auto && !auto.checked) { updateAttach(); drawLive(''); return; }
+    if (!st.note) { updateAttach(); drawLive(''); return; }
+    appendText(txt, nl);
+    seg.applied = true;
     st.applied = st.segs.length;
+    updateAttach();
+    drawLive('');
+  }
+
+  /* 방금 넣은 토막을 더 긴 문장으로 바꿔 끼운다(중복 없이 자연스럽게) */
+  function replaceTail(seg, txt) {
+    var old = seg.t;
+    seg.t = txt;
+    st.lastSegAt = Date.now();
+    st.lastSegFromInterim = false;
+    buildFinals();
+    if (seg.applied && st.note) {
+      var cur = st.note.text || '';
+      if (old && cur.slice(-old.length) === old) {
+        st.note.text = cur.slice(0, cur.length - old.length) + txt;
+        st.editor.dirty = true;
+        syncTextInputs();
+        Notes.autosave();
+      }
+    }
     updateAttach();
   }
 
   /* 노트에 아직 넣지 않은 문장 — 확정된 것 + 화면에만 있던 임시 문장 */
   function pendingText() {
-    var arr = st.segs.slice(st.applied);
-    var last = String(st.interim || '').trim();
-    if (last) arr = arr.concat([last]);
-    return arr.join('\n').trim();
+    var out = '';
+    for (var i = st.applied; i < st.segs.length; i++) {
+      var s = st.segs[i];
+      if (out) out += s.nl ? '\n' : ' ';
+      out += s.t;
+    }
+    var last = cleanTxt(st.interim);
+    if (last) out += (out ? ' ' : '') + last;
+    return out.trim();
   }
 
   /* 멈추기 직전에 남은 임시 문장도 버리지 않고 노트로 넘긴다 */
   function finalizeInterim() {
-    var t = String(st.interim || '').trim();
+    var t = cleanTxt(st.interim);
     st.interim = '';
-    if (!t) return;
-    st.segs.push(t);
-    st.finals = st.segs.join('\n');
-    var auto = $('#optAuto');
-    if ((!auto || auto.checked) && st.note) {
-      appendText(t);
-      st.applied = st.segs.length;
-    }
-    updateAttach();
+    if (!t) { updateAttach(); drawLive(''); return; }
+    addFinal(t, true);
     drawLive('');
   }
 
-  /* 받아쓰기한 글을 노트 본문(note.text)에 실제로 넣는다 */
-  function appendText(txt) {
+  /* 받아쓰기한 글을 노트 본문(note.text)에 실제로 넣는다
+     nl=true  → 새 줄(문단)로 시작
+     nl=false → 빈칸으로 이어 붙인다(짧은 호흡·재연결 사이의 이어짐) */
+  function appendText(txt, nl) {
     if (!st.note) return;
     var cur = st.note.text || '';
-    var sep = !cur ? '' : (/\n$/.test(cur) ? '' : '\n');
+    var sep = !cur ? '' : (nl ? '\n' : (/[\s]$/.test(cur) ? '' : ' '));
     st.note.text = cur + sep + txt;
     st.editor.dirty = true;
-    var ta = $('#kbText'), m = $('#edText');
-    if (ta) {
-      ta.value = st.note.text;
-      if (st.editor.mode === 'keyboard') {
-        try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
-        if (typeof Notes.fitKb === 'function') Notes.fitKb();
-      }
-    }
-    if (m && m.value !== st.note.text) m.value = st.note.text;
-    var cnt = $('#kbCount');
-    if (cnt) cnt.textContent = st.note.text.trim().length.toLocaleString('ko-KR') + '자';
-    if (typeof Notes.memoCount === 'function') Notes.memoCount();
+    syncTextInputs();
     Notes.autosave();
   }
 
@@ -1017,11 +1265,21 @@
       updateAttach();
       return;
     }
-    appendText(t);
-    if (st.interim) st.segs.push(String(st.interim).trim());
-    st.interim = '';
+    /* 사용자가 직접 누른 것이므로 '글 자동 입력' 설정과 상관없이 넣는다 */
+    for (var i = st.applied; i < st.segs.length; i++) {
+      var s = st.segs[i];
+      appendText(s.t, s.nl);
+      s.applied = true;
+    }
+    var it = cleanTxt(st.interim);
+    if (it) {
+      var nl = st.segs.length ? false : nlFor(Date.now());
+      st.segs.push({ t: it, nl: nl, applied: true });
+      appendText(it, nl);
+      st.interim = '';
+    }
     st.applied = st.segs.length;
-    st.finals = st.segs.join('\n');
+    buildFinals();
     drawLive('');
     updateAttach();
     if (typeof Notes.showTextNote === 'function') Notes.showTextNote();
@@ -1046,8 +1304,6 @@
     }
     if (typeof Notes.memoCount === 'function') Notes.memoCount();
   }
-
-  function isRecording() { return st.running; }
 
   function isRecording() { return st.running; }
 
