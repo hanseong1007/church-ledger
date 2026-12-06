@@ -492,7 +492,11 @@
     st.okT = setTimeout(function () {
       st.okT = null;
       st.netErrRun = 0; st.sttErrRun = 0; st.restarts = 0;
-      if (st.statusOverride) { st.statusOverride = ''; paintListening(); }
+      if (st.running && !st.sttStop && !st.sttFatal) {
+        st.lastErr = ''; st.statusOverride = '';
+        if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+        paintListening();
+      }
     }, 3000);
   }
   function stopHealthy() { if (st.okT) { clearTimeout(st.okT); st.okT = null; } }
@@ -501,6 +505,13 @@
      세션이 새로 열린 것만으로는(연결이 아직 흔들리는 중) '연결 다시 잡는 중' 안내를
      지우지 않고, 실제로 글이 들어오거나 3초쯤 조용할 때 지운다. */
   function recovered(fromStart) {
+    /* 5회 이상 이어진 네트워크 문제는 '새 세션이 열렸다'는 것만으로 지우지 않는다.
+       실제로 글이 들어오거나 3초쯤 건강하면 그때 지운다. */
+    if (fromStart && st.netErrRun >= 5) {
+      st.lastErr = NET_MSG;
+      showStatus('error', NET_MSG);
+      return;
+    }
     st.lastErr = '';
     if (!fromStart || !st.netErrRun) {
       st.statusOverride = '';
