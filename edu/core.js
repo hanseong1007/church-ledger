@@ -60,7 +60,7 @@ const Api = {
   on() { return /^https:\/\/script\.google\.com\//.test(this.url) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(this.url); },
   setToken(t) { this.token = String(t || ''); try { if (t) sessionStorage.setItem('dse.token.v1', String(t)); else sessionStorage.removeItem('dse.token.v1'); } catch (e) { } },
   loadToken() { try { this.token = sessionStorage.getItem('dse.token.v1') || ''; } catch (e) { this.token = ''; } return this.token; },
-  async call(payload, ms) {
+  async call(payload, ms, opts) {
     if (!this.on()) throw new Error('sync_off');
     if (!this.token) this.loadToken();
     const body = Object.assign({}, payload || {});
@@ -74,6 +74,7 @@ const Api = {
         body: JSON.stringify(body),
         redirect: 'follow',
         cache: 'no-store',
+        keepalive: !!(opts && opts.keepalive),
         signal: ctl.signal
       });
       if (!res.ok) throw new Error('네트워크 오류 ' + res.status);
@@ -411,65 +412,245 @@ function mergeState(local, remote) {
   return local;
 }
 
-/* ---------------- 동기화 ---------------- */
+/* ---------------- 동기화 ----------------
+   화면은 기다리지 않습니다 (0.01초 저장).
+   · Sync.save()         — 입력한 즉시 화면에 반영하고, 시트 전송은 뒤에서 묶어 한 번에 보냅니다.
+                           (기다리지 않으므로 연달아 입력해도 화면이 멈추지 않습니다)
+   · Sync.saveBlocking() — 서버 응답까지 기다립니다. 처음 설정·초기 자료·'지금 저장' 버튼처럼
+                           꼭 끝을 확인해야 하는 곳에만 씁니다.
+   · 입력분은 전송 전에 이 기기에 암호문으로 백업해 두어, 저장 직후 앱을 닫아도 남습니다.
+      다음에 열면 백업분을 서버 자료와 합쳐 다시 올립니다.
+*/
+const PEND_KEY = 'dse.pending.v1';   // 아직 시트로 못 보낸 자료(암호문) 백업 자리
+
 const Sync = {
   busy: false,
-  timer: null,
+  again: false,
+  timer: null,        // 9초마다 새 자료 확인 (app.js)
+  _wt: null,          // 저장 예약 타이머
+  _run: null,         // 진행 중인 시트 전송
+  _seq: 0,            // 내용이 바뀔 때마다 1씩
+  _done: 0,           // 시트에 올라간 마지막 번호
+  _lastPack: null,    // { seq, chunks }
+  _packing: null,
+  _fails: 0,
+  _toasted: false,
+  _recovered: false,
+  _retry: null,
+  _hideSent: 0,
+
+  /* 아직 시트로 못 보낸 입력 건수 */
+  get pending() { return Math.max(0, this._seq - this._done); },
+
+  /* 로그인·로그아웃 때 번호를 새로 시작합니다 (백업 파일은 그대로 둡니다) */
+  reset() {
+    this._seq = 0; this._done = 0; this._fails = 0; this._toasted = false;
+    this._lastPack = null; this._recovered = false; this.busy = false; this.again = false;
+    this._hideSent = 0;
+    if (this._wt) { clearTimeout(this._wt); this._wt = null; }
+    if (this._retry) { clearTimeout(this._retry); this._retry = null; }
+  },
+
   async pull(quiet) {
     if (!Api.on() || !S.dek) return false;
+    let changed = false;
     try {
       const r = await Api.call({ action: 'doc_pull' }, 15000);
       if (!r.ok) throw new Error(r.message || r.error || '불러오기 실패');
-      if (!r.chunks || !r.chunks.length) { S.rev = r.rev || 0; if (!quiet) setSync('saved', '새 자료 없음'); return false; }
-      if (Number(r.rev) <= Number(S.rev) && S.ready) { S.lastPull = Date.now(); return false; }
-      const remote = await unpackState(r.chunks);
-      mergeState(S.state, remote);
-      S.state.rev = Number(r.rev) || S.state.rev;
-      S.rev = Number(r.rev) || 0;
-      S.lastPull = Date.now();
-      S.ready = true;
-      if (!quiet) setSync('saved', '불러옴');
-      return true;
+      if (!r.chunks || !r.chunks.length) {
+        S.rev = r.rev || 0;
+        if (!quiet) setSync('saved', '새 자료 없음');
+      } else if (Number(r.rev) <= Number(S.rev) && S.ready) {
+        S.lastPull = Date.now();
+      } else {
+        const remote = await unpackState(r.chunks);
+        mergeState(S.state, remote);
+        S.state.rev = Number(r.rev) || S.state.rev;
+        S.rev = Number(r.rev) || 0;
+        S.lastPull = Date.now();
+        S.ready = true;
+        if (!quiet) setSync('saved', '불러옴');
+        changed = true;
+      }
     } catch (e) {
       if (!quiet) setSync('error', '불러오기 실패');
-      return false;
     }
+    /* 이 기기에 남아 있던 미전송분은 세션마다 한 번, 서버 자료와 합칩니다 */
+    if (!this._recovered) {
+      this._recovered = true;
+      try { if (await this._recoverJournal()) changed = true; } catch (e) { }
+    }
+    return changed;
   },
-  async save() {
+
+  /* 화면용 저장 — 기다리지 않고 바로 넘어갑니다 */
+  save() {
+    if (!Api.on()) { setSync('off', '동기화 꺼짐'); return Promise.resolve(false); }
+    if (!S.dek) return Promise.resolve(false);
+    try { normalizeDeptRefs(true); } catch (e) { }
+    this._seq++;
+    this._hideSent = 0;
+    setSync('saving', '저장 중…');
+    this._pack();               // 곧바로 암호화해 이 기기에 백업 (전송은 조금 뒤 묶어서)
+    this._schedule(360);
+    return Promise.resolve(true);
+  },
+
+  /* 서버 응답까지 기다리는 저장 — 초기 자료·계정처럼 꼭 확인해야 할 때만 */
+  async saveBlocking() {
     if (!Api.on()) { setSync('off', '동기화 꺼짐'); return false; }
     if (!S.dek) return false;
     try { normalizeDeptRefs(true); } catch (e) { }
-    if (this.busy) { this.again = true; return false; }
-    this.busy = true;
+    this._seq++;
+    const target = this._seq;
     setSync('saving', '저장 중…');
-    try {
-      for (let attempt = 0; attempt < 4; attempt++) {
+    if (this._wt) { clearTimeout(this._wt); this._wt = null; }
+    for (let i = 0; i < 6; i++) {
+      await this._flush();
+      if (this._done >= target) return true;
+      if (this._fails) return false;      // 연결 문제 — 여기서 멈추고 화면에 알립니다
+    }
+    return this._done >= target;
+  },
+
+  /* 지금 있는 미전송분을 최대 ms 안에서 마저 보냅니다 (로그아웃·화면 닫기) */
+  async flush(ms) {
+    if (!this.pending || !S.dek) return true;
+    const p = this._flush();
+    const t = new Promise(r => setTimeout(() => r(false), ms == null ? 8000 : ms));
+    return await Promise.race([p, t]);
+  },
+
+  _schedule(ms) {
+    if (this._wt) return;
+    this._wt = setTimeout(() => { this._wt = null; this._flush(); }, ms == null ? 360 : ms);
+  },
+
+  /* 진행 중인 전송이 있으면 그대로 기다리고, 없으면 새로 시작합니다 */
+  _flush() {
+    if (this._run) return this._run;
+    const p = (async () => {
+      try { return await this._pushLoop(); }
+      catch (e) { setSync('error', (e && e.message) || '저장 실패'); return false; }
+    })();
+    this._run = p;
+    p.then(() => { if (this._run === p) this._run = null; }, () => { if (this._run === p) this._run = null; });
+    return p;
+  },
+
+  /* 지금 상태를 암호문으로 만들어 이 기기에 백업해 둡니다 */
+  _pack() {
+    if (this._packing) { this.again = true; return this._packing; }
+    const p = (async () => {
+      try {
+        const seq = this._seq;
         const chunks = await packState(S.state);
-        const r = await Api.call({ action: 'doc_push', baseRev: S.rev, chunks: chunks, device: deviceName() }, 25000);
-        if (r.ok) {
-          S.rev = Number(r.rev) || S.rev;
-          S.state.rev = S.rev;
-          setSync('saved', '저장됨');
-          this.busy = false;
-          if (this.again) { this.again = false; setTimeout(() => this.save(), 300); }
-          return true;
+        this._lastPack = { seq: seq, chunks: chunks };
+        this._journal(chunks, seq);
+      } catch (e) { /* 백업 실패 — 전송은 그대로 진행 */ }
+      this._packing = null;
+      if (this.again) { this.again = false; this._pack(); }
+    })();
+    this._packing = p;
+    return p;
+  },
+
+  async _chunksFor(seq) {
+    if (this._lastPack && this._lastPack.seq === seq) return this._lastPack.chunks;
+    const chunks = await packState(S.state);
+    this._lastPack = { seq: seq, chunks: chunks };
+    this._journal(chunks, seq);
+    return chunks;
+  },
+
+  async _pushLoop() {
+    this._fails = 0;
+    let conflicts = 0;
+    for (;;) {
+      const seq = this._seq;
+      if (seq <= this._done) return true;                 // 올릴 것이 없습니다
+      if (!Api.on()) { setSync('off', '동기화 꺼짐'); return false; }
+      if (!S.dek) return false;
+      this.busy = true;
+      setSync('saving', '저장 중…');
+      let chunks;
+      try { chunks = await this._chunksFor(seq); }
+      catch (e) { setSync('error', '저장 준비 실패'); this.busy = false; return false; }
+      let r = null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          r = await Api.call({ action: 'doc_push', baseRev: S.rev, chunks: chunks, device: deviceName() }, 25000);
+        } catch (e) {
+          r = { ok: false, error: 'network', message: (e && e.message) || '연결 실패' };
         }
-        if (r.error === 'conflict') {
-          if (r.chunks && r.chunks.length) {
-            const remote = await unpackState(r.chunks);
-            mergeState(S.state, remote);
-          }
-          S.rev = Number(r.rev) || S.rev;
-          continue;
-        }
-        throw new Error(r.message || r.error || '저장 실패');
+        if (r && r.ok) break;
+        if (r && r.error === 'conflict') break;           // 다른 기기 자료와 합칩니다
+        if (attempt >= 2) break;                          // 세 번까지 다시 시도
+        await new Promise(res => setTimeout(res, 500 * (attempt + 1)));
       }
-      throw new Error('다른 기기와 계속 부딪혔습니다');
-    } catch (e) {
-      setSync('error', (e && e.message) || '저장 실패');
+      if (r && r.ok) {
+        S.rev = Number(r.rev) || S.rev;
+        S.state.rev = S.rev;
+        this._done = seq;
+        this._fails = 0; this._toasted = false;
+        if (this._done >= this._seq) { this._clearJournal(); setSync('saved', '저장됨'); }
+        else setSync('saving', '저장 중…');
+        continue;                                         // 그 사이 더 입력했으면 이어서
+      }
+      if (r && r.error === 'conflict' && conflicts < 4) {
+        conflicts++;
+        if (r.chunks && r.chunks.length) {
+          try { const remote = await unpackState(r.chunks); mergeState(S.state, remote); } catch (e) { }
+        }
+        S.rev = Number(r.rev) || S.rev;
+        this._lastPack = null;                            // 합쳤으니 다시 포장
+        continue;
+      }
+      /* 전송 실패 — 이 기기에 백업해 두고, 잠시 뒤 다시 보냅니다 */
+      this._fails++;
       this.busy = false;
+      setSync('error', (r && (r.message || r.error)) === 'network' ? '연결을 확인하는 중…' : ((r && r.message) || '저장 실패'));
+      if (!this._toasted) {
+        this._toasted = true;
+        try { toast('저장이 조금 늦어지고 있습니다. 연결되면 저절로 다시 저장됩니다', 'err'); } catch (e) { }
+      }
+      this._scheduleRetry();
       return false;
     }
+  },
+
+  _scheduleRetry() {
+    if (this._retry) return;
+    const wait = Math.min(30000, 4000 * Math.max(1, this._fails));
+    this._retry = setTimeout(() => { this._retry = null; this._flush(); }, wait);
+  },
+
+  /* ---- 입력분 백업 (앱을 바로 닫아도 사라지지 않게) ---- */
+  _journal(chunks, seq) {
+    try {
+      localStorage.setItem(PEND_KEY, JSON.stringify({ v: 1, seq: seq, rev: Number(S.rev) || 0, at: Date.now(), chunks: chunks }));
+    } catch (e) {
+      try { localStorage.removeItem(PEND_KEY); } catch (e2) { }   // 자리가 모자라면 백업만 건너뜁니다
+    }
+  },
+  _clearJournal() {
+    try { localStorage.removeItem(PEND_KEY); } catch (e) { }
+  },
+  async _recoverJournal() {
+    let raw = null;
+    try { raw = localStorage.getItem(PEND_KEY); } catch (e) { return false; }
+    if (!raw) return false;
+    let rec = null;
+    try { rec = JSON.parse(raw); } catch (e) { rec = null; }
+    if (!rec || !rec.chunks || !rec.chunks.length) { this._clearJournal(); return false; }
+    let st = null;
+    try { st = await unpackState(rec.chunks); } catch (e) { st = null; }
+    if (!st) { this._clearJournal(); return false; }     // 다른 계정·열쇠로 만든 백업은 버립니다
+    mergeState(S.state, st);
+    this._seq++;                                          // 백업분도 시트로 올립니다
+    this._pack();
+    this._schedule(60);
+    return true;
   }
 };
 
@@ -493,6 +674,34 @@ function setSync(kind, msg) {
 }
 
 function touch(item) { item.u = Date.now(); return item; }
+
+/* 앱을 닫거나 다른 화면으로 넘어갈 때 — 아직 못 보낸 입력을 마저 보냅니다.
+   (기기에 백업해 둔 자료가 있으므로, 여기서 못 보내도 다음에 열 때 이어서 올라갑니다) */
+function flushOnHide() {
+  if (!S.dek || !Sync.pending) return;
+  /* 같은 내용을 여러 번 보내지 않습니다 */
+  if (Sync._hideSent === Sync._seq) return;
+  /* 작은 자료는 keepalive 로 — 화면이 사라져도 전송이 이어집니다 (64KB 제한) */
+  try {
+    const pk = Sync._lastPack;
+    if (!Sync._run && pk && pk.seq === Sync._seq) {
+      const size = (pk.chunks || []).join('').length;
+      if (size < 60000) {
+        Sync._hideSent = Sync._seq;
+        fetch(Api.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'doc_push', baseRev: S.rev, chunks: pk.chunks, device: deviceName(), token: (Api.token || Api.loadToken()) }),
+          keepalive: true
+        }).catch(() => { });
+        return;
+      }
+    }
+  } catch (e) { }
+  Sync._flush();
+}
+window.addEventListener('pagehide', flushOnHide);
+document.addEventListener('visibilitychange', function () { if (document.hidden) flushOnHide(); });
 
 /* ---------------- 세션 ---------------- */
 const SESS_KEY = 'dse.session.v1';

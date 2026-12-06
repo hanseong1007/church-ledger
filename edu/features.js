@@ -1260,7 +1260,7 @@ async function lgBulkSave() {
   closeModal();
   renderApp();
   toast(made.length + '건 저장 · 수입 ' + money(inc) + '원 · 지출 ' + money(out) + '원', 'ok');
-  const saved = await Sync.save();
+  const saved = await Sync.saveBlocking();
   renderApp();
   if (!saved) toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요', 'err');
 }

@@ -156,6 +156,7 @@ function highestRoleKey(keys) {
 }
 
 async function afterLogin() {
+  Sync.reset();
   S.ready = false;
   await Sync.pull(true);
   S.ready = true;
@@ -169,11 +170,11 @@ async function afterLogin() {
   const isAdmin = roleDef(S.roleKey).base === 'admin';
   if (S.rev === 0 || deptFix || linkFix || before !== JSON.stringify(S.state.people || {})) {
     // 첫 자료(관리자)이거나 내 이름 정보가 시트에 없을 때 한 번 올린다
-    await Sync.save();
+    await Sync.saveBlocking();
   }
   if (!(S.state.departments || []).length && isAdmin) {
     S.state.departments = JSON.parse(JSON.stringify(DEFAULT_DEPTS));
-    await Sync.save();
+    await Sync.saveBlocking();
   }
   V.date = lastSunday();
   V.reportDate = lastSunday();
@@ -258,7 +259,8 @@ async function doSetup() {
     S.state = emptyState();
     S.state.rev = 0;
     touch(S.state.settings);
-    await Sync.save();
+    Sync.reset();
+    await Sync.saveBlocking();
     await afterLogin();
   } catch (e) {
     showLoginError('계정을 만들지 못했습니다: ' + ((e && e.message) || e));
@@ -282,9 +284,12 @@ function shiftDate(cur, days) {
 
 async function doLogout(msg) {
   if (Sync.timer) clearInterval(Sync.timer);
+  /* 아직 못 보낸 입력이 있으면 잠깐 기다려 마저 보냅니다 (못 보내도 기기에 남아 다음에 올라갑니다) */
+  try { if (Sync.pending && S.dek) await Sync.flush(3000); } catch (e) { }
   clearSession();
   try { Api.setToken(''); } catch (e) { }
   S.dek = null; S.me = null; S.state = emptyState(); S.rev = 0;
+  Sync.reset();
   showLogin(msg || '');
 }
 
@@ -1038,7 +1043,7 @@ document.addEventListener('click', async function (ev) {
         renderApp(); toast(ch ? '새 자료를 불러왔습니다' : '최신 상태입니다', 'ok'); return;
       }
       case 'force-save': {
-        const ok = await Sync.save();
+        const ok = await Sync.saveBlocking();
         renderApp(); toast(ok ? '저장했습니다' : '저장하지 못했습니다', ok ? 'ok' : 'err'); return;
       }
 
