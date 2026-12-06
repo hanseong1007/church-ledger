@@ -1214,6 +1214,11 @@
     var auto = $('#optAuto');
     if (auto && !auto.checked) { updateAttach(); drawLive(''); return; }
     if (!st.note) { updateAttach(); drawLive(''); return; }
+    /* '글 자동 입력'을 껐다 켠 사이에 쌓인 문장도 빠뜨리지 않고 함께 넣는다 */
+    for (var k = st.applied; k < st.segs.length - 1; k++) {
+      appendText(st.segs[k].t, st.segs[k].nl);
+      st.segs[k].applied = true;
+    }
     appendText(txt, nl);
     seg.applied = true;
     st.applied = st.segs.length;
