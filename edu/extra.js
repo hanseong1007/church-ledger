@@ -914,8 +914,6 @@ function printAnnual() {
   const allMode = V.statDept === '' && canSeeAllDepts();
   const deptIds = allMode ? depts.map(d => d.id) : [V.statDept];
   const data = annualData(year, deptIds);
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다', 'err');
   const church = (S.state.settings && S.state.settings.church) || '덕신교회';
   const deptLabel = allMode ? '전체 부서' : ((deptById(V.statDept) || {}).name || '');
   const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + year + '년 연간 출석부 (상·하반기)</title><style>' + annualPrintCss() +
@@ -924,13 +922,11 @@ function printAnnual() {
       ? annualHalfSectionsHtml(data, year, { showDept: allMode, church: church, deptLabel: deptLabel })
       : '<h1>' + esc(church) + ' 연간 출석부</h1><h2>' + year + '년 · ' + esc(deptLabel) + '</h2><p style="font-size:10px;color:#888;text-align:center">등록된 아동이 없습니다.</p>') +
     '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
-  w.document.open(); w.document.write(html); w.document.close();
+  openPrintPreview(html, { title: year + '년 연간 출석부' });
 }
 function printIntegratedStats() {
   const ym = statState();
   const depts = visibleDepts();
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다', 'err');
   const rowsAll = (S.state.attendance || []).filter(a => !a._del && !a.staff && monthKeyOf(a.date) === ym && depts.some(d => d.id === a.deptId));
   let body = '';
   depts.forEach(d => {
@@ -949,7 +945,7 @@ function printIntegratedStats() {
     annualHalfSectionsHtml(data, statYear(), { showDept: true, deptLabel: '전체 부서' }) +
     '<p style="font-size:8px;color:#999;text-align:center;margin-top:8px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
-  w.document.open(); w.document.write(html); w.document.close();
+  openPrintPreview(html, { title: '교육부서 통합 출석' });
 }
 function printStatsSafe() {
   if (V.statView === 'annual') return printAnnual();

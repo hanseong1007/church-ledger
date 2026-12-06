@@ -412,12 +412,8 @@ function printDocHtml(title, body, landscape) {
     ((typeof printWhenReadyScript === 'function') ? printWhenReadyScript() : '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},300)}<\/script>') + '</body></html>';
 }
 function printLedgerDoc(html) {
-  const w = window.open('', '_blank');
-  if (!w) { toast('팝업이 차단되었습니다. 브라우저의 팝업 허용을 켜 주세요', 'err'); return null; }
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
-  return w;
+  openPrintPreview(html, { title: '회계 인쇄' });
+  return null;
 }
 
 /* 통계 인쇄 — 요약만 / 항목별 세부 내역까지 */

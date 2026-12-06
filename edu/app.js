@@ -1156,12 +1156,7 @@ async function changePassword() {
 
 /* ---------------- 인쇄 ---------------- */
 function printReport(r) {
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다', 'err');
-  const html = reportFormPrintHtml(r);
-  w.document.open(); w.document.write(html); w.document.close();
-  try { w.focus(); } catch (e) { }
-  setTimeout(() => { try { w.print(); } catch (e) { } }, 400);
+  openPrintPreview(reportFormPrintHtml(r), { title: '주일보고서' });
 }
 /* 내 정보 — 생일(양력·음력) 저장 */
 async function saveMyBirth() {

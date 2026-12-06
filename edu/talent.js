@@ -342,12 +342,10 @@ function talentPrintCss() {
     'p.foot{font-size:7.5pt;color:#999;text-align:center;margin-top:4mm}';
 }
 function talentPrintDoc(title, body) {
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다. 브라우저의 팝업 허용을 켜 주세요', 'err');
   const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + talentPrintCss() + '</style></head><body>' + body +
     '<p class="foot">' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},300)}<\/script></body></html>';
-  w.document.open(); w.document.write(html); w.document.close();
+  openPrintPreview(html, { title: title || '달란트' });
 }
 function printTalentLedger() {
   const deptId = talentDeptId();

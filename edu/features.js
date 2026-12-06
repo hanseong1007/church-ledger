@@ -1311,8 +1311,6 @@ function printLedger() {
   const ym = ledgerState();
   const all = (S.state.ledger || []).filter(e => !e._del && monthKeyOf(e.date) === ym && (!V.ledDept || e.deptId === V.ledDept)).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const inc = incomeTotal(all), exp = expenseTotal(all);
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다', 'err');
   const rows = all.map((e, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(e.date) + '</td><td>' + esc((deptById(e.deptId) || {}).name || '공통') + '</td><td>' + esc(e.category || '') + '</td><td>' + esc(e.memo || '') + '</td><td class="num">' + (e.type === 'in' ? money(e.amount) : '') + '</td><td class="num">' + (e.type === 'out' ? money(e.amount) : '') + '</td></tr>').join('');
   const recs = all.map((e, i) => ({ e: e, no: i + 1 })).filter(x => x.e.receipt && x.e.receipt.b64);
   const rcv = ledReceiptSection(recs, { title: '첨부 영수증' });
@@ -1330,7 +1328,7 @@ function printLedger() {
     (recs.length ? '<p class="rcv-notice">📷 첨부 영수증 ' + recs.length + '장을 다음 장에 함께 실었습니다</p>' : '') + rcv +
     '<p style="font-size:10px;color:#999;text-align:center;margin-top:14px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     printWhenReadyScript() + '</body></html>';
-  w.document.open(); w.document.write(html); w.document.close();
+  openPrintPreview(html, { title: '회계보고' });
 }
 
 /* ================= 6. 출석통계 ================= */
@@ -1674,10 +1672,7 @@ function periodPrintHtml(kind, opts) {
   return h;
 }
 function printPeriodStats(kind, opts) {
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다', 'err');
-  const html = periodPrintHtml(kind, opts);
-  w.document.open(); w.document.write(html); w.document.close();
+  openPrintPreview(periodPrintHtml(kind, opts), { title: '기간 통계' });
 }
 /* 인쇄 옵션 — 요약만 / 전체 아동 날짜별 출결까지 */
 function periodPrintModal(kind) {
@@ -1799,8 +1794,6 @@ function printStats() {
   const dept = deptById(V.statDept) || {};
   const studs = sortStudentsByAgeThenName(V.statCls ? studentsOfClass(V.statCls) : studentsOfDept(V.statDept));
   const rows = (S.state.attendance || []).filter(a => !a._del && !a.staff && monthKeyOf(a.date) === ym && a.deptId === V.statDept && (!V.statCls || a.classId === V.statCls));
-  const w = window.open('', '_blank');
-  if (!w) return toast('팝업이 차단되었습니다', 'err');
   let body = '';
   studs.forEach(s => {
     const rs = rows.filter(a => a.studentId === s.id);
@@ -1813,7 +1806,7 @@ function printStats() {
     '<h1>' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 출석통계</h1><h2>' + esc(monthLabel(ym)) + ' · ' + esc(dept.name || '') + (V.statCls ? ' · ' + esc((classById(V.statCls) || {}).name || '') : '') + '</h2>' +
     '<table><thead><tr><th>이름</th><th>반</th><th>출석</th><th>결석</th><th>인정</th><th>출석률</th><th>결석 사유</th></tr></thead><tbody>' + (body || '<tr><td colspan="7" style="text-align:center">기록 없음</td></tr>') + '</tbody></table>' +
     '<p style="font-size:10px;color:#999;text-align:center;margin-top:14px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p><script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
-  w.document.open(); w.document.write(html); w.document.close();
+  openPrintPreview(html, { title: '출석통계' });
 }
 
 /* ================= 7. 동작 연결 ================= */

@@ -1339,3 +1339,219 @@ function roleMenuModal() {
   h += '</div><p class="muted" style="text-align:center;margin-top:10px">한 계정이 여러 역할을 겸할 때 여기서 화면을 바꿉니다.</p>';
   openModal('역할 전환', h);
 }
+
+/* ================= 인쇄 미리보기 (앱 안에서 확대·축소) =================
+   휴대폰·APK의 시스템 인쇄 창은 확대·축소를 앱에서 바꿀 수 없습니다.
+   그래서 🖨 를 누르면 먼저 이 미리보기 창을 띄우고(＋ － · 두 손가락 확대),
+   [🖨 인쇄 / PDF 저장]을 누를 때 원래 인쇄 창을 엽니다. */
+const PP = { html: '', title: '', scale: 1, fit: true, paperW: 794, paperH: 1123, root: null, pinch: null, keyBound: false, hist: false, popBound: false };
+const PP_STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3];
+
+function ppPaperSize(html) {
+  const m = String(html || '').match(/@page\s*\{[^}]*size\s*:\s*([a-zA-Z0-9.\s]+)/);
+  const size = m ? m[1].toLowerCase() : '';
+  if (size.indexOf('landscape') >= 0) return { w: 1123, h: 794 };
+  return { w: 794, h: 1123 };
+}
+/* 미리보기에서는 자동 인쇄(<script>window.print()</script>)가 절대 돌지 않게 지웁니다 */
+function ppStripScripts(html) {
+  return String(html || '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+}
+/* 인쇄 창에 넘길 원본 — 자동 인쇄 스크립트가 없는 문서에는 붙여 줍니다 */
+function ppEnsureAutoPrint(html) {
+  const s = String(html || '');
+  if (/window\.print\s*\(/.test(s)) return s;
+  const add = '<script>window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},350)});<\/script>';
+  return /<\/body>/i.test(s) ? s.replace(/<\/body>/i, add + '</body>') : s + add;
+}
+/* 원본 그대로 인쇄 창(안드로이드 APK·브라우저 PDF 저장)을 엽니다. 팝업이 막히면 숨은 iframe */
+function ppOpenPrintWindow(html) {
+  const doc = ppEnsureAutoPrint(html);
+  let w = null;
+  try { w = window.open('', '_blank'); } catch (e) { w = null; }
+  if (w && w.document) {
+    try {
+      w.document.open(); w.document.write(doc); w.document.close();
+      try { w.focus(); } catch (e) { }
+      return true;
+    } catch (e) { }
+  }
+  try {
+    const fr = document.createElement('iframe');
+    fr.setAttribute('aria-hidden', 'true');
+    fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1160px;border:0;opacity:0';
+    document.body.appendChild(fr);
+    const d = fr.contentWindow.document;
+    d.open(); d.write(doc); d.close();
+    setTimeout(function () { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { } }, 700);
+    setTimeout(function () { try { fr.parentNode.removeChild(fr); } catch (e) { } }, 60000);
+    return true;
+  } catch (e) {
+    toast('인쇄 창을 열지 못했습니다. 브라우저의 팝업 허용을 켜 주세요', 'err');
+    return false;
+  }
+}
+function ppEl(id) { const r = PP.root; return r ? r.querySelector('#' + id) : document.getElementById(id); }
+function ppApply() {
+  const stage = ppEl('ppStage'), wrap = ppEl('ppWrap'), paper = ppEl('ppPaper');
+  if (!stage || !wrap || !paper) return;
+  const avail = Math.max(140, stage.clientWidth - 20);
+  const fitScale = Math.min(1.5, Math.max(0.2, avail / PP.paperW));
+  if (PP.fit) PP.scale = fitScale;
+  PP.scale = Math.min(3, Math.max(0.4, PP.scale));
+  paper.style.width = PP.paperW + 'px';
+  paper.style.height = PP.paperH + 'px';
+  paper.style.transform = 'scale(' + PP.scale + ')';
+  wrap.style.width = Math.round(PP.paperW * PP.scale) + 'px';
+  wrap.style.height = Math.round(PP.paperH * PP.scale) + 'px';
+  const pct = ppEl('ppPct');
+  if (pct) pct.textContent = PP.fit ? '화면 맞춤 ' + Math.round(PP.scale * 100) + '%' : Math.round(PP.scale * 100) + '%';
+  if (PP.fit && stage) { stage.scrollLeft = 0; stage.scrollTop = 0; }
+}
+function ppMeasure() {
+  const frame = ppEl('ppFrame');
+  if (!frame) return;
+  let h = PP.paperH;
+  try {
+    const d = frame.contentDocument;
+    if (d) {
+      const dh = Math.max(d.documentElement ? d.documentElement.scrollHeight : 0, d.body ? d.body.scrollHeight : 0);
+      if (dh && dh > 80) h = dh;
+    }
+  } catch (e) { }
+  PP.paperH = Math.min(20000, Math.round(h + 2));
+  ppApply();
+}
+function ppSetScale(s, keepCenter) {
+  const stage = ppEl('ppStage');
+  const old = PP.scale;
+  const cx = stage ? stage.scrollLeft + stage.clientWidth / 2 : 0;
+  const cy = stage ? stage.scrollTop + stage.clientHeight / 2 : 0;
+  PP.scale = s;
+  ppApply();
+  if (stage && keepCenter && old > 0) {
+    const k = PP.scale / old;
+    stage.scrollLeft = Math.max(0, cx * k - stage.clientWidth / 2);
+    stage.scrollTop = Math.max(0, cy * k - stage.clientHeight / 2);
+  }
+}
+function ppZoomStep(dir) {
+  PP.fit = false;
+  const cur = PP.scale;
+  let next = cur;
+  if (dir > 0) { for (let i = 0; i < PP_STEPS.length; i++) { if (PP_STEPS[i] > cur + 0.02) { next = PP_STEPS[i]; break; } next = PP_STEPS[PP_STEPS.length - 1]; } }
+  else { for (let i = PP_STEPS.length - 1; i >= 0; i--) { if (PP_STEPS[i] < cur - 0.02) { next = PP_STEPS[i]; break; } next = PP_STEPS[0]; } }
+  ppSetScale(next, true);
+}
+function ppFit() { PP.fit = true; ppApply(); }
+
+function ppBindPinch(stage) {
+  if (!stage) return;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  stage.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 2) return;
+    const r = stage.getBoundingClientRect();
+    const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+    const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+    PP.pinch = { d0: dist(e.touches) || 1, s0: PP.scale, mx: mx, my: my };
+    PP.fit = false;
+    e.preventDefault();
+  }, { passive: false });
+  stage.addEventListener('touchmove', function (e) {
+    if (!PP.pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const k = dist(e.touches) / PP.pinch.d0;
+    const s = Math.min(3, Math.max(0.4, PP.pinch.s0 * k));
+    const ratio = s / PP.pinch.s0;
+    PP.scale = s;
+    ppApply();
+    stage.scrollLeft = Math.max(0, (PP.pinch.mx + stage.scrollLeft) * ratio - PP.pinch.mx);
+    stage.scrollTop = Math.max(0, (PP.pinch.my + stage.scrollTop) * ratio - PP.pinch.my);
+  }, { passive: false });
+  const end = function () { PP.pinch = null; };
+  stage.addEventListener('touchend', end);
+  stage.addEventListener('touchcancel', end);
+}
+
+/* 휴대폰 뒤로가기 버튼으로도 미리보기만 닫히게(앱을 나가지 않게) */
+function ppHistoryPop() {
+  if (!PP.root) return;
+  PP.hist = false;
+  ppClose(true);
+}
+function ppClose(fromPop) {
+  const had = !!PP.root;
+  const hist = PP.hist;
+  if (PP.root && PP.root.parentNode) PP.root.parentNode.removeChild(PP.root);
+  PP.root = null;
+  PP.pinch = null;
+  PP.hist = false;
+  document.body.classList.remove('pp-lock');
+  if (PP.keyBound) { document.removeEventListener('keydown', ppKey); PP.keyBound = false; }
+  if (PP.popBound) { window.removeEventListener('popstate', ppHistoryPop); PP.popBound = false; }
+  if (had && hist && !fromPop) { try { history.back(); } catch (e) { } }
+}
+function ppKey(e) {
+  if (e.key === 'Escape') { ppClose(); return; }
+  if (e.key === '+' || e.key === '=') { ppZoomStep(1); }
+  if (e.key === '-') { ppZoomStep(-1); }
+}
+function ppClick(e) {
+  const b = e.target.closest('[data-pp]');
+  if (!b) return;
+  const a = b.getAttribute('data-pp');
+  if (a === 'close') { ppClose(); return; }
+  if (a === 'in') { ppZoomStep(1); return; }
+  if (a === 'out') { ppZoomStep(-1); return; }
+  if (a === 'fit') { ppFit(); return; }
+  if (a === 'print') { ppOpenPrintWindow(PP.html); return; }
+}
+
+/* html — 인쇄용 문서 전체(<!doctype html>…). opts.title — 창 제목 */
+function openPrintPreview(html, opts) {
+  opts = opts || {};
+  if (typeof html !== 'string' || !html) return toast('인쇄할 내용이 없습니다', 'err');
+  ppClose(true);
+  const paper = ppPaperSize(html);
+  PP.html = html;
+  PP.title = opts.title || '';
+  PP.paperW = paper.w; PP.paperH = paper.h;
+  PP.fit = true; PP.scale = 0.5;
+  const root = document.createElement('div');
+  root.className = 'pp-root';
+  root.id = 'ppRoot';
+  root.innerHTML =
+    '<div class="pp-top">' +
+    '<button type="button" class="pp-btn pp-close" data-pp="close">✕ 닫기</button>' +
+    '<div class="pp-zoom">' +
+    '<button type="button" class="pp-btn pp-z" data-pp="out" aria-label="축소">－</button>' +
+    '<span class="pp-pct" id="ppPct">화면 맞춤</span>' +
+    '<button type="button" class="pp-btn pp-z" data-pp="in" aria-label="확대">＋</button>' +
+    '<button type="button" class="pp-btn" data-pp="fit">맞춤</button>' +
+    '</div>' +
+    '<button type="button" class="pp-btn pp-go" data-pp="print">🖨 인쇄 / PDF 저장</button>' +
+    '</div>' +
+    '<div class="pp-stage" id="ppStage"><div class="pp-wrap" id="ppWrap">' +
+    '<div class="pp-paper" id="ppPaper"><iframe id="ppFrame" class="pp-frame" title="' + esc(opts.title || '인쇄 미리보기') + '" sandbox="allow-same-origin"></iframe></div>' +
+    '</div></div>' +
+    '<div class="pp-tip">두 손가락으로 벌리거나 <b>＋ －</b> 로 크게 볼 수 있습니다 · 확인하신 뒤 <b>🖨 인쇄 / PDF 저장</b>을 누르세요</div>';
+  root.addEventListener('click', ppClick);
+  document.body.appendChild(root);
+  document.body.classList.add('pp-lock');
+  PP.root = root;
+  const frame = root.querySelector('#ppFrame');
+  if (frame) {
+    frame.addEventListener('load', ppMeasure);
+    const clean = ppStripScripts(html);
+    try { frame.srcdoc = clean; } catch (e) {
+      try { const d = frame.contentWindow.document; d.open(); d.write(clean); d.close(); } catch (e2) { }
+    }
+  }
+  ppBindPinch(root.querySelector('#ppStage'));
+  if (!PP.keyBound) { document.addEventListener('keydown', ppKey); PP.keyBound = true; }
+  try { history.pushState({ __ppPreview: 1 }, ''); PP.hist = true; } catch (e) { PP.hist = false; }
+  if (!PP.popBound) { window.addEventListener('popstate', ppHistoryPop); PP.popBound = true; }
+  requestAnimationFrame(function () { ppApply(); });
+  setTimeout(ppApply, 260);
+  return true;
+}
