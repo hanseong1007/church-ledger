@@ -405,12 +405,12 @@ function ledgerYearBody() {
   h += '<p class="hint">결산 수입계 ' + money(s.incT) + '원 · 지출계 ' + money(s.outT) + '원 · 수지 ' + money(s.incT - s.outT) + '원<br>예산 수입계 ' + money(b.incT) + '원 · 지출계 ' + money(b.outT) + '원 · 수지 ' + money(b.incT - b.outT) + '원</p>';
   h += '</div>';
 
-  /* 전년도 이월금 안내 — 다음 해 장부의 시작 잔액으로 바로 넣을 수 있게 */
-  if (prev.count) {
+  /* 이월금 안내 — 다음 해 장부의 시작 잔액으로 바로 넣을 수 있게 */
+  if (s.count) {
     const nextCarry = ledCarryRow(deptId, ny);
-    h += '<div class="banner">' + (y - 1) + '년 마지막 잔액은 <b>' + money(carry) + '원</b>이고, ' + y + '년 장부의 시작 이월금은 <b>' + money(ledCarryAmount(deptId, y)) + '원</b>입니다.<br>' +
-      y + '년 수입계 − 지출계 = <b>' + money(s.incT - s.outT) + '</b>원이 ' + ny + '년 작년도 이월금이 됩니다.' +
-      (nextCarry ? ' (지금 ' + money(nextCarry.amount) + '원으로 저장되어 있습니다)' : '') +
+    h += '<div class="banner">' + y + '년 수입계 − 지출계 = <b>' + money(s.incT - s.outT) + '원</b>. 이 금액이 ' + ny + '년 장부의 <b>작년도 이월금</b>이 됩니다.' +
+      (prev.count ? '<br>' + (y - 1) + '년 마지막 잔액은 ' + money(carry) + '원이고, ' + y + '년 시작 이월금은 ' + money(ledCarryAmount(deptId, y)) + '원입니다.' : '') +
+      (nextCarry ? '<br>지금 ' + ny + '년 이월금은 <b>' + money(nextCarry.amount) + '원</b>으로 저장되어 있습니다.' : '') +
       '<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="led-carry-next" data-id="' + esc(deptId) + '" data-v="' + (s.incT - s.outT) + '">📌 ' + ny + '년 작년도 이월금으로 넣기</button></div></div>';
   }
 
