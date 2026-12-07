@@ -789,7 +789,7 @@ body.pp-lock{overflow:hidden}
       <div class="frow">
         <label for="setBase">기초 이월금 (원)</label>
         <input class="inp num" id="setBase" type="text" inputmode="numeric" placeholder="0">
-        <p class="hint">이 앱을 쓰기 시작한 시점의 잔액입니다. 모든 누계와 이월금 계산의 출발점이 됩니다.</p>
+        <p class="hint">이 앱을 쓰기 시작한 시점의 잔액입니다. 연도별 <b>작년도 이월금</b>은 <b>연간 보고서</b> 화면에서 해마다 넣을 수 있습니다.</p>
       </div>
       <button class="btn primary full" type="button" id="btnSaveSettings">저장</button>
     </div>
@@ -2537,7 +2537,9 @@ body.pp-lock{overflow:hidden}
     });
     h += '</tbody></table>';
     h += '<div class="sheet-sign"><div>작성자</div><div>확인자</div></div>';
-    h += '<div class="sheet-note">' + esc(d.note) + ' 월계 = 그 달 수입·지출 합계, 누계 = 연초 이월금 + 그 해 1월부터 누적한 수입 − 지출입니다. 1번 줄은 이월금이며, 누계 칸은 그 줄까지의 잔액입니다.</div>';
+    h += '<div class="sheet-note">' + esc(d.note) + ' 월계 = 그 달 수입·지출 합계, 누계 = ' +
+      (d.single ? '연초 이월금 + 그 해 1월부터 누적한 수입 − 지출' : '기초 이월금 + 전체 수입 − 지출') +
+      '입니다. 1번 줄은 이월금이며, 누계 칸은 그 줄까지의 잔액입니다.</div>';
     return h;
   }
 
