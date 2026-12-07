@@ -1189,7 +1189,9 @@
       '<div class="cutlist" id="cutList"></div>' +
       '<p class="hint" style="margin-top:8px">유튜브 주소를 넣고 원고를 자동으로 채우면, 요약·핵심 포인트에서 숏츠 3~5컷 문구가 함께 만들어집니다.</p>' +
       '</div>' +
-      '<div class="blk"><div class="blk-h"><h2><span class="ic">🎯</span>은혜 구간 추천</h2><span class="pill" id="momPill">' + (state.shorts.moments ? state.shorts.moments.length : 0) + '곳</span></div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">🎯</span>은혜 구간 추천</h2>' +
+      '<span class="hbtns"><span class="pill" id="momPill">' + (state.shorts.moments ? state.shorts.moments.length : 0) + '곳</span>' +
+      '<button class="btn mini" id="reMom" type="button" aria-label="은혜 구간 다시 찾기">↻</button></span></div>' +
       '<div class="durseg" id="momDur">' + [30, 45, 60].map(function (d) {
         return '<button type="button" data-dur="' + d + '"' + (Number(state.shorts.momentDur) === d ? ' class="on"' : '') + '>' + d + '초</button>';
       }).join('') + '</div>' +
@@ -1515,6 +1517,11 @@
         renderCardView();
         toast(btn.dataset.dur + '초 길이로 맞췄습니다 · 카드를 눌러 적용하세요');
       });
+    });
+    if ($('#reMom')) $('#reMom').addEventListener('click', function () {
+      ensureMoments(true);
+      renderCardView();
+      toast('은혜 구간을 다시 찾았습니다');
     });
     var momList = $('#momList');
     if (momList) momList.addEventListener('click', function (e) {
@@ -2115,6 +2122,8 @@
       state.shorts.segments = opts.segments;
       state.shorts.ytHl = window.JUBO_YT.highlights(opts.segments, d.sermon, 45);
       state.shorts.ytIdx = 0;
+      state.shorts.moments = [];        /* 자막이 생겼으니 은혜 구간을 다시 찾습니다 */
+      state.shorts.momentsBid = '';
     }
 
     var key = (jget('djubo.gem', '') || '').trim();

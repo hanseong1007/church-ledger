@@ -699,3 +699,4 @@ body.ev-mode #main,body.ev-mode #rail{display:none !important}
 .evacts{display:flex;flex-direction:column;gap:9px;margin:4px 0 12px}
 .evacts .btn{height:46px;font-size:13.2px;border-radius:13px}
 .evfoot{text-align:center;font-size:11px;color:#9a9587;line-height:1.7;padding:4px 0 10px}
+.hbtns{display:flex;align-items:center;gap:6px}
