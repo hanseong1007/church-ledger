@@ -11,7 +11,7 @@ window.DJUBO = {
 
   /* 구글 Apps Script(주보 배포용)를 배포했다면 그 주소를 여기에 넣습니다.
      비워 두면 이 파일에 들어 있는 주보를 그대로 보여 줍니다. */
-  syncUrl: '',
+  syncUrl: 'https://script.google.com/macros/s/AKfycby3o9PLkQNbiAQgpa9Q8hxe3IyIz8tAGjDVR7jVaSzrEd9dVG1LyMh3kk-xqtmLP4o6/exec',
   syncKey: '',
 
   church: {

@@ -114,7 +114,7 @@
         church: saved.church || clone(DEFAULTS.church),
         verses: (saved.verses && saved.verses.length) ? saved.verses : clone(DEFAULTS.verses),
         bulletins: saved.bulletins,
-        syncUrl: saved.syncUrl || '',
+        syncUrl: saved.syncUrl || DEFAULTS.syncUrl || '',
         syncKey: saved.syncKey || '',
         updatedAt: saved.updatedAt || 0
       };

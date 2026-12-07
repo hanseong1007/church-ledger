@@ -1,7 +1,7 @@
 /* 덕신교회 주보 · 말씀 서비스워커
    · 주보는 교회 안에서도 전파가 약합니다. 한 번 열어 두면 오프라인에서도 보이게 합니다.
    · 화면 파일은 '네트워크 먼저'(새 주보가 바로 보이게), 실패하면 저장된 사본. */
-var CACHE = 'djubo-v3';
+var CACHE = 'djubo-v4';
 var FILES = [
   './', 'index.html', 'style.css', 'app.js', 'shorts.js', 'autoclip.js', 'yt.js', 'ocr.js', 'data.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png',
