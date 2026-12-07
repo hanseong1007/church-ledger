@@ -2538,7 +2538,7 @@ body.pp-lock{overflow:hidden}
     h += '</tbody></table>';
     h += '<div class="sheet-sign"><div>작성자</div><div>확인자</div></div>';
     h += '<div class="sheet-note">' + esc(d.note) + ' 월계 = 그 달 수입·지출 합계, 누계 = ' +
-      (d.single ? '연초 이월금 + 그 해 1월부터 누적한 수입 − 지출' : '기초 이월금 + 전체 수입 − 지출') +
+      (d.single ? '그 해 시작 이월금 + 1월부터 누적한 수입 − 지출' : '이월금(1번 줄) + 전체 수입 − 지출') +
       '입니다. 1번 줄은 이월금이며, 누계 칸은 그 줄까지의 잔액입니다.</div>';
     return h;
   }
