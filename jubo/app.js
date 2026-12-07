@@ -1026,16 +1026,29 @@
   }
 
   /* ─────────── 예상 구간 (자막 타임코드 없이 유튜브 주소만 있을 때) 12-08 ─────────── */
-  /* 설교 흐름(도입 · 핵심 · 결단 · 기도 · 초대)에 맞춰 영상 길이에 비례해 겹치지 않게 나눕니다. */
-  var MOM_ROLE_FRAC = { intro: 0.10, core: 0.32, call: 0.54, pray: 0.72, invite: 0.88 };
-  var MOM_EST_DUR = 35 * 60;          /* 영상 길이를 모를 때 기준(주일 예배 영상 약 35분) */
-  var K_YTDUR = 'djubo.ytdur.v1';     /* 영상별 길이를 이 기기에 기억 */
+  /* 유튜브 주소만 있으면 설교 흐름(도입 · 핵심 · 결단 · 기도 · 초대)에 맞춰 겹치지 않게 예상 시간을 잡습니다.
+     덕신교회 주일 영상은 예배 전체가 올라와 설교가 뒤쪽(약 47분~ 끝)에 있으므로,
+     길이를 모를 때는 75분 영상의 뒤 37%를 설교로 보고 그 안에서 나누며, 두 칸으로 바로잡을 수 있습니다. */
+  var MOM_ROLE_SPAN = { intro: 0.02, core: 0.30, call: 0.60, pray: 0.82, invite: 0.96 };
+  var MOM_EST_DUR = 75 * 60;      /* 영상 길이를 모를 때 기준(주일 예배 영상 약 75분) */
+  var MOM_EST_SERMON = 0.63;      /* 그중 설교가 시작하는 자리 */
+  var K_YTDUR = 'djubo.ytdur.v1'; /* 영상별 길이·설교 시작을 이 기기에 기억 */
 
   function ytDurMap() { return jget(K_YTDUR, {}) || {}; }
-  function saveYtDur(id, sec) {
-    if (!id || !(sec > 0)) return;
+  function ytDurRec(id) {
+    if (!id) return null;
+    var v = ytDurMap()[id];
+    if (v == null) return null;
+    if (typeof v === 'number') return { dur: v };          /* 예전에 숫자로 저장한 값 */
+    return { dur: Number(v.dur) || 0, serm: Number(v.serm) || 0, sermSet: !!v.sermSet };
+  }
+  function saveYtDur(id, patch) {
+    if (!id) return;
     var m = ytDurMap();
-    m[id] = Math.round(sec);
+    var cur = ytDurRec(id) || {};
+    m[id] = { dur: Math.max(0, Math.round(patch.dur != null ? patch.dur : (cur.dur || 0))),
+              serm: Math.max(0, Math.round(patch.serm != null ? patch.serm : (cur.serm || 0))),
+              sermSet: patch.sermSet != null ? !!patch.sermSet : !!cur.sermSet };
     jset(K_YTDUR, m);
   }
 
@@ -1043,17 +1056,31 @@
   function videoDurBasis() {
     var st = state.shorts;
     if (st.videoDur && isFinite(st.videoDur) && st.videoDur > 60) return st.videoDur;
-    var id = ytIdOfIt();
-    var saved = id ? (ytDurMap()[id] || 0) : 0;
-    return saved > 60 ? saved : 0;
+    var rec = ytDurRec(ytIdOfIt());
+    return (rec && rec.dur > 60) ? rec.dur : 0;
   }
-  function estVideoDur() { return videoDurBasis() || MOM_EST_DUR; }
+
+  /* 예상 구간의 바탕 : 영상 전체 길이와 설교가 시작하는 자리(초) */
+  function estWindow() {
+    var st = state.shorts;
+    var known = (st.videoDur && isFinite(st.videoDur) && st.videoDur > 60) ? st.videoDur : 0;
+    var rec = ytDurRec(ytIdOfIt());
+    var dur = known || (rec && rec.dur > 60 ? rec.dur : MOM_EST_DUR);
+    var s0;
+    if (rec && rec.sermSet) s0 = rec.serm;
+    else if (known && !ytIdOfIt()) s0 = 0;                       /* 올린 영상 파일은 설교만 담긴 경우가 많음 */
+    else s0 = Math.round(dur * MOM_EST_SERMON / 15) * 15;
+    var minSpan = Math.max(300, (Number(st.momentDur) || 45) * 4);
+    if (s0 > dur - minSpan) s0 = Math.max(0, dur - minSpan);
+    return { dur: dur, start: Math.max(0, s0) };
+  }
 
   /* 자막 시간이 없는 구간에 예상 시간을 붙입니다 (자막이 있으면 그대로 둡니다) */
   function applyEstimates(list) {
     var st = state.shorts;
     var hasVideo = !!ytIdOfIt() || !!(st.videoUrl && (st.videoDur || 0) > 60);
-    var dur = estVideoDur();
+    var win = estWindow();
+    var span = Math.max(60, win.dur - win.start);
     var taken = [], prev = -1, anyEst = false;
     var gap = Math.max(45, Number(st.momentDur) || 45);
     (list || []).forEach(function (m, i) {
@@ -1065,14 +1092,14 @@
         return;
       }
       if (!hasVideo) { m.start = null; m.est = false; return; }
-      var f = MOM_ROLE_FRAC[m.role];
-      if (f == null) f = (list.length > 1) ? 0.14 + 0.72 * (i / (list.length - 1)) : 0.38;
-      var t = Math.round(dur * f / 15) * 15;
+      var f = MOM_ROLE_SPAN[m.role];
+      if (f == null) f = (list.length > 1) ? 0.04 + 0.92 * (i / (list.length - 1)) : 0.45;
+      var t = win.start + Math.round(span * f / 15) * 15;
       var guard = 0;
       while (guard < 60 && (t < prev + gap || taken.some(function (x) { return Math.abs(x - t) < gap; }))) {
         t += 15; guard++;
       }
-      var lim = Math.max(0, dur - Math.max(60, Number(st.momentDur) || 45));
+      var lim = Math.max(win.start, win.dur - Math.max(60, Number(st.momentDur) || 45));
       if (t > lim) t = Math.max(0, Math.round(lim / 15) * 15);
       m.start = t; m.est = true; anyEst = true;
       taken.push(t); prev = t;
@@ -1099,18 +1126,22 @@
     return (m.est ? '예상 구간 · ' : '자막 일치 · ') + range;
   }
 
-  /* 예상 구간으로 맞춰 둔 이유와 영상 길이 조절 */
+  /* 예상 구간으로 맞춰 둔 이유와 영상 길이·설교 시작 조절 */
   function estNoteHtml() {
-    var st = state.shorts, id = ytIdOfIt();
+    var id = ytIdOfIt();
+    var win = estWindow();
+    var rec = ytDurRec(id);
     var known = videoDurBasis();
-    var mins = Math.max(1, Math.round(estVideoDur() / 60));
+    var mins = Math.max(1, Math.round(win.dur / 60));
+    var smins = Math.max(0, Math.round(win.start / 60));
     return '<b>📐 자막 타임코드가 아직 없어 <u>예상 구간</u>으로 맞춰 두었습니다</b>' +
       '<span>카드를 누르면 유튜브 영상이 그 시간부터 바로 열립니다.' +
-      (known ? ' (영상 길이 ' + window.JUBO_YT.mmss(known) + ' 기준)' : '') + '</span>' +
+      (known ? ' (영상 길이 ' + window.JUBO_YT.mmss(known) + ' 기준)' : ' · 주일 예배 영상(약 75분)은 설교가 뒤쪽에 있어 뒤 37%를 설교로 봅니다.') + '</span>' +
       '<label class="estdur"><span>영상 길이</span>' +
       '<input type="number" id="ytDurMin" min="3" max="300" step="1" value="' + mins + '" inputmode="numeric">분' +
-      (known ? '' : ' <i>모르면 그대로 두세요</i>') + '</label>' +
-      (id ? '<span class="estsrc">' + esc(id) + '</span>' : '');
+      '<span>설교 시작</span>' +
+      '<input type="number" id="ytSermMin" min="0" max="299" step="1" value="' + smins + '" inputmode="numeric">분</label>' +
+      '<span class="estsrc">' + (rec && rec.sermSet ? '직접 맞춘 값 · ' : '') + (id ? esc(id) : '올린 영상') + '</span>';
   }
 
   function momentListHtml() {
@@ -1608,9 +1639,18 @@
       if (durIn) durIn.addEventListener('change', function () {
         var mins = Math.max(3, Math.min(300, Math.round(Number(this.value) || 0)));
         var id = ytIdOfIt();
-        if (id) saveYtDur(id, mins * 60);
+        var sermSet = !!(ytDurRec(id) || {}).sermSet;
+        /* 길이를 바꾸면 설교 시작도 같은 비율로 따라가게 (직접 맞춘 값은 그대로) */
+        saveYtDur(id, sermSet ? { dur: mins * 60 } : { dur: mins * 60, serm: Math.round(mins * 60 * MOM_EST_SERMON / 15) * 15 });
         renderCardView();
         toast('영상 길이 ' + mins + '분으로 예상 구간을 다시 맞췄습니다');
+      });
+      var sermIn = $('#ytSermMin');
+      if (sermIn) sermIn.addEventListener('change', function () {
+        var mins = Math.max(0, Math.min(299, Math.round(Number(this.value) || 0)));
+        saveYtDur(ytIdOfIt(), { serm: mins * 60, sermSet: true });
+        renderCardView();
+        toast(mins ? '설교 시작 ' + mins + '분으로 예상 구간을 다시 맞췄습니다' : '처음부터 설교로 보고 구간을 맞췄습니다');
       });
     }
     $$('#momDur [data-dur]').forEach(function (btn) {
