@@ -6,7 +6,7 @@
   'use strict';
 
   /* ─────────── 상수 ─────────── */
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.2.1';
   /* 덕신교회 통합포털 계정 확인용(금전출납부 서버). 관리자 로그인에만 씁니다. */
   var LEDGER_URL = 'https://script.google.com/macros/s/AKfycbwyS5AWgCcTvLmvIHcpI_r_AoBE8Xx_mSvz_q_KJyg0nuyqHBP_xBJdhS1V1-F2kaHR/exec';
   var K_DATA = 'djubo.data.v1';
@@ -38,7 +38,7 @@
       coverTitle: '', coverBlob: null, metaKind: 'youtube',
       /* 자막 꾸미기·워터마크·은혜 구간 (12-08) */
       subSize: 'normal', subPos: 'bottom', subBox: 'shadow', wm: true, wmSub: true,
-      moments: [], momentDur: 45, momentMsg: '', segments: [],
+      moments: [], momentDur: 45, momentMsg: '', segments: [], momentsEst: false, ytEst: false,
       evPreset: 'friend', evRatio: '1x1', evMsg: '', evText: ''
     },
     ocr: { cache: {}, busy: false, report: null, raw: '', msg: '' },
@@ -1025,20 +1025,92 @@
     };
   }
 
+  /* ─────────── 예상 구간 (자막 타임코드 없이 유튜브 주소만 있을 때) 12-08 ─────────── */
+  /* 설교 흐름(도입 · 핵심 · 결단 · 기도 · 초대)에 맞춰 영상 길이에 비례해 겹치지 않게 나눕니다. */
+  var MOM_ROLE_FRAC = { intro: 0.10, core: 0.32, call: 0.54, pray: 0.72, invite: 0.88 };
+  var MOM_EST_DUR = 35 * 60;          /* 영상 길이를 모를 때 기준(주일 예배 영상 약 35분) */
+  var K_YTDUR = 'djubo.ytdur.v1';     /* 영상별 길이를 이 기기에 기억 */
+
+  function ytDurMap() { return jget(K_YTDUR, {}) || {}; }
+  function saveYtDur(id, sec) {
+    if (!id || !(sec > 0)) return;
+    var m = ytDurMap();
+    m[id] = Math.round(sec);
+    jset(K_YTDUR, m);
+  }
+
+  /* 실제로 아는 영상 길이 (모르면 0) */
+  function videoDurBasis() {
+    var st = state.shorts;
+    if (st.videoDur && isFinite(st.videoDur) && st.videoDur > 60) return st.videoDur;
+    var id = ytIdOfIt();
+    var saved = id ? (ytDurMap()[id] || 0) : 0;
+    return saved > 60 ? saved : 0;
+  }
+  function estVideoDur() { return videoDurBasis() || MOM_EST_DUR; }
+
+  /* 자막 시간이 없는 구간에 예상 시간을 붙입니다 (자막이 있으면 그대로 둡니다) */
+  function applyEstimates(list) {
+    var st = state.shorts;
+    var hasVideo = !!ytIdOfIt() || !!(st.videoUrl && (st.videoDur || 0) > 60);
+    var dur = estVideoDur();
+    var taken = [], prev = -1, anyEst = false;
+    var gap = Math.max(45, Number(st.momentDur) || 45);
+    (list || []).forEach(function (m, i) {
+      if (m.rawStart === undefined) m.rawStart = (m.start == null ? null : m.start);
+      if (m.rawStart != null) {
+        m.start = m.rawStart; m.est = false;
+        taken.push(m.start);
+        if (m.start > prev) prev = m.start;
+        return;
+      }
+      if (!hasVideo) { m.start = null; m.est = false; return; }
+      var f = MOM_ROLE_FRAC[m.role];
+      if (f == null) f = (list.length > 1) ? 0.14 + 0.72 * (i / (list.length - 1)) : 0.38;
+      var t = Math.round(dur * f / 15) * 15;
+      var guard = 0;
+      while (guard < 60 && (t < prev + gap || taken.some(function (x) { return Math.abs(x - t) < gap; }))) {
+        t += 15; guard++;
+      }
+      var lim = Math.max(0, dur - Math.max(60, Number(st.momentDur) || 45));
+      if (t > lim) t = Math.max(0, Math.round(lim / 15) * 15);
+      m.start = t; m.est = true; anyEst = true;
+      taken.push(t); prev = t;
+    });
+    return anyEst;
+  }
+
   function ensureMoments(force) {
     var st = state.shorts;
     if (force || !st.moments || !st.moments.length || st.momentsBid !== state.bid) {
       st.moments = window.AUTOCLIP.moments(momentsSource()) || [];
       st.momentsBid = state.bid;
+      st.ytEst = false;
     }
+    st.momentsEst = applyEstimates(st.moments);
     return st.moments;
   }
 
   function momentTimeText(m) {
     var st = state.shorts;
     if (m.start == null) return '원고만 · ' + st.momentDur + '초 설정';
-    var end = window.AUTOCLIP.momentEnd(m, st.momentDur, st.videoDur || 0);
-    return window.JUBO_YT.mmss(m.start) + '~' + window.JUBO_YT.mmss(end) + ' · ' + st.momentDur + '초';
+    var end = window.AUTOCLIP.momentEnd(m, st.momentDur, videoDurBasis());
+    var range = window.JUBO_YT.mmss(m.start) + '~' + window.JUBO_YT.mmss(end);
+    return (m.est ? '예상 구간 · ' : '자막 일치 · ') + range;
+  }
+
+  /* 예상 구간으로 맞춰 둔 이유와 영상 길이 조절 */
+  function estNoteHtml() {
+    var st = state.shorts, id = ytIdOfIt();
+    var known = videoDurBasis();
+    var mins = Math.max(1, Math.round(estVideoDur() / 60));
+    return '<b>📐 자막 타임코드가 아직 없어 <u>예상 구간</u>으로 맞춰 두었습니다</b>' +
+      '<span>카드를 누르면 유튜브 영상이 그 시간부터 바로 열립니다.' +
+      (known ? ' (영상 길이 ' + window.JUBO_YT.mmss(known) + ' 기준)' : '') + '</span>' +
+      '<label class="estdur"><span>영상 길이</span>' +
+      '<input type="number" id="ytDurMin" min="3" max="300" step="1" value="' + mins + '" inputmode="numeric">분' +
+      (known ? '' : ' <i>모르면 그대로 두세요</i>') + '</label>' +
+      (id ? '<span class="estsrc">' + esc(id) + '</span>' : '');
   }
 
   function momentListHtml() {
@@ -1048,9 +1120,9 @@
       return '<span class="hlsent-empty">원고나 설교 요약이 있으면 은혜로운 구간을 찾아 드립니다. 관리자 → 설교에서 원고를 넣거나 [🤖 설교 요약으로 컷 채우기]를 먼저 눌러 보세요.</span>';
     }
     return list.map(function (m, i) {
-      return '<button class="momcard" type="button" data-mom="' + i + '">' +
+      return '<button class="momcard' + (m.est ? ' est' : '') + '" type="button" data-mom="' + i + '">' +
         '<span class="mhead"><b class="mrole r-' + esc(m.role || 'core') + '">' + esc(m.label || '말씀') + '</b>' +
-        '<i class="mtime">' + esc(momentTimeText(m)) + '</i></span>' +
+        '<i class="mtime' + (m.est ? ' est' : '') + '">' + esc(momentTimeText(m)) + '</i></span>' +
         '<p>' + esc(m.text) + '</p>' +
         '<em>' + esc(m.hint || '') + '</em></button>';
     }).join('');
@@ -1067,12 +1139,16 @@
     if (!c.title) c.title = c.hook;
     st.layout = 'autoclip';
     st.preset = 'custom';
-    var msg = '';
+    var msg = '', jump = false;
     if (m.start != null) {
-      var end = window.AUTOCLIP.momentEnd(m, st.momentDur, st.videoDur || 0);
+      var end = window.AUTOCLIP.momentEnd(m, st.momentDur, videoDurBasis());
       st.clip = { start: m.start, end: end };
       st.ytIdx = -1;
-      msg = m.label + ' ' + window.JUBO_YT.mmss(m.start) + '~' + window.JUBO_YT.mmss(end) + ' (' + st.momentDur + '초) 구간과 자막을 넣었습니다';
+      st.ytEst = !!m.est;
+      jump = !!ytIdOfIt();
+      var range = window.JUBO_YT.mmss(m.start) + '~' + window.JUBO_YT.mmss(end);
+      msg = m.label + (m.est ? ' 예상 구간 ' : ' ') + range + ' (' + st.momentDur + '초) ' +
+        (m.est ? '으로 유튜브 영상을 맞췄습니다' : '구간과 자막을 넣었습니다');
     } else if (ytIdOfIt() || st.videoUrl) {
       var s0 = st.clip.start || 0;
       st.clip = { start: s0, end: s0 + st.momentDur };
@@ -1082,7 +1158,18 @@
       msg = m.label + ' 자막을 ' + (idx + 1) + '번 컷에 넣었습니다';
     }
     renderCardView();
+    if (jump) focusYtBox();
     toast(msg);
+  }
+
+  /* 구간을 고르면 9:16 유튜브 플레이어로 화면을 옮겨 바로 재생되게 */
+  function focusYtBox() {
+    var el = $('#ytBox');
+    if (!el) return;
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+    el.classList.add('flash');
+    setTimeout(function () { el.classList.remove('flash'); }, 1800);
   }
 
   /* ─────────── 업로드 도우미 : 제목 3안·설명글·해시태그 (12-08) ─────────── */
@@ -1196,7 +1283,9 @@
         return '<button type="button" data-dur="' + d + '"' + (Number(state.shorts.momentDur) === d ? ' class="on"' : '') + '>' + d + '초</button>';
       }).join('') + '</div>' +
       '<div class="momlist" id="momList">' + momentListHtml() + '</div>' +
-      '<p class="hint">유튜브 자막이나 설교 원고에서 도입·핵심 말씀·결단·기도·초대 구간 3~5곳을 찾아 드립니다. 카드를 누르면 그 구간 시간과 자막이 바로 들어갑니다.</p></div>' +
+      '<div class="momest" id="momEst"></div>' +
+      '<p class="hint">유튜브 자막이나 설교 원고에서 도입·핵심 말씀·결단·기도·초대 구간 3~5곳을 찾아 드립니다. 카드를 누르면 그 구간 시간과 자막이 바로 들어갑니다. ' +
+      '유튜브 주소가 있으면 예상 구간으로 바로 연결되고, [🎬 유튜브 설교에서 원고·요약 자동 채우기]를 실행하면 자막의 정확한 시각으로 맞춰집니다.</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">✨</span>하이라이트 추천</h2>' +
       '<button class="btn mini" id="reHl" type="button">↻ 새로 찾기</button></div>' +
       '<div class="hlsent" id="hlSent"><span class="hlsent-empty">문장을 찾는 중…</span></div>' +
@@ -1400,13 +1489,13 @@
         '<p class="hint" style="margin-top:0">관리자 → <b>기본</b> 탭에 설교 유튜브 주소를 넣으면, 여기서 설교 영상의 추천 구간을 잡아 세로 화면으로 바로 재생할 수 있습니다.</p></div>';
     }
     var hl = st.ytHl || [];
-    var cur = hl[st.ytIdx] || { start: st.clip.start || 0, end: (st.clip.start || 0) + 30 };
+    var cur = hl[st.ytIdx] || { start: st.clip.start || 0, end: st.clip.end || ((st.clip.start || 0) + 30) };
     var chips = hl.map(function (h, i) {
       return '<button class="hlchip' + (i === st.ytIdx ? ' on' : '') + '" type="button" data-hl="' + i + '">' +
         window.JUBO_YT.mmss(h.start) + '~' + window.JUBO_YT.mmss(h.end) + ' · ' + esc((h.title || '').slice(0, 12)) + '</button>';
     }).join('');
     var cap = (st.cuts[0] || {});
-    return '<div class="abox"><h4><span class="ic">🎥</span>설교 영상 연결 <span class="pill">' + window.JUBO_YT.mmss(cur.start) + '~' + window.JUBO_YT.mmss(cur.end) + '</span></h4>' +
+    return '<div class="abox" id="ytBox"><h4><span class="ic">🎥</span>설교 영상 연결 <span class="pill' + (st.ytEst ? ' est' : '') + '">' + (st.ytEst ? '예상 ' : '') + window.JUBO_YT.mmss(cur.start) + '~' + window.JUBO_YT.mmss(cur.end) + '</span></h4>' +
       '<div class="yt9x16">' +
       '<div class="yt9x16-vid"><iframe src="' + esc(window.JUBO_YT.embedUrl(id, cur.start, cur.end, true)) + '" title="설교 영상" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>' +
       '<div class="yt9x16-cap"><b>' + esc(cap.title || (d.sermon && d.sermon.title) || '설교') + '</b><span>' + esc(cap.sub || (d.sermon && d.sermon.passage) || '') + '</span></div>' +
@@ -1414,7 +1503,7 @@
       '<div class="grid2" style="margin-top:8px">' +
       '<label class="fld"><span>시작 (초)</span><input type="number" id="ytStart" min="0" step="1" value="' + Math.round(cur.start) + '"></label>' +
       '<label class="fld"><span>끝 (초)</span><input type="number" id="ytEnd" min="1" step="1" value="' + Math.round(cur.end) + '"></label></div>' +
-      (chips ? '<div class="hlrow">' + chips + '</div>' : '<p class="hint">원고를 자동으로 채우면 설교 핵심 문장이 나온 위치를 추천 구간으로 잡아 줍니다.</p>') +
+      (chips ? '<div class="hlrow">' + chips + '</div>' : '<p class="hint">아래 <b>은혜 구간 추천</b>에서 카드를 누르면 그 시간으로 유튜브 영상이 바로 열립니다. [🎬 유튜브 설교에서 원고·요약 자동 채우기]를 실행하면 자막의 정확한 시각으로 맞춰집니다.</p>') +
       '<div class="row2" style="margin-top:8px"><button class="btn dark" id="ytPlay" type="button">▶ 이 구간 재생</button>' +
       '<button class="btn ghost" id="ytOpen" type="button">🔗 유튜브에서 열기</button></div>' +
       '<p class="hint" style="margin-top:8px">유튜브 영상은 이 화면에서 <b>구간 재생·공유</b>까지 됩니다. <b>파일(MP4/WebM)로 저장</b>하려면 아래 <b>[내 영상]</b>에서 설교 영상 파일을 올려 주세요. (유튜브는 정책상 앱에서 원본을 내려받아 다시 만드는 것을 허용하지 않습니다.)</p>' +
@@ -1511,6 +1600,19 @@
     /* 은혜 구간 추천 (12-08) */
     ensureMoments(false);
     if ($('#momPill')) $('#momPill').textContent = (state.shorts.moments || []).length + '곳';
+    var estBox = $('#momEst');
+    if (estBox) {
+      estBox.innerHTML = state.shorts.momentsEst ? estNoteHtml() : '';
+      estBox.hidden = !state.shorts.momentsEst;
+      var durIn = $('#ytDurMin');
+      if (durIn) durIn.addEventListener('change', function () {
+        var mins = Math.max(3, Math.min(300, Math.round(Number(this.value) || 0)));
+        var id = ytIdOfIt();
+        if (id) saveYtDur(id, mins * 60);
+        renderCardView();
+        toast('영상 길이 ' + mins + '분으로 예상 구간을 다시 맞췄습니다');
+      });
+    }
     $$('#momDur [data-dur]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.shorts.momentDur = Number(btn.dataset.dur) || 45;
@@ -1675,17 +1777,20 @@
       $('#ytStart').addEventListener('change', function () {
         state.shorts.clip.start = Math.max(0, Number(this.value) || 0);
         state.shorts.ytIdx = -1;
+        state.shorts.ytEst = false;
         renderCardView();
       });
       $('#ytEnd').addEventListener('change', function () {
         state.shorts.clip.end = Math.max(1, Number(this.value) || 30);
         state.shorts.ytIdx = -1;
+        state.shorts.ytEst = false;
         renderCardView();
       });
       $$('#view-card [data-hl]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var i = Number(btn.dataset.hl);
           state.shorts.ytIdx = i;
+          state.shorts.ytEst = false;
           state.shorts.clip = { start: state.shorts.ytHl[i].start, end: state.shorts.ytHl[i].end };
           renderCardView();
         });
