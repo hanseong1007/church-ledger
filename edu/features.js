@@ -1006,8 +1006,8 @@ function ledgerBookBody() {
     /* 월말 마지막 부분 — 월계 · 누계 */
     h += '<div class="card" style="padding:12px;margin-top:10px"><div class="tbl-wrap"><table class="tbl led-sum"><tbody>' +
       '<tr><td><b>전월이월금</b></td><td class="num">' + money(carry) + '</td><td class="muted">' + (m === 1 ? '작년도 이월금' : (m - 1) + '월 말 잔액') + '</td></tr>' +
-      '<tr class="hl"><td><b>월계</b></td><td class="num"><b>' + money(inc) + '</b></td><td class="num">지출 ' + money(exp) + ' · 수지 ' + money(inc - exp) + '</td></tr>' +
-      '<tr class="hl2"><td><b>누계</b></td><td class="num"><b>' + money(yearCarry + cumInc) + '</b></td><td class="num">지출 ' + money(cumExp) + ' · 누계 잔액 <b>' + money(yearBal) + '</b></td></tr>' +
+      '<tr class="hl"><td><b>월계</b></td><td class="num">수입 ' + money(inc) + ' · 지출 ' + money(exp) + ' · 수지 ' + money(inc - exp) + '</td><td class="sub">월말 잔액 <b>' + money(endBal) + '</b></td></tr>' +
+      '<tr class="hl2"><td><b>누계</b></td><td class="num">수입 ' + money(yearCarry + cumInc) + ' · 지출 ' + money(cumExp) + '</td><td class="sub">누계 잔액 <b>' + money(yearBal) + '</b></td></tr>' +
       '</tbody></table></div>' +
       '<p class="hint" style="margin:8px 0 0">월계 = 이번 달 수입·지출 합계 · 누계 = 이 해 시작 이월금(' + money(yearCarry) + '원) + 1월~' + m + '월 누적 수입 − 지출입니다.</p></div>';
   }
