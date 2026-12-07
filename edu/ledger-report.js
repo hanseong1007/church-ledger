@@ -39,6 +39,7 @@ function ledCatOf(e) {
 function ledYearEntries() {
   return (S.state.ledger || []).filter(e => e && !e._del && inYear(e) && (e.type === 'in' || e.type === 'out'));
 }
+function ledYearTx() { return ledTx(ledYearEntries()); }
 function ledPeriodEntries() {
   const ym = ledgerState();
   let list = ledYearEntries();
@@ -61,6 +62,86 @@ function ledPct(part, total) {
   return (v % 1 ? v.toFixed(1) : String(v));
 }
 function ledChurch() { return (S.state.settings && S.state.settings.church) || '덕신교회'; }
+
+/* ================= 2-1. 이월금 (해당 연도 1월 1일 시작 잔액) =================
+   장부의 누계·월계·누계는 모두 그 해의 시작 잔액에서 출발합니다.
+   시작 잔액은 ① [작년도 이월금]에 직접 넣은 값 → ② 장부에 적힌 `전년도이월금` 기록 →
+   ③ 앞선 해 장부의 마지막 잔액(자동 계산) 순서로 정합니다.
+   ②·③은 기존 장부를 그대로 보여 주기 위한 것이고, 사용자가 ①을 넣으면 그것이 우선입니다. */
+const LED_CARRY_CATS = ['전년도이월금', '전기이월금', '이월금'];
+function ledIsCarryCat(e) {
+  const c = String((e && e.category) || '').trim();
+  return LED_CARRY_CATS.indexOf(c) >= 0;
+}
+function ledCarryRows() { return (S.state.carries || []).filter(c => c && !c._del); }
+function ledCarryRow(deptId, y) {
+  return ledCarryRows().find(c => Number(c.year) === Number(y) && String(c.deptId || '') === String(deptId || '')) || null;
+}
+/* 한 부서(또는 부서 없이 적은 기록)의 한 해 — 부서 번호를 정확히 맞춰 셉니다 */
+function ledScopeEntries(deptId, y) {
+  const key = String(deptId || '');
+  return (S.state.ledger || []).filter(e => e && !e._del && String(e.deptId || '') === key &&
+    (e.type === 'in' || e.type === 'out') && (!y || recYear(e) === Number(y)));
+}
+function ledCarryEntries(deptId, y) {
+  return ledScopeEntries(deptId, y).filter(ledIsCarryCat);
+}
+function ledDeptNet(deptId, y) {
+  return ledScopeEntries(deptId, y).filter(e => !ledIsCarryCat(e))
+    .reduce((s, e) => s + (e.type === 'in' ? 1 : -1) * (Number(e.amount) || 0), 0);
+}
+function ledCarryInfo(deptId, y) {
+  const ex = ledCarryRow(deptId, y);
+  if (ex) return { amount: Number(ex.amount) || 0, source: 'set', row: ex };
+  const own = ledCarryEntries(deptId, y);
+  if (own.length) return { amount: ledSum(own), source: 'entry' };
+  /* 앞선 해가 있으면 그 해 마지막 잔액을 이어받습니다(기존 장부 그대로 보이게) */
+  const ys = (S.state.ledger || []).filter(e => e && !e._del && String(e.deptId || '') === String(deptId || ''))
+    .map(e => recYear(e)).filter(n => n && n < y);
+  if (!ys.length) return { amount: 0, source: 'none' };
+  let amt = 0;
+  const first = Math.min.apply(null, ys);
+  for (let yy = first; yy < y; yy++) {
+    const exr = ledCarryRow(deptId, yy);
+    if (exr) amt = Number(exr.amount) || 0;
+    else {
+      const cr = ledCarryEntries(deptId, yy);
+      if (cr.length) amt = ledSum(cr);
+    }
+    amt += ledDeptNet(deptId, yy);
+  }
+  return { amount: amt, source: 'auto' };
+}
+/* 이월금 기록은 `이월금`(시작 잔액)으로 한 번만 들어가야 하므로, 거래 목록에서는 빼고 셉니다.
+   그 해에 [작년도 이월금]을 직접 넣었거나 `전년도이월금` 기록이 있으면 둘 다 잔액으로 다룹니다. */
+function ledIsCarryAsBalance(e) {
+  if (!ledIsCarryCat(e)) return false;
+  const src = ledCarryInfo(e.deptId || '', recYear(e)).source;
+  return src === 'entry' || src === 'set';
+}
+/* 거래 목록 — 이월금으로 쓰인 기록은 뺍니다 */
+function ledTx(list) { return (list || []).filter(e => !ledIsCarryAsBalance(e)); }
+/* 이 앱에서 다루는 부서(번호) 목록 — 부서 없이 적은 기록도 한 칸으로 */
+function ledScopeKeys() {
+  const set = {};
+  visibleDepts().forEach(d => { set[String(d.id)] = 1; });
+  (S.state.ledger || []).forEach(e => { if (e && !e._del) set[String(e.deptId || '')] = 1; });
+  ledCarryRows().forEach(c => { set[String(c.deptId || '')] = 1; });
+  return Object.keys(set);
+}
+/* 화면에서 고른 범위(부서 또는 전체)의 그 해 시작 잔액 */
+function ledCarryAmount(deptId, y) {
+  if (deptId) return ledCarryInfo(deptId, y).amount;
+  return ledScopeKeys().reduce((s, k) => s + ledCarryInfo(k, y).amount, 0);
+}
+/* 그 달 1일 이전까지의 잔액 = 시작 이월금 + 1월~전월 누적 */
+function ledOpenBalance(deptId, y, m) {
+  const mk = y + '-' + pad2(m);
+  const before = ledTx((S.state.ledger || []).filter(e => e && !e._del && (!deptId || String(e.deptId || '') === String(deptId)) &&
+    recYear(e) === Number(y) && monthKeyOf(e.date) < mk));
+  const net = before.reduce((s, e) => s + (e.type === 'in' ? 1 : -1) * (Number(e.amount) || 0), 0);
+  return ledCarryAmount(deptId, y) + net;
+}
 
 /* 항목별로 묶고, 정해진 항목 순서 → 금액 큰 순서로 정렬합니다 */
 function ledGroup(list, type) {
@@ -324,9 +405,13 @@ function ledgerYearBody() {
   h += '<p class="hint">결산 수입계 ' + money(s.incT) + '원 · 지출계 ' + money(s.outT) + '원 · 수지 ' + money(s.incT - s.outT) + '원<br>예산 수입계 ' + money(b.incT) + '원 · 지출계 ' + money(b.outT) + '원 · 수지 ' + money(b.incT - b.outT) + '원</p>';
   h += '</div>';
 
-  /* 전년도 이월금 안내 */
+  /* 전년도 이월금 안내 — 다음 해 장부의 시작 잔액으로 바로 넣을 수 있게 */
   if (prev.count) {
-    h += '<div class="banner">' + (y - 1) + '년 잔액은 <b>' + money(carry) + '원</b>입니다. 장부에 <b>전년도이월금</b> 수입으로 기록하면 ' + y + '년 결산에 그대로 반영됩니다.</div>';
+    const nextCarry = ledCarryRow(deptId, ny);
+    h += '<div class="banner">' + (y - 1) + '년 마지막 잔액은 <b>' + money(carry) + '원</b>이고, ' + y + '년 장부의 시작 이월금은 <b>' + money(ledCarryAmount(deptId, y)) + '원</b>입니다.<br>' +
+      y + '년 수입계 − 지출계 = <b>' + money(s.incT - s.outT) + '</b>원이 ' + ny + '년 작년도 이월금이 됩니다.' +
+      (nextCarry ? ' (지금 ' + money(nextCarry.amount) + '원으로 저장되어 있습니다)' : '') +
+      '<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="led-carry-next" data-id="' + esc(deptId) + '" data-v="' + (s.incT - s.outT) + '">📌 ' + ny + '년 작년도 이월금으로 넣기</button></div></div>';
   }
 
   /* 예산 작성 */
@@ -607,6 +692,12 @@ document.addEventListener('click', async function (ev) {
       case 'led-bg-load':
         confirmBox('결산 항목 불러오기', curYear() + '년 결산 항목과 금액을 ' + (curYear() + 1) + '년 예산에 그대로 넣을까요? (이미 있는 항목은 건너뜁니다)', '불러오기', budgetLoadSettlement);
         return;
+      case 'led-carry-next': {
+        const deptId = t.dataset.id || '';
+        const amt = Number(t.dataset.v) || 0;
+        ledCarrySave(deptId, amt, curYear() + 1).catch(e => { console.error(e); toast('이월금을 저장하지 못했습니다', 'err'); });
+        return;
+      }
       case 'led-bg-carry': {
         const s = settlementOf(reportDeptId(), curYear());
         confirmBox('전년도이월금 자동 계산', curYear() + '년 수입계 − 지출계 = ' + money(s.incT - s.outT) + '원을 ' + (curYear() + 1) + '년 예산의 수입 `전년도이월금`으로 넣을까요?', '넣기', budgetCarryOver);

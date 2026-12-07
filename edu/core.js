@@ -227,7 +227,7 @@ function normalizeDeptRefs(includeMe) {
     const t = canonDeptId(rec.deptId);
     if (t !== rec.deptId) { rec.deptId = t; rec.u = Math.max(Number(rec.u) || 0, now); changed++; }
   };
-  ['classes', 'students', 'attendance', 'reports', 'notices', 'feeds', 'events', 'plans', 'planSheets', 'talents', 'talentRules', 'ledger', 'budgets', 'visitors', 'staffRoles'].forEach(key => {
+  ['classes', 'students', 'attendance', 'reports', 'notices', 'feeds', 'events', 'plans', 'planSheets', 'talents', 'talentRules', 'ledger', 'budgets', 'carries', 'visitors', 'staffRoles'].forEach(key => {
     (st[key] || []).forEach(fix);
   });
   /* 반이 옮겨진 학생은 반의 부서를 따라갑니다 */
@@ -255,7 +255,7 @@ function emptyState(seed) {
     roles: seed === false ? [] : JSON.parse(JSON.stringify(DEFAULT_ROLES)),
     departments: seed === false ? [] : JSON.parse(JSON.stringify(DEFAULT_DEPTS)),
     classes: [], students: [], attendance: [], reports: [], notices: [], feeds: [], events: [],
-    plans: [], planSheets: [], talents: [], talentRules: [], ledger: [], budgets: [], years: [], requests: [],
+    plans: [], planSheets: [], talents: [], talentRules: [], ledger: [], budgets: [], carries: [], years: [], requests: [],
     visitors: [], staffRoles: [],
     people: {},
     settings: { church: '덕신교회', title: '부서업무', updatedAt: 0 },
@@ -263,7 +263,7 @@ function emptyState(seed) {
   };
 }
 
-const COLLS = ['roles', 'departments', 'classes', 'students', 'attendance', 'reports', 'notices', 'feeds', 'events', 'plans', 'planSheets', 'talents', 'talentRules', 'ledger', 'budgets', 'requests', 'visitors', 'staffRoles'];
+const COLLS = ['roles', 'departments', 'classes', 'students', 'attendance', 'reports', 'notices', 'feeds', 'events', 'plans', 'planSheets', 'talents', 'talentRules', 'ledger', 'budgets', 'carries', 'requests', 'visitors', 'staffRoles'];
 
 /* ---------------- 앱 상태 ---------------- */
 const S = {
@@ -936,7 +936,7 @@ function availableYears() {
   set[new Date().getFullYear()] = 1;
   set[curYear()] = 1;
   (S.state.years || []).forEach(y => { if (!y || y._del) return; const n = Number(y.year || y); if (n) set[n] = 1; });
-  ['students', 'classes', 'plans', 'planSheets', 'talents', 'ledger', 'reports', 'attendance'].forEach(key => {
+  ['students', 'classes', 'plans', 'planSheets', 'talents', 'ledger', 'budgets', 'carries', 'reports', 'attendance'].forEach(key => {
     (S.state[key] || []).forEach(r => {
       if (!r || r._del) return;
       const y = Number(r.year) || yearOfDate(r.date || r.month);
@@ -956,7 +956,7 @@ function ensureYear(y) {
 }
 function yearHasData(y) {
   y = Number(y);
-  return ['students', 'classes', 'plans', 'planSheets', 'talents', 'ledger', 'reports', 'attendance'].some(key =>
+  return ['students', 'classes', 'plans', 'planSheets', 'talents', 'ledger', 'carries', 'reports', 'attendance'].some(key =>
     (S.state[key] || []).some(r => r && !r._del && (Number(r.year) || yearOfDate(r.date || r.month)) === y));
 }
 function setYear(y) {

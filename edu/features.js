@@ -956,6 +956,11 @@ async function doHwpxImport() {
 function ledgerState() {
   if (!V.ledMonth) V.ledMonth = monthKeyOf((typeof V !== 'undefined' && V.date) || ymd());
   if (V.ledDept === undefined) V.ledDept = '';
+  /* 연도를 바꿔도 그 해의 같은 달을 보여 줍니다(해가 다르면 장부가 비어 보이지 않게) */
+  if (String(V.ledMonth).slice(0, 4) !== String(curYear())) {
+    const mm = Number(String(V.ledMonth).slice(5, 7)) || 1;
+    V.ledMonth = curYear() + '-' + pad2(mm);
+  }
   return V.ledMonth;
 }
 /* 장부 화면 본문 — 화면 틀(제목·모드 탭)은 ledger-report.js 의 ledgerView 가 그립니다 */
@@ -963,37 +968,111 @@ function ledgerBookBody() {
   const ym = ledgerState();
   const depts = visibleDepts();
   if (!depts.length) return '<div class="card">' + emptyBox('🏫', '볼 수 있는 부서가 없습니다') + '</div>';
-  const all = (S.state.ledger || []).filter(e => !e._del && inYear(e));
-  const scopeAll = V.ledDept ? all.filter(e => e.deptId === V.ledDept) : all;
+  const y = curYear(), m = Number(String(ym).slice(5, 7)) || 1;
+  const scopeAll = ledTx((S.state.ledger || []).filter(e => !e._del && inYear(e) && (!V.ledDept || e.deptId === V.ledDept)));
   const list = scopeAll.filter(e => monthKeyOf(e.date) === ym).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const inc = incomeTotal(list), exp = expenseTotal(list);
   const cumInc = incomeTotal(scopeAll.filter(e => monthKeyOf(e.date) <= ym));
   const cumExp = expenseTotal(scopeAll.filter(e => monthKeyOf(e.date) <= ym));
+  const carry = ledOpenBalance(V.ledDept, y, m);          // 전월 이월금(1월이면 작년도 이월금)
+  const yearCarry = ledCarryAmount(V.ledDept, y);           // 이 해 시작 이월금
+  const endBal = carry + inc - exp;                          // 월말 잔액
+  const yearBal = yearCarry + cumInc - cumExp;               // 연초~이번 달 누계 잔액
 
   let h = '<div class="card flat" style="padding:12px">' + monthBar('ledMonth', ym, 'led-month') +
     '<div class="row wrap" style="gap:6px"><button class="chip big ' + (!V.ledDept ? 'coral' : 'gray') + '" data-act="led-dept" data-id="">전체 부서</button>' +
     depts.map(d => '<button class="chip big ' + (d.id === V.ledDept ? 'coral' : 'gray') + '" data-act="led-dept" data-id="' + esc(d.id) + '">' + esc((d.emoji || '') + ' ' + d.name) + '</button>').join('') + '</div></div>';
 
-  h += '<div class="stat-grid" style="margin-bottom:12px"><div class="stat present"><b>' + money(inc) + '</b><span>이번 달 수입</span></div><div class="stat absent"><b>' + money(exp) + '</b><span>이번 달 지출</span></div><div class="stat enroll"><b>' + money(inc - exp) + '</b><span>이번 달 수지</span></div><div class="stat new"><b>' + money(cumInc - cumExp) + '</b><span>누계 잔액</span></div></div>';
+  h += ledCarryCardHtml();
+
+  h += '<div class="stat-grid" style="margin-bottom:12px"><div class="stat present"><b>' + money(inc) + '</b><span>이번 달 수입</span></div><div class="stat absent"><b>' + money(exp) + '</b><span>이번 달 지출</span></div><div class="stat enroll"><b>' + money(inc - exp) + '</b><span>이번 달 수지</span></div><div class="stat new"><b>' + money(yearBal) + '</b><span>누계 잔액</span></div></div>';
 
   h += '<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn mint" data-act="lg-bulk-open">📋 대량 입력</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
 
   if (!list.length) h += '<div class="card">' + emptyBox('💰', '이 달 회계 기록이 없습니다', '수입·지출을 기록하면 주일보고 수입란에 자동으로 연결됩니다') + '</div>';
   else {
     h += '<div class="list">';
+    let run = carry;
     list.forEach(e => {
       const d = deptById(e.deptId) || {};
+      run += (e.type === 'in' ? 1 : -1) * (Number(e.amount) || 0);
       h += '<div class="item led-item"><span class="av" style="background:' + (e.type === 'in' ? '#e7f7ee' : '#fdeaf0') + ';color:' + (e.type === 'in' ? '#2c7d59' : '#c33e5f') + '">' + (e.type === 'in' ? '＋' : '－') + '</span>';
       h += '<span class="tx" data-act="edit-ledger" data-id="' + esc(e.id) + '"><b>' + esc(e.category || (e.type === 'in' ? '수입' : '지출')) + (e.memo ? ' · ' + esc(e.memo) : '') + '</b><span>' + esc(fmtShort(e.date)) + ' · ' + esc(d.name || '공통') + (e.receipt ? ' · 📷 영수증' : '') + '</span></span>';
-      h += '<span class="rt"><b style="color:' + (e.type === 'in' ? '#2c7d59' : '#c33e5f') + '">' + money(e.amount) + '원</b>';
+      h += '<span class="rt"><b style="color:' + (e.type === 'in' ? '#2c7d59' : '#c33e5f') + '">' + money(e.amount) + '원</b><span class="led-bal">누계 ' + money(run) + '원</span>';
       if (e.receipt) h += '<button class="btn sm ghost" data-act="led-receipt" data-id="' + esc(e.id) + '">보기</button>';
       h += '</span></div>';
     });
     h += '</div>';
-    h += '<div class="kv" style="margin-top:10px"><span>수입 합계</span><b>' + money(inc) + '원</b></div><div class="kv"><span>지출 합계</span><b>' + money(exp) + '원</b></div>';
+    /* 월말 마지막 부분 — 월계 · 누계 */
+    h += '<div class="card" style="padding:12px;margin-top:10px"><div class="tbl-wrap"><table class="tbl led-sum"><tbody>' +
+      '<tr><td><b>전월이월금</b></td><td class="num">' + money(carry) + '</td><td class="muted">' + (m === 1 ? '작년도 이월금' : (m - 1) + '월 말 잔액') + '</td></tr>' +
+      '<tr class="hl"><td><b>월계</b></td><td class="num"><b>' + money(inc) + '</b></td><td class="num">지출 ' + money(exp) + ' · 수지 ' + money(inc - exp) + '</td></tr>' +
+      '<tr class="hl2"><td><b>누계</b></td><td class="num"><b>' + money(yearCarry + cumInc) + '</b></td><td class="num">지출 ' + money(cumExp) + ' · 누계 잔액 <b>' + money(yearBal) + '</b></td></tr>' +
+      '</tbody></table></div>' +
+      '<p class="hint" style="margin:8px 0 0">월계 = 이번 달 수입·지출 합계 · 누계 = 이 해 시작 이월금(' + money(yearCarry) + '원) + 1월~' + m + '월 누적 수입 − 지출입니다.</p></div>';
   }
   h += '<p class="muted" style="margin-top:12px">주일보고에는 이 주(일~토)의 <b>수입만</b> 연결됩니다. 지출은 주일보고에 들어가지 않습니다.</p>';
   return h;
+}
+
+/* 연초 이월금 입력 카드 — 부서마다 한 해 시작 잔액을 넣습니다 */
+function ledCarryCardHtml() {
+  const y = curYear();
+  const keys = ledScopeKeys();
+  if (!keys.length) return '';
+  const nameOf = k => k ? ((deptById(k) || {}).name || '지운 부서') : '부서 없음(공통)';
+  let h = '<div class="card flat" style="padding:12px;margin-bottom:10px">' +
+    '<h3 style="margin-bottom:8px">📌 ' + y + '년 작년도 이월금<span class="sp"></span><small>1월 1일 시작 잔액</small></h3>';
+  h += '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>부서</th><th class="num">작년도 이월금</th><th class="num">' + y + '년 누계 잔액</th><th></th></tr></thead><tbody>';
+  keys.forEach(k => {
+    const info = ledCarryInfo(k, y);
+    const net = ledDeptNet(k, y);
+    const bal = info.amount + net;
+    const src = info.source === 'set' ? '' : (info.source === 'entry' ? ' · 장부의 전년도이월금 기록' : (info.source === 'auto' ? ' · 앞선 해 잔액 자동' : ''));
+    h += '<tr><td><b>' + esc(nameOf(k)) + '</b>' + (src ? '<div class="muted" style="font-size:10.5px">' + esc(src.replace(' · ', '')) + '</div>' : '') + '</td>' +
+      '<td class="num"><input class="carry-inp" data-carry="' + esc(k) + '" inputmode="numeric" value="' + money(info.amount) + '" aria-label="' + esc(nameOf(k)) + ' 작년도 이월금"></td>' +
+      '<td class="num"><b>' + money(bal) + '</b></td>' +
+      '<td><button class="btn sm ghost" data-act="led-carry-auto" data-id="' + esc(k) + '">전년도 잔액</button></td></tr>';
+  });
+  h += '</tbody></table></div><p class="hint" style="margin:8px 0 0">이 해 1월의 시작 잔액입니다. 여기에 넣으면 ' +
+    '모든 월계·누계가 이 금액에서 시작합니다. 2월부터는 지난달 실제 잔액이 자동으로 이어집니다. <b>전년도 잔액</b>을 누르면 앞선 해 장부의 마지막 잔액을 넣어 드립니다.</p>';
+  /* 직접 넣은 금액과 장부의 전년도이월금 기록이 다를 때만 알려 줍니다 */
+  const warns = keys.filter(k => {
+    const info = ledCarryInfo(k, y);
+    if (info.source !== 'set') return false;
+    const cr = ledCarryEntries(k, y);
+    return cr.length && Math.abs(ledSum(cr) - info.amount) >= 1;
+  }).map(k => '<div class="kv"><span>전년도이월금 기록 ' + ledCarryEntries(k, y).length + '건 (' + esc(nameOf(k)) + ')</span><b>' + money(ledSum(ledCarryEntries(k, y))) + '원</b></div>');
+  if (warns.length) h += '<div class="banner" style="margin-top:8px">장부에 적힌 <b>전년도이월금</b> 기록과 위에 넣은 금액이 다릅니다. 직접 넣은 금액이 우선이고, 장부의 그 기록은 잔액으로 다시 더하지 않습니다. 그 기록을 지우려면 날짜를 눌러 삭제해 주세요.' + warns.join('') + '</div>';
+  h += '</div>';
+  return h;
+}
+
+/* 이월금 저장 — 숫자만 받아 부서·연도별로 한 줄만 둡니다 */
+async function ledCarrySave(deptId, raw, yearArg) {
+  const y = Number(yearArg) || curYear();
+  const amount = Number(String(raw == null ? '' : raw).replace(/[^0-9-]/g, '')) || 0;
+  const row = ledCarryRow(deptId, y);
+  if (row) {
+    if (Number(row.amount) === amount) return;
+    row.amount = amount; touch(row);
+  } else {
+    S.state.carries = S.state.carries || [];
+    S.state.carries.push({ id: 'cr-' + Crypto.uid(), year: y, deptId: String(deptId || ''), amount: amount, by: S.me.uid, u: Date.now() });
+  }
+  await Sync.save();
+  renderApp();
+  toast(y + '년 작년도 이월금을 ' + money(amount) + '원으로 저장했습니다', 'ok');
+}
+function ledCarryAuto(deptId) {
+  const y = curYear();
+  const prev = ledCarryInfo(deptId, y - 1);
+  const bal = prev.amount + ledDeptNet(deptId, y - 1);
+  const hasPrev = (S.state.ledger || []).some(e => e && !e._del && String(e.deptId || '') === String(deptId || '') && recYear(e) === y - 1);
+  if (!hasPrev) return toast((y - 1) + '년 장부 기록이 없습니다. 금액을 직접 넣어 주세요', 'err');
+  const inp = document.querySelector('[data-carry="' + String(deptId || '').replace(/"/g, '') + '"]');
+  if (inp) inp.value = money(bal);
+  ledCarrySave(deptId, bal);
 }
 
 function ledgerModal(entry, type) {
@@ -1072,7 +1151,10 @@ function saveLedger(id) {
   if (id) {
     const e = (S.state.ledger || []).find(x => x.id === id);
     if (!e) return;
-    Object.assign(e, row); touch(e);
+    Object.assign(e, row);
+    e.year = yearOfDate(row.date) || curYear();      // 날짜를 다른 해로 고치면 그 해 장부로 옮겨집니다
+    touch(e);
+    if (monthKeyOf(e.date) !== ledgerState()) V.ledMonth = monthKeyOf(e.date);
   } else {
     S.state.ledger.push(Object.assign({ id: 'lg-' + Crypto.uid(), year: yearOfDate(row.date) || curYear(), by: S.me.uid, u: Date.now() }, row));
   }
@@ -1309,24 +1391,52 @@ function printWhenReadyScript() {
 
 function printLedger() {
   const ym = ledgerState();
-  const all = (S.state.ledger || []).filter(e => !e._del && monthKeyOf(e.date) === ym && (!V.ledDept || e.deptId === V.ledDept)).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const y = curYear(), m = Number(String(ym).slice(5, 7)) || 1;
+  const scope = V.ledDept || '';
+  const all = ledTx((S.state.ledger || []).filter(e => !e._del && monthKeyOf(e.date) === ym && (!scope || e.deptId === scope))).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const inc = incomeTotal(all), exp = expenseTotal(all);
-  const rows = all.map((e, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(e.date) + '</td><td>' + esc((deptById(e.deptId) || {}).name || '공통') + '</td><td>' + esc(e.category || '') + '</td><td>' + esc(e.memo || '') + '</td><td class="num">' + (e.type === 'in' ? money(e.amount) : '') + '</td><td class="num">' + (e.type === 'out' ? money(e.amount) : '') + '</td></tr>').join('');
-  const recs = all.map((e, i) => ({ e: e, no: i + 1 })).filter(x => x.e.receipt && x.e.receipt.b64);
+  const carry = ledOpenBalance(scope, y, m);                 // 전월(1월이면 작년도) 이월금
+  const yearCarry = ledCarryAmount(scope, y);                  // 이 해 시작 이월금
+  const yearAll = ledTx((S.state.ledger || []).filter(e => !e._del && inYear(e) && (!scope || e.deptId === scope)));
+  const cumInc = incomeTotal(yearAll.filter(e => monthKeyOf(e.date) <= ym));
+  const cumExp = expenseTotal(yearAll.filter(e => monthKeyOf(e.date) <= ym));
+  const endBal = carry + inc - exp;                              // 월말 잔액
+  const yearBal = yearCarry + cumInc - cumExp;                   // 연초~이번 달 누계 잔액
+
+  let run = carry;
+  const rows = all.map((e, i) => {
+    run += (e.type === 'in' ? 1 : -1) * (Number(e.amount) || 0);
+    return '<tr><td class="ctr">' + (i + 2) + '</td><td class="ctr">' + esc(e.date) + '</td><td class="ctr">' + esc((deptById(e.deptId) || {}).name || '공통') + '</td><td>' + esc(e.category || '') + '</td><td>' + esc(e.memo || '') + '</td><td class="num">' + (e.type === 'in' ? money(e.amount) : '') + '</td><td class="num">' + (e.type === 'out' ? money(e.amount) : '') + '</td><td class="num">' + money(run) + '</td></tr>';
+  }).join('');
+  const carryLabel = m === 1 ? '전년도이월금' : '전월이월금';
+  const carryRow = '<tr class="carry"><td class="ctr">1</td><td class="ctr">' + esc(ym + '-01') + '</td><td class="ctr">—</td><td class="b">' + carryLabel + '</td><td>' + esc(m === 1 ? '작년도 이월금' : (m - 1) + '월 말 잔액') + '</td>' +
+    '<td class="num b">' + (carry > 0 ? money(carry) : '') + '</td><td class="num b">' + (carry < 0 ? money(-carry) : '') + '</td><td class="num b">' + money(carry) + '</td></tr>';
+  const recs = all.map((e, i) => ({ e: e, no: i + 2 })).filter(x => x.e.receipt && x.e.receipt.b64);
   const rcv = ledReceiptSection(recs, { title: '첨부 영수증' });
+  const deptLabel = scope ? ((deptById(scope) || {}).name || '') : '전체 부서';
   const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>회계보고</title><style>' +
-    'body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;padding:24px;color:#222}h1{font-size:19px;text-align:center;margin:0 0 4px}h2{font-size:12px;color:#777;text-align:center;margin:0 0 16px;font-weight:600}' +
-    'table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:6px 7px}th{background:#f4f0ec}td.num{text-align:right}tfoot td{font-weight:700;background:#faf7f4}' +
-    '.rcv-notice{font-size:10.5px;color:#666;margin-top:6px;text-align:right}' +
+    '@page{size:A4;margin:12mm 9mm}' +
+    'body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;margin:0;color:#222}h1{font-size:18px;text-align:center;margin:0 0 4px}h2{font-size:11.5px;color:#666;text-align:center;margin:0 0 12px;font-weight:600}' +
+    'table{border-collapse:collapse;width:100%;font-size:10.5px;table-layout:fixed}th,td{border:1px solid #999;padding:4px 5px;height:22px;vertical-align:middle;word-break:break-all}th{background:#f2efeb;font-size:10px}' +
+    'td.num{text-align:right;font-variant-numeric:tabular-nums}td.ctr{text-align:center}td.b{font-weight:800}' +
+    'tr.carry td{background:#f7f4ef;font-weight:800}' +
+    'tr.mtot td{background:#f2f2f2;font-weight:800;border-top:1.2px solid #666}' +
+    'tr.ytot td{background:#fafafa;font-weight:800}' +
+    '.rcv-notice{font-size:10px;color:#666;margin-top:6px;text-align:right}' +
+    '.note{font-size:9.5px;color:#555;margin-top:8px;line-height:1.55}' +
     ledReceiptCss() +
-    '@media print{body{padding:0}}' +
     '</style></head><body><h1>' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 회계보고</h1>' +
-    '<h2>' + esc(monthLabel(ym)) + (V.ledDept ? ' · ' + esc((deptById(V.ledDept) || {}).name || '') : ' · 전체 부서') + '</h2>' +
-    '<table><thead><tr><th>번호</th><th>날짜</th><th>부서</th><th>항목</th><th>내용</th><th>수입</th><th>지출</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" style="text-align:center">기록 없음</td></tr>') + '</tbody>' +
-    '<tfoot><tr><td colspan="5">합계</td><td class="num">' + money(inc) + '</td><td class="num">' + money(exp) + '</td></tr>' +
-    '<tr><td colspan="5">이번 달 수지</td><td class="num" colspan="2">' + money(inc - exp) + '</td></tr></tfoot></table>' +
+    '<h2>' + esc(monthLabel(ym)) + ' · ' + esc(deptLabel) + '</h2>' +
+    '<table><colgroup><col style="width:7%"><col style="width:12%"><col style="width:11%"><col style="width:16%"><col style="width:22%"><col style="width:10.6%"><col style="width:10.6%"><col style="width:10.8%"></colgroup>' +
+    '<thead><tr><th>번호</th><th>날짜</th><th>부서</th><th>항목</th><th>내용</th><th>수입</th><th>지출</th><th>누계</th></tr></thead><tbody>' +
+    carryRow + (rows || '') +
+    '</tbody><tfoot>' +
+    '<tr class="mtot"><td class="ctr" colspan="5">월계</td><td class="num">' + money(inc) + '</td><td class="num">' + money(exp) + '</td><td class="num">' + money(endBal) + '</td></tr>' +
+    '<tr class="ytot"><td class="ctr" colspan="5">누계 (' + y + '년 1~' + m + '월)</td><td class="num">' + money(yearCarry + cumInc) + '</td><td class="num">' + money(cumExp) + '</td><td class="num">' + money(yearBal) + '</td></tr>' +
+    '</tfoot></table>' +
+    '<p class="note">※ 월계 = 이번 달 수입·지출 합계 (당월 수지 ' + (inc - exp >= 0 ? '+' : '−') + money(Math.abs(inc - exp)) + '원). 누계 = ' + y + '년 시작 이월금 ' + money(yearCarry) + '원 + 1월~' + m + '월 누적 수입 − 지출. 1번 줄은 ' + carryLabel + '이며, 누계 칸은 그 줄까지의 잔액입니다.</p>' +
     (recs.length ? '<p class="rcv-notice">📷 첨부 영수증 ' + recs.length + '장을 다음 장에 함께 실었습니다</p>' : '') + rcv +
-    '<p style="font-size:10px;color:#999;text-align:center;margin-top:14px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
+    '<p style="font-size:9px;color:#999;text-align:center;margin-top:14px">' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     printWhenReadyScript() + '</body></html>';
   openPrintPreview(html, { title: '회계보고' });
 }
@@ -1909,7 +2019,12 @@ document.addEventListener('click', async function (ev) {
       case 'hwpx-import': { const n = (V.hwpxPreview || []).filter(x => x.on).length; confirmBox('계획표에 반영', n + '건을 ' + monthLabel(planState()) + ' 계획표에 넣을까요?', '반영', doHwpxImport); return; }
 
       /* --- 회계 --- */
-      case 'led-month': V.ledMonth = shiftMonth(ledgerState(), Number(t.dataset.v)); renderApp(); return;
+      case 'led-month': {
+        const next = shiftMonth(ledgerState(), Number(t.dataset.v));
+        if (String(next).slice(0, 4) !== String(curYear())) return toast(curYear() + '년 장부입니다. 해를 바꾸려면 위의 📅 연도를 눌러 주세요', 'err');
+        V.ledMonth = next; renderApp(); return;
+      }
+      case 'led-carry-auto': ledCarryAuto(t.dataset.id || ''); return;
       case 'led-dept': V.ledDept = t.dataset.id; renderApp(); return;
       case 'new-ledger': ledgerModal(null, t.dataset.type); return;
       case 'lg-bulk-open': lgBulkOpen(t.dataset.type); return;
@@ -2007,6 +2122,11 @@ document.addEventListener('click', async function (ev) {
 document.addEventListener('change', function (ev) {
   const t = ev.target;
   if (!t || !t.dataset) return;
+  /* 작년도 이월금 — 금액을 고치면 그 자리에서 저장합니다 */
+  if (t.dataset.carry !== undefined) {
+    ledCarrySave(t.dataset.carry, t.value).catch(e => { console.error(e); toast((e && e.message) || '이월금을 저장하지 못했습니다', 'err'); });
+    return;
+  }
   if (t.dataset.lgcat !== undefined) {
     const i = Number(t.dataset.lgcat);
     if (!V.lgBulk || !V.lgBulk.rows[i]) return;
