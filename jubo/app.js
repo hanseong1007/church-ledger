@@ -6,7 +6,7 @@
   'use strict';
 
   /* ─────────── 상수 ─────────── */
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.2.0';
   /* 덕신교회 통합포털 계정 확인용(금전출납부 서버). 관리자 로그인에만 씁니다. */
   var LEDGER_URL = 'https://script.google.com/macros/s/AKfycbwyS5AWgCcTvLmvIHcpI_r_AoBE8Xx_mSvz_q_KJyg0nuyqHBP_xBJdhS1V1-F2kaHR/exec';
   var K_DATA = 'djubo.data.v1';
@@ -35,7 +35,11 @@
       preset: 'classic', layout: 'classic', anim: 'fade',
       hl: [], hlCut: 1, hlMsg: '',
       refPalette: null, refName: '', refMsg: '', refColor: '#6f7686', refBusy: false,
-      coverTitle: '', coverBlob: null, metaKind: 'youtube'
+      coverTitle: '', coverBlob: null, metaKind: 'youtube',
+      /* 자막 꾸미기·워터마크·은혜 구간 (12-08) */
+      subSize: 'normal', subPos: 'bottom', subBox: 'shadow', wm: true, wmSub: true,
+      moments: [], momentDur: 45, momentMsg: '', segments: [],
+      evPreset: 'friend', evRatio: '1x1', evMsg: '', evText: ''
     },
     ocr: { cache: {}, busy: false, report: null, raw: '', msg: '' },
     yt: { msg: '', color: '#6f7686' },
@@ -277,11 +281,13 @@
       '</div>' +
       '<div class="cover-actions">' +
       '<button class="cbtn gold" data-act="share" type="button">📤 주보 공유</button>' +
+      '<button class="cbtn ev" data-act="ev" type="button">💌 카톡전도</button>' +
       '<button class="cbtn" data-act="sermon" type="button">📖 설교 요약·나눔</button>' +
       '</div>';
     $$('#cover [data-act]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (btn.dataset.act === 'share') openShare();
+        else if (btn.dataset.act === 'ev') openEvangelize();
         else setTab('sermon');
       });
     });
@@ -449,11 +455,13 @@
     var ch = state.data.church || {};
     $('#endbar').innerHTML =
       '<div class="row"><button class="btn primary" id="endShare" type="button">📤 주보 공유</button>' +
+      '<button class="btn" id="endEv" type="button">💌 카톡전도</button>' +
       '<button class="btn" id="endSermon" type="button">📖 설교·나눔</button></div>' +
       '<a class="portal" href="../portal/">🏠 통합포털로 돌아가기</a>' +
       '<p class="foot">' + esc(ch.full || '덕신교회') + ' · ' + esc(ch.pastor || '') + '<br>' +
       '교인 공유용 · 주보는 주일마다 새로 올라갑니다</p>';
     $('#endShare').addEventListener('click', openShare);
+    if ($('#endEv')) $('#endEv').addEventListener('click', openEvangelize);
     $('#endSermon').addEventListener('click', function () { setTab('sermon'); });
   }
 
@@ -541,6 +549,293 @@
   function closeShare() {
     $('#shareWrap').hidden = true;
     document.body.style.overflow = '';
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     카톡전도 (12-08) — 멘트 4종 · 초대 카드 이미지 · ?evangelize=1 페이지
+     ══════════════════════════════════════════════════════════════════ */
+  var EV_PRESETS = [
+    { key: 'friend', label: '지인·친구 안부형', emoji: '🙂', sub: '오랜만에 안부와 함께' },
+    { key: 'comfort', label: '위로·힘이 되는 말씀형', emoji: '🤍', sub: '지친 마음에 조용히' },
+    { key: 'invite', label: '예배·새가족 초대형', emoji: '⛪', sub: '처음 오는 분께' },
+    { key: 'grace', label: '은혜 나눔형', emoji: '✨', sub: '말씀의 은혜를 나누고 싶을 때' }
+  ];
+
+  function evBaseUrl() {
+    return location.origin + location.pathname.replace(/index\.html$/, '');
+  }
+
+  /* 지인이 누르는 전도 전용 주소 (관리자·주보 메뉴 대신 초대 화면) */
+  function evLink(id) {
+    var base = evBaseUrl();
+    return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'evangelize=1&id=' + encodeURIComponent(id || bulletin().id || '');
+  }
+
+  function evVerse() {
+    var b = bulletin(), s = b.sermon || {};
+    var vs = state.data.verses || [];
+    var book = String(s.passage || '').split(/[\s,:]/)[0];
+    for (var i = 0; i < vs.length; i++) {
+      if (book && String(vs[i].ref || '').indexOf(book) === 0) return vs[i];
+    }
+    return vs[0] || { ref: s.passage || '', text: '' };
+  }
+
+  function evFirstSentence(t) {
+    var m = String(t || '').match(/^[^.?!。]{10,140}[.?!。]/);
+    return m ? m[0] : String(t || '').slice(0, 130);
+  }
+
+  function evTimes(b) {
+    return ((b.info && b.info.times) || []).slice(0, 4);
+  }
+
+  function evMessage(kind) {
+    var b = bulletin(), s = b.sermon || {}, ch = state.data.church || {};
+    var v = evVerse();
+    var title = s.title || '이번 주 말씀';
+    var pass = s.passage || '';
+    var link = evLink(b.id);
+    var short = evFirstSentence((s.summary || [])[0] || '');
+    var pts = (s.points || []).slice(0, 2);
+    var times = evTimes(b).slice(0, 2).map(function (t) { return t.label + ' ' + t.time; });
+    var worship = times.length ? times.join(' · ') : '주일예배 1부 오전 9:00 · 2부 오전 11:00';
+    var verseLine = v.ref ? '📖 ' + v.ref + '\n“' + v.text + '”' : '📖 ' + pass;
+
+    if (kind === 'comfort') {
+      return '힘든 하루 보내고 계신가요? 오늘 이 말씀이 문득 생각났습니다.\n\n' +
+        verseLine + '\n\n' +
+        (short ? short + '\n\n' : '') +
+        '‘' + title + '’ — 이 말씀에 오늘 하루가 감싸이길 바랍니다.\n' +
+        link;
+    }
+    if (kind === 'invite') {
+      return '이번 주일, 함께 예배드리면 좋겠습니다 😊\n\n' +
+        '[' + (b.season || '주일예배') + '] ' + (b.dateLong || b.dateLabel || '') + '\n' +
+        '설교 · ' + title + (pass ? ' (' + pass + ')' : '') + '\n\n' +
+        '⛪ ' + (ch.full || ch.name || '덕신교회') + '\n' +
+        worship + '\n' +
+        (ch.addr ? ch.addr + '\n' : '') + '\n' +
+        '처음 오셔도 어색하지 않게 안내해 드릴게요. 편하게 오세요!\n' +
+        link;
+    }
+    if (kind === 'grace') {
+      return '오늘 말씀 나눔이 있어서 보냅니다.\n\n' +
+        verseLine + '\n\n' +
+        (short ? short + '\n' : '') +
+        (pts.length ? '\n' + pts.map(function (p) { return '▸ ' + p.title + ' — ' + p.text; }).join('\n') + '\n' : '') +
+        '\n은혜가 되면 가까운 분께도 전해 주세요 :)\n' + link;
+    }
+    return '안녕하세요 🙂 요즘 잘 지내시죠?\n' +
+      '오늘 덕신교회에서 나눈 말씀이 마음에 남아서 살짝 보내 봅니다.\n\n' +
+      verseLine + '\n\n' +
+      (short ? short + '\n\n' : '') +
+      (pass ? '‘' + title + '’ — ' + pass + ' 말씀으로 드린 주일 설교였습니다.\n' : '') +
+      '바쁘시면 잠깐만 읽어 보세요. 마음에 닿으면 좋겠습니다.\n' +
+      link;
+  }
+
+  function openEvangelize() {
+    state.shorts.evText = evMessage(state.shorts.evPreset);
+    $('#evWrap').hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderEvBody();
+  }
+  function closeEvangelize() {
+    $('#evWrap').hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  function paintEvCard() {
+    var cv = $('#evCanvas');
+    if (!cv) return;
+    var b = bulletin(), s = b.sermon || {};
+    window.SHORTS.drawInviteCard(cv, {
+      ratio: state.shorts.evRatio,
+      theme: 'navy',
+      church: state.data.church,
+      sermon: s,
+      verse: evVerse(),
+      season: b.season,
+      summary: evFirstSentence((s.summary || [])[0] || ''),
+      times: evTimes(b).slice(0, 3),
+      greeting: '이 말씀이 오늘 마음에 닿았다면',
+      url: 'deoksin-church.pages.dev/jubo'
+    });
+  }
+
+  function renderEvBody() {
+    var box = $('#evBody');
+    if (!box) return;
+    var st = state.shorts;
+    if (!st.evText) st.evText = evMessage(st.evPreset);
+    box.innerHTML =
+      '<div class="evpresets" id="evPresets">' + EV_PRESETS.map(function (p) {
+        return '<button class="evpreset' + (st.evPreset === p.key ? ' on' : '') + '" type="button" data-evp="' + p.key + '">' +
+          '<span>' + p.emoji + '</span><b>' + esc(p.label) + '</b><i>' + esc(p.sub) + '</i></button>';
+      }).join('') + '</div>' +
+      '<label class="field-mini" style="margin-top:10px"><span>보낼 멘트 · 고쳐도 됩니다</span>' +
+      '<textarea id="evText" rows="7" style="font-size:12.8px;line-height:1.6">' + esc(st.evText) + '</textarea></label>' +
+      '<div class="row2"><button class="btn primary" id="evCopy" type="button">📋 멘트+링크 복사</button>' +
+      '<button class="btn dark" id="evShare" type="button">📤 바로 공유하기</button></div>' +
+      '<div class="evcardbox"><div class="evcard-h"><b>💌 말씀·초대 카드</b><span class="pill" id="evRatioPill">' + (st.evRatio === '1x1' ? '1:1 정사각' : '9:16 세로') + '</span></div>' +
+      '<div class="evratios" id="evRatios">' +
+      '<button type="button" data-evratio="1x1"' + (st.evRatio === '1x1' ? ' class="on"' : '') + '>1:1 정사각</button>' +
+      '<button type="button" data-evratio="9x16"' + (st.evRatio === '9x16' ? ' class="on"' : '') + '>9:16 세로</button></div>' +
+      '<div class="canvas-hold' + (st.evRatio === '1x1' ? '' : ' vertical') + '"><canvas id="evCanvas"></canvas></div>' +
+      '<div class="row2"><button class="btn primary" id="evSave" type="button">📥 이미지 저장</button>' +
+      '<button class="btn" id="evShareImg" type="button">📲 이미지 공유</button></div>' +
+      '<p class="hint">카톡에 사진으로 보내거나 상태 메시지·인스타 스토리에 올려 보세요.</p></div>' +
+      '<div class="evlink"><b>전도 링크</b><button class="btn mini" id="evLinkCopy" type="button">복사</button>' +
+      '<span>' + esc(evLink()) + '</span></div>' +
+      '<p class="hint">링크를 누른 분에게는 주보·관리자 메뉴 없이 <b>초대 인사 + 오늘의 말씀 + 1분 설교 요약 + 예배시간·위치</b>만 깔끔하게 열립니다.</p>';
+
+    paintEvCard();
+
+    $$('#evPresets [data-evp]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        st.evPreset = btn.dataset.evp;
+        st.evText = evMessage(st.evPreset);
+        $$('#evPresets [data-evp]').forEach(function (x) { x.classList.toggle('on', x === btn); });
+        var ta = $('#evText');
+        if (ta) ta.value = st.evText;
+      });
+    });
+    var ta = $('#evText');
+    if (ta) ta.addEventListener('input', function () { st.evText = ta.value; });
+
+    $('#evCopy').addEventListener('click', function () {
+      copyText(st.evText || evMessage(st.evPreset)).then(function (ok) {
+        toast(ok ? '멘트를 복사했습니다 · 카톡에 붙여 넣으세요' : '복사하지 못했습니다');
+      });
+    });
+    $('#evShare').addEventListener('click', function () {
+      var txt = st.evText || evMessage(st.evPreset);
+      if (navigator.share) navigator.share({ title: '덕신교회 ' + (bulletin().season || '주일예배'), text: txt }).catch(function () {});
+      else copyText(txt).then(function (ok) { toast(ok ? '복사했습니다 · 카톡에 붙여 넣으세요' : '복사하지 못했습니다'); });
+    });
+    $$('#evRatios [data-evratio]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        st.evRatio = btn.dataset.evratio === '9x16' ? '9x16' : '1x1';
+        renderEvBody();
+      });
+    });
+    $('#evLinkCopy').addEventListener('click', function () {
+      copyText(evLink()).then(function (ok) { toast(ok ? '전도 링크를 복사했습니다' : '복사하지 못했습니다'); });
+    });
+    $('#evSave').addEventListener('click', function () {
+      var cv = $('#evCanvas');
+      if (!cv) return;
+      cv.toBlob(function (blob) {
+        if (!blob) return toast('그림을 만들지 못했습니다');
+        download(blob, '덕신교회-전도카드-' + (bulletin().date || '') + '.png');
+        toast('전도 카드를 저장했습니다');
+      }, 'image/png');
+    });
+    $('#evShareImg').addEventListener('click', function () {
+      var cv = $('#evCanvas');
+      if (!cv) return;
+      cv.toBlob(function (blob) {
+        if (!blob) return;
+        var f = new File([blob], '덕신교회-전도카드.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: '덕신교회 전도 카드', text: evLink() }).catch(function () {});
+        } else {
+          download(blob, '덕신교회-전도카드.png');
+          toast('공유를 지원하지 않아 저장했습니다');
+        }
+      }, 'image/png');
+    });
+  }
+
+  /* ?evangelize=1&id=... — 지인이 링크로 열었을 때 보는 전도 전용 화면 */
+  function renderEvangelizePage(id) {
+    if (id && state.data.bulletins.some(function (x) { return x.id === id; })) state.bid = id;
+    var b = bulletin(), s = b.sermon || {}, ch = state.data.church || {};
+    var v = evVerse();
+    var times = evTimes(b);
+    var page = $('#evPage');
+    if (!page) return;
+    document.body.classList.add('ev-mode');
+    document.body.setAttribute('data-tab', 'ev');
+    page.hidden = false;
+    page.innerHTML =
+      '<header class="evtop"><span class="evtop-brand">덕신교회</span>' +
+      '<a class="evtop-all" href="./">전체 주보 보기 →</a></header>' +
+      '<div class="evhero">' +
+      '<span class="evkick">✦ ' + esc(b.season || '주일예배') + ' · ' + esc(b.dateLong || b.dateLabel || '') + '</span>' +
+      '<h1>이 말씀 한 조각,<br>함께 나누고 싶었습니다</h1>' +
+      '<p class="evlead">바쁜 하루 중에 잠깐 멈춰 읽어 보세요. 오늘 덕신교회가 나눈 말씀입니다.</p>' +
+      '</div>' +
+      '<div class="evverse">' +
+      '<div class="evverse-ref">' + esc(v.ref || s.passage || '') + '</div>' +
+      '<p class="evverse-text">' + esc(v.text || '') + '</p>' +
+      '<div class="evverse-rule"></div>' +
+      '<div class="evverse-title">' + esc(s.title || '') + '<span>' + esc(s.passage || '') + '</span></div>' +
+      '</div>' +
+      '<section class="evblk"><h2>📖 1분 설교 요약</h2>' +
+      (s.summary || []).map(function (p) { return '<p class="evpara">' + esc(p) + '</p>'; }).join('') +
+      ((s.points || []).length ? '<div class="evpoints">' + s.points.map(function (p, i) {
+        return '<div class="evpt"><span>' + (i + 1) + '</span><div><b>' + esc(p.title) + '</b><p>' + esc(p.text) + '</p></div></div>';
+      }).join('') + '</div>' : '') +
+      '</section>' +
+      '<section class="evblk"><h2>⛪ 예배 시간 · 오시는 길</h2>' +
+      '<div class="evtimes">' + times.map(function (t) {
+        return '<div class="evtime"><span>' + esc(t.label) + '</span><b>' + esc(t.time) + '</b></div>';
+      }).join('') + '</div>' +
+      '<dl class="evinfo"><dt>교회</dt><dd>' + esc(ch.full || ch.name || '덕신교회') + '</dd>' +
+      '<dt>주소</dt><dd>' + esc(ch.addr || '') + '</dd>' +
+      '<dt>전화</dt><dd><a href="tel:' + esc(num(ch.tel)) + '">' + esc(ch.tel || '') + '</a></dd></dl>' +
+      '<div class="evmaps">' +
+      '<a class="tag gold" href="https://map.naver.com/p/search/' + encodeURIComponent(ch.mapQuery || '') + '" target="_blank" rel="noopener">🗺️ 네이버지도</a>' +
+      '<a class="tag" href="https://map.kakao.com/?q=' + encodeURIComponent(ch.mapQuery || '') + '" target="_blank" rel="noopener">📍 카카오맵</a>' +
+      '</div></section>' +
+      '<section class="evblk"><h2>🖼️ 오늘의 말씀 카드</h2>' +
+      '<div class="canvas-hold"><canvas id="evPageCanvas" width="1080" height="1350"></canvas></div>' +
+      '<div class="row2"><button class="btn primary" id="evPageSave" type="button">📥 카드 저장</button>' +
+      '<button class="btn" id="evPageShare" type="button">📲 카드 공유</button></div></section>' +
+      '<div class="evacts">' +
+      '<button class="btn dark wide" id="evPageShareText" type="button">💌 이 말씀 카톡으로 나누기</button>' +
+      '<a class="btn primary wide" href="./">📰 전체 주보 보기</a>' +
+      '</div>' +
+      '<p class="evfoot">' + esc(ch.full || '덕신교회') + ' · ' + esc(ch.pastor || '') + '<br>' +
+      '이 화면은 교인·지인을 초대하려고 만든 전도용 페이지입니다.</p>';
+
+    /* 카드 그리기 */
+    var cv = $('#evPageCanvas');
+    if (cv) {
+      window.SHORTS.drawVerseCard(cv, {
+        text: v.text, ref: v.ref, tag: v.tag || '', theme: 'navy',
+        churchName: ch.name || '덕신교회', dateLabel: b.dateLabel || ''
+      });
+    }
+    var save = $('#evPageSave');
+    if (save) save.addEventListener('click', function () {
+      cv.toBlob(function (blob) {
+        if (!blob) return;
+        download(blob, '덕신교회-말씀카드-' + (b.date || '') + '.png');
+        toast('말씀카드를 저장했습니다');
+      }, 'image/png');
+    });
+    var shareImg = $('#evPageShare');
+    if (shareImg) shareImg.addEventListener('click', function () {
+      cv.toBlob(function (blob) {
+        if (!blob) return;
+        var f = new File([blob], '덕신교회-말씀카드.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: '덕신교회 말씀카드' }).catch(function () {});
+        } else {
+          download(blob, '덕신교회-말씀카드.png');
+          toast('공유를 지원하지 않아 저장했습니다');
+        }
+      }, 'image/png');
+    });
+    var shareTxt = $('#evPageShareText');
+    if (shareTxt) shareTxt.addEventListener('click', function () {
+      var txt = evMessage('friend');
+      if (navigator.share) navigator.share({ title: '덕신교회 ' + (b.season || '주일예배'), text: txt }).catch(function () {});
+      else copyText(txt).then(function (ok) { toast(ok ? '멘트를 복사했습니다' : '복사하지 못했습니다'); });
+    });
   }
 
   function renderSermon() {
@@ -701,6 +996,127 @@
     });
   }
 
+  /* ─────────── 자막 꾸미기 · 워터마크 (12-08) ─────────── */
+  function shortOpts() {
+    var st = state.shorts, b = bulletin(), s = (b && b.sermon) || {};
+    return {
+      subScale: st.subSize === 'small' ? 0.84 : st.subSize === 'large' ? 1.2 : 1,
+      subPos: st.subPos || 'bottom',
+      subBox: st.subBox || 'shadow',
+      wm: !!st.wm,
+      wmSub: !!st.wmSub,
+      wmLine: [(s.title || ''), String(s.passage || '').split(',')[0]].filter(Boolean).join(' · ')
+    };
+  }
+  function paintShort(cv, o) { window.SHORTS.drawCut(cv, Object.assign({}, o, shortOpts())); }
+  function paintClip(ctx, o) { window.SHORTS.drawVideoFrame(ctx, 1080, 1920, Object.assign({}, o, shortOpts())); }
+
+  /* ─────────── 은혜 구간 다중 추천 (12-08) ─────────── */
+  function momentsSource() {
+    var b = bulletin(), d = state.draft || b;
+    var sm = (d && d.sermon) || {};
+    return {
+      segments: state.shorts.segments || [],
+      sermon: {
+        summary: sm.summary || [], points: sm.points || [],
+        manuscript: sm.manuscript || state.manuscript || '',
+        prayer: sm.prayer || ''
+      }
+    };
+  }
+
+  function ensureMoments(force) {
+    var st = state.shorts;
+    if (force || !st.moments || !st.moments.length || st.momentsBid !== state.bid) {
+      st.moments = window.AUTOCLIP.moments(momentsSource()) || [];
+      st.momentsBid = state.bid;
+    }
+    return st.moments;
+  }
+
+  function momentTimeText(m) {
+    var st = state.shorts;
+    if (m.start == null) return '원고만 · ' + st.momentDur + '초 설정';
+    var end = window.AUTOCLIP.momentEnd(m, st.momentDur, st.videoDur || 0);
+    return window.JUBO_YT.mmss(m.start) + '~' + window.JUBO_YT.mmss(end) + ' · ' + st.momentDur + '초';
+  }
+
+  function momentListHtml() {
+    var st = state.shorts;
+    var list = ensureMoments(false);
+    if (!list.length) {
+      return '<span class="hlsent-empty">원고나 설교 요약이 있으면 은혜로운 구간을 찾아 드립니다. 관리자 → 설교에서 원고를 넣거나 [🤖 설교 요약으로 컷 채우기]를 먼저 눌러 보세요.</span>';
+    }
+    return list.map(function (m, i) {
+      return '<button class="momcard" type="button" data-mom="' + i + '">' +
+        '<span class="mhead"><b class="mrole r-' + esc(m.role || 'core') + '">' + esc(m.label || '말씀') + '</b>' +
+        '<i class="mtime">' + esc(momentTimeText(m)) + '</i></span>' +
+        '<p>' + esc(m.text) + '</p>' +
+        '<em>' + esc(m.hint || '') + '</em></button>';
+    }).join('');
+  }
+
+  function applyMoment(i) {
+    var st = state.shorts, m = (st.moments || [])[i];
+    if (!m) return;
+    var idx = Math.max(0, Math.min(st.cuts.length - 1, Number(st.hlCut) || 0));
+    var c = st.cuts[idx];
+    if (!c) return;
+    c.hook = m.hook || window.AUTOCLIP.hookOf(m.text);
+    c.sub = m.text;
+    if (!c.title) c.title = c.hook;
+    st.layout = 'autoclip';
+    st.preset = 'custom';
+    var msg = '';
+    if (m.start != null) {
+      var end = window.AUTOCLIP.momentEnd(m, st.momentDur, st.videoDur || 0);
+      st.clip = { start: m.start, end: end };
+      st.ytIdx = -1;
+      msg = m.label + ' ' + window.JUBO_YT.mmss(m.start) + '~' + window.JUBO_YT.mmss(end) + ' (' + st.momentDur + '초) 구간과 자막을 넣었습니다';
+    } else if (ytIdOfIt() || st.videoUrl) {
+      var s0 = st.clip.start || 0;
+      st.clip = { start: s0, end: s0 + st.momentDur };
+      st.ytIdx = -1;
+      msg = m.label + ' 자막을 넣고 구간 길이를 ' + st.momentDur + '초로 맞췄습니다';
+    } else {
+      msg = m.label + ' 자막을 ' + (idx + 1) + '번 컷에 넣었습니다';
+    }
+    renderCardView();
+    toast(msg);
+  }
+
+  /* ─────────── 업로드 도우미 : 제목 3안·설명글·해시태그 (12-08) ─────────── */
+  function upKit() {
+    var b = bulletin(), d = state.draft || b;
+    var sm = (d && d.sermon) || b.sermon || {};
+    var c0 = state.shorts.cuts[0] || {};
+    var m0 = (state.shorts.moments || [])[0] || {};
+    return window.AUTOCLIP.uploadKit({
+      sermon: sm, church: state.data.church, season: b.season, dateLabel: b.dateLabel,
+      hook: c0.hook || m0.hook || c0.title || '', url: shareUrl()
+    });
+  }
+
+  function paintUploadKit() {
+    var box = $('#upList');
+    if (!box) return;
+    var kit = upKit();
+    state.shorts.upKit = kit;
+    box.innerHTML = kit.titles.map(function (t, i) {
+      return '<div class="upitem"><span class="upno">' + (i + 1) + '안</span><b>' + esc(t) + '</b>' +
+        '<button class="btn mini" type="button" data-uptitle="' + i + '">복사</button></div>';
+    }).join('');
+    var desc = $('#upDesc');
+    if (desc) desc.textContent = kit.description;
+    $$('#upList [data-uptitle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        copyText(kit.titles[Number(btn.dataset.uptitle)] || '').then(function (ok) {
+          toast(ok ? '제목을 복사했습니다 · 붙여 넣으세요' : '복사하지 못했습니다');
+        });
+      });
+    });
+  }
+
   function metaText(kind) {
     var b = bulletin(), d = state.draft || b;
     var sm = (d && d.sermon) || b.sermon || {};
@@ -773,6 +1189,12 @@
       '<div class="cutlist" id="cutList"></div>' +
       '<p class="hint" style="margin-top:8px">유튜브 주소를 넣고 원고를 자동으로 채우면, 요약·핵심 포인트에서 숏츠 3~5컷 문구가 함께 만들어집니다.</p>' +
       '</div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">🎯</span>은혜 구간 추천</h2><span class="pill" id="momPill">' + (state.shorts.moments ? state.shorts.moments.length : 0) + '곳</span></div>' +
+      '<div class="durseg" id="momDur">' + [30, 45, 60].map(function (d) {
+        return '<button type="button" data-dur="' + d + '"' + (Number(state.shorts.momentDur) === d ? ' class="on"' : '') + '>' + d + '초</button>';
+      }).join('') + '</div>' +
+      '<div class="momlist" id="momList">' + momentListHtml() + '</div>' +
+      '<p class="hint">유튜브 자막이나 설교 원고에서 도입·핵심 말씀·결단·기도·초대 구간 3~5곳을 찾아 드립니다. 카드를 누르면 그 구간 시간과 자막이 바로 들어갑니다.</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">✨</span>하이라이트 추천</h2>' +
       '<button class="btn mini" id="reHl" type="button">↻ 새로 찾기</button></div>' +
       '<div class="hlsent" id="hlSent"><span class="hlsent-empty">문장을 찾는 중…</span></div>' +
@@ -821,6 +1243,26 @@
         return '<button class="theme' + (state.shorts.theme === k ? ' on' : '') + '" type="button" data-theme="' + k + '">' +
           '<i style="background:linear-gradient(160deg,' + th.bg[0] + ',' + th.bg[1] + ')"></i>' + esc(th.name) + '</button>';
       }).join('') + '</div></div>' +
+      '<div class="row2"><label class="field-mini"><span>자막 크기</span><select id="shortSubSize">' +
+      '<option value="small"' + (state.shorts.subSize === 'small' ? ' selected' : '') + '>작게</option>' +
+      '<option value="normal"' + (state.shorts.subSize === 'normal' ? ' selected' : '') + '>보통</option>' +
+      '<option value="large"' + (state.shorts.subSize === 'large' ? ' selected' : '') + '>크게</option>' +
+      '</select></label>' +
+      '<label class="field-mini"><span>자막 위치</span><select id="shortSubPos">' +
+      '<option value="bottom"' + (state.shorts.subPos === 'bottom' ? ' selected' : '') + '>하단 (기본)</option>' +
+      '<option value="mid"' + (state.shorts.subPos === 'mid' ? ' selected' : '') + '>가운데</option>' +
+      '<option value="top"' + (state.shorts.subPos === 'top' ? ' selected' : '') + '>상단 (제목은 아래로)</option>' +
+      '</select></label></div>' +
+      '<div class="row2"><label class="field-mini"><span>자막 배경</span><select id="shortSubBox">' +
+      '<option value="shadow"' + (state.shorts.subBox === 'shadow' ? ' selected' : '') + '>그림자</option>' +
+      '<option value="box"' + (state.shorts.subBox === 'box' ? ' selected' : '') + '>반투명 박스</option>' +
+      '<option value="outline"' + (state.shorts.subBox === 'outline' ? ' selected' : '') + '>뜨렷한 외곽선</option>' +
+      '</select></label>' +
+      '<label class="field-mini"><span>워터마크</span><select id="shortWm">' +
+      '<option value="full"' + (state.shorts.wm && state.shorts.wmSub ? ' selected' : '') + '>덕신교회 + 제목·본문</option>' +
+      '<option value="name"' + (state.shorts.wm && !state.shorts.wmSub ? ' selected' : '') + '>덕신교회만</option>' +
+      '<option value="off"' + (!state.shorts.wm ? ' selected' : '') + '>끄기</option>' +
+      '</select></label></div>' +
       '<div class="row2"><label class="field-mini"><span>자막 스타일</span><select id="shortStyle">' +
       '<option value="bold"' + (state.shorts.style === 'bold' ? ' selected' : '') + '>굵은 흰 글씨</option>' +
       '<option value="gold"' + (state.shorts.style === 'gold' ? ' selected' : '') + '>골드 강조</option>' +
@@ -868,6 +1310,13 @@
       '<div class="row2"><button class="btn primary" id="saveCover" type="button">⬇ 커버 PNG 저장</button>' +
       '<button class="btn" id="shareCover" type="button">📲 커버 공유</button></div>' +
       '<p class="card-note">지금 고른 테마·제목·본문이 그대로 담깁니다. 유튜브 쇼츠·릴스 썸네일로 바로 쓰세요.</p></div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">📤</span>업로드 도우미</h2><span class="pill">제목 3안</span></div>' +
+      '<div class="uplist" id="upList"></div>' +
+      '<p class="hint" style="margin:10px 0 4px"><b>설명글</b></p>' +
+      '<div class="prayer" id="upDesc" style="font-family:inherit;font-size:12.4px;white-space:pre-wrap;max-height:210px;overflow:auto"></div>' +
+      '<div class="row2" style="margin-top:8px"><button class="btn ghost" id="copyUpDesc" type="button">📋 설명글 복사</button>' +
+      '<button class="btn ghost" id="copyUpTags" type="button">#️⃣ 해시태그 복사</button></div>' +
+      '<p class="hint">제목·설명을 그대로 복사해 유튜브 숏츠·인스타 릴스에 붙여 넣으면 됩니다.</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">#️⃣</span>게시 문구·해시태그</h2>' +
       '<button class="btn mini" id="copyMeta" type="button">복사</button></div>' +
       '<div class="metaseg" id="metaSeg">' +
@@ -1033,9 +1482,46 @@
       previewShort();
     });
 
+    /* 자막 꾸미기 · 워터마크 (12-08) */
+    if ($('#shortSubSize')) $('#shortSubSize').addEventListener('change', function () {
+      state.shorts.subSize = this.value; previewShort();
+    });
+    if ($('#shortSubPos')) $('#shortSubPos').addEventListener('change', function () {
+      state.shorts.subPos = this.value; previewShort();
+      toast('자막을 ' + (this.value === 'top' ? '상단' : this.value === 'mid' ? '가운데' : '하단') + '에 놓았습니다');
+    });
+    if ($('#shortSubBox')) $('#shortSubBox').addEventListener('change', function () {
+      state.shorts.subBox = this.value; previewShort();
+    });
+    if ($('#shortWm')) $('#shortWm').addEventListener('change', function () {
+      var v = this.value;
+      state.shorts.wm = v !== 'off';
+      state.shorts.wmSub = v === 'full';
+      previewShort();
+      toast(v === 'off' ? '워터마크를 껐습니다' : (v === 'full' ? '덕신교회 + 제목·본문 워터마크' : '덕신교회 워터마크'));
+    });
+
     /* AutoClip 프리셋 */
     $$('#presetRow [data-preset]').forEach(function (btn) {
       btn.addEventListener('click', function () { applyPreset(btn.dataset.preset); });
+    });
+
+    /* 은혜 구간 추천 (12-08) */
+    ensureMoments(false);
+    if ($('#momPill')) $('#momPill').textContent = (state.shorts.moments || []).length + '곳';
+    $$('#momDur [data-dur]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.shorts.momentDur = Number(btn.dataset.dur) || 45;
+        renderCardView();
+        toast(btn.dataset.dur + '초 길이로 맞췄습니다 · 카드를 눌러 적용하세요');
+      });
+    });
+    var momList = $('#momList');
+    if (momList) momList.addEventListener('click', function (e) {
+      var t = e.target;
+      var b = (t && t.closest) ? t.closest('[data-mom]') : null;
+      if (!b) return;
+      applyMoment(Number(b.dataset.mom));
     });
 
     /* 하이라이트 추천 */
@@ -1222,6 +1708,15 @@
       var tags = window.AUTOCLIP.hashtags({ sermon: (state.draft || b).sermon || b.sermon, season: b.season }, 14).join(' ');
       copyText(tags).then(function (ok) { toast(ok ? '해시태그를 복사했습니다' : '복사하지 못했습니다'); });
     });
+
+    /* 업로드 도우미 : 제목 3안·설명글 (12-08) */
+    paintUploadKit();
+    if ($('#copyUpDesc')) $('#copyUpDesc').addEventListener('click', function () {
+      copyText(upKit().description).then(function (ok) { toast(ok ? '설명글을 복사했습니다 · 붙여 넣으세요' : '복사하지 못했습니다'); });
+    });
+    if ($('#copyUpTags')) $('#copyUpTags').addEventListener('click', function () {
+      copyText(upKit().tags.join(' ')).then(function (ok) { toast(ok ? '해시태그를 복사했습니다' : '복사하지 못했습니다'); });
+    });
     if ($('#shareMeta')) $('#shareMeta').addEventListener('click', function () {
       var txt = metaText();
       if (navigator.share) navigator.share({ title: '덕신교회 숏츠', text: txt }).catch(function () {});
@@ -1290,7 +1785,7 @@
         };
       }
       cv.width = 1080; cv.height = 1920;
-      window.SHORTS.drawVideoFrame(ctx, 1080, 1920, {
+      paintClip(ctx, {
         video: v, cut: cut, index: 0, cutCount: st.cuts.length, t: st.layout === 'autoclip' ? 1 : 0.5,
         allT: st.layout === 'autoclip' ? 0.14 : 0,
         fit: st.fit, theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
@@ -1300,7 +1795,7 @@
         try { v.currentTime = st.clip.start || 0; } catch (e) {}
       }
     } else {
-      window.SHORTS.drawCut(cv, {
+      paintShort(cv, {
         cut: cut, index: 0, cutCount: st.cuts.length, t: st.layout === 'autoclip' ? 1 : 0.55,
         allT: st.layout === 'autoclip' ? 0.14 : 0,
         theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
@@ -1319,7 +1814,7 @@
     if (!t && !state.shorts.playing) t = 0.5 / n;
     var idx = Math.min(n - 1, Math.floor(t * n));
     var b = bulletin();
-    window.SHORTS.drawCut(cv, {
+    paintShort(cv, {
       cut: cuts[idx], index: idx, cutCount: n,
       t: (t * n) - idx, allT: t,
       theme: state.shorts.theme, style: state.shorts.style,
@@ -1355,7 +1850,7 @@
         var pos = v.currentTime - start;
         var p = Math.max(0, Math.min(1, pos / dur));
         var idx = Math.min(st.cuts.length - 1, Math.floor(pos / per));
-        window.SHORTS.drawVideoFrame(ctx, 1080, 1920, {
+        paintClip(ctx, {
           video: v, cut: st.cuts[idx], index: idx, cutCount: st.cuts.length, t: (pos - idx * per) / per,
           allT: p, fit: st.fit, theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
           churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
@@ -1397,7 +1892,7 @@
       if ($('#fsWrap').hidden) return;
       var p = Math.min(1, (now - t0) / total);
       var idx = Math.min(cuts.length - 1, Math.floor(p * cuts.length));
-      window.SHORTS.drawCut(cv, {
+      paintShort(cv, {
         cut: cuts[idx], index: idx, cutCount: cuts.length,
         t: (p * cuts.length) - idx, allT: p,
         theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
@@ -1423,6 +1918,8 @@
       layout: st.layout, anim: st.anim,
       label: (b.season || '') + ' · ' + (b.dateLabel || ''),
       churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel,
+      subPos: shortOpts().subPos, subScale: shortOpts().subScale, subBox: shortOpts().subBox,
+      wm: shortOpts().wm, wmSub: shortOpts().wmSub, wmLine: shortOpts().wmLine,
       onProgress: function (p, idx) {
         msg.textContent = '만드는 중… ' + Math.round(p * 100) + '% (' + (idx + 1) + '/' + st.cuts.length + '컷)';
       }
@@ -2603,6 +3100,27 @@
   function init() {
     loadData();
     renderAll();
+
+    /* ?evangelize=1 (또는 #evangelize=1) — 지인이 여는 전도 전용 화면 */
+    var evOn = false, evId = '';
+    try {
+      var q = new URLSearchParams(location.search);
+      evOn = q.get('evangelize') === '1';
+      evId = q.get('id') || '';
+    } catch (e) {}
+    if (!evOn && /evangelize=1/.test(location.hash || '')) {
+      evOn = true;
+      var hm = String(location.hash || '').match(/id=([^&]+)/);
+      if (hm) evId = decodeURIComponent(hm[1]);
+    }
+    if (evOn) {
+      renderEvangelizePage(evId);
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+      }
+      return;
+    }
+
     var wantTab = '';
     try { wantTab = (new URLSearchParams(location.search).get('tab') || '').trim(); } catch (e) {}
     setTab(['bulletin', 'sermon', 'card'].indexOf(wantTab) >= 0 ? wantTab : 'bulletin');
@@ -2611,6 +3129,8 @@
       b.addEventListener('click', function () { setTab(b.dataset.tab); });
     });
     $('#btnShare').addEventListener('click', openShare);
+    if ($('#btnEv')) $('#btnEv').addEventListener('click', openEvangelize);
+    $$('[data-close="ev"]').forEach(function (el) { el.addEventListener('click', closeEvangelize); });
     $('#btnAdmin').addEventListener('click', openGate);
 
     /* 공유 시트 */

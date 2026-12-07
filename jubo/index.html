@@ -34,6 +34,9 @@
     </span>
   </a>
   <div class="tools">
+    <button class="tbtn ev" id="btnEv" type="button" title="카톡전도">
+      <span aria-hidden="true">💌</span> <i>카톡전도</i>
+    </button>
     <button class="tbtn" id="btnShare" type="button">
       <span aria-hidden="true">📤</span> 주보 공유
     </button>
@@ -59,6 +62,9 @@
 
 </main>
 
+<!-- ══════════ 카톡전도 전용 화면 (?evangelize=1) ══════════ -->
+<section class="ev-page" id="evPage" hidden></section>
+
 <!-- ══════════ 탭 바 ══════════ -->
 <nav class="tabbar" aria-label="탭">
   <button class="tab on" data-tab="bulletin" type="button"><span>📰</span>주보</button>
@@ -80,6 +86,21 @@
       <button class="sbtn" id="shCard" type="button"><span>🖼️</span> 표지 카드 이미지 저장</button>
     </div>
     <button class="sheet-close" data-close="share" type="button">닫기</button>
+  </div>
+</div>
+
+<!-- ══════════ 카톡전도 시트 ══════════ -->
+<div class="sheet-wrap" id="evWrap" hidden>
+  <div class="sheet-bg" data-close="ev"></div>
+  <div class="sheet tall" role="dialog" aria-modal="true" aria-label="카톡전도">
+    <div class="sheet-grip"></div>
+    <div class="sheet-h">
+      <h3>💌 카톡전도</h3>
+      <button class="tbtn icon" data-close="ev" type="button" aria-label="닫기">✕</button>
+    </div>
+    <p class="sheet-sub">받는 분에 맞춰 멘트를 고르고, 말씀 카드와 초대 링크를 함께 보내세요.</p>
+    <div class="evbody" id="evBody"></div>
+    <button class="sheet-close" data-close="ev" type="button">닫기</button>
   </div>
 </div>
 

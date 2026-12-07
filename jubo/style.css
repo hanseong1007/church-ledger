@@ -599,3 +599,103 @@ label.fld > span{display:block;font-size:12px;font-weight:800;color:var(--ink-2)
 }
 .yt9x16-cap b { color: #fffdf6; font-size: 16px; line-height: 1.4; font-weight: 900; }
 .yt9x16-cap span { color: rgba(238,228,205,.75); font-size: 11.5px; line-height: 1.5; }
+
+/* ══ 카톡전도 · 은혜 구간 · 자막 꾸미기 (12-08) ══ */
+.topbar .tbtn.ev{background:linear-gradient(180deg,rgba(217,189,124,.28),rgba(194,160,88,.16));border-color:rgba(222,199,140,.7)}
+.topbar .tbtn.ev i{font-style:normal}
+.cover-actions .cbtn.ev{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.08))}
+@media (max-width:430px){
+  .topbar .tbtn.ev i{display:none}
+  .topbar .tbtn.ev{padding:0 9px}
+}
+
+/* 전도 시트 */
+.sheet.tall{max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}
+.sheet-h .tbtn{color:var(--navy);background:#f5f0e1;border-color:var(--line)}
+.evpresets{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.evpreset{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;
+  border:1px solid var(--line);border-radius:13px;background:#fbf8ef;padding:9px 10px;min-height:64px}
+.evpreset span{font-size:15px;line-height:1}
+.evpreset b{font-size:12.2px;font-weight:900;color:var(--navy)}
+.evpreset i{font-style:normal;font-size:10.6px;color:#8c856f;line-height:1.35}
+.evpreset.on{border-color:var(--gold);background:#fffdf7;box-shadow:0 0 0 2px rgba(194,160,88,.2)}
+.evpreset.on b{color:#8a6516}
+.evcardbox{margin-top:12px;border:1px solid var(--line);border-radius:16px;background:#fffdf7;padding:11px}
+.evcard-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.evcard-h b{font-size:13px;color:var(--navy)}
+.evratios{display:flex;gap:6px;padding:4px;background:#efe9d8;border:1px solid #e2dacb;border-radius:12px;margin-bottom:9px}
+.evratios button{flex:1;height:32px;border-radius:9px;font-size:11.8px;font-weight:800;color:#7c7866}
+.evratios button.on{background:#fffdf7;color:#2c3550;border:1px solid #e6dcc4}
+.evlink{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:11px;font-size:11.5px;color:#6b6656;
+  background:#f7f2e3;border:1px dashed #e0d4b2;border-radius:12px;padding:8px 10px}
+.evlink b{font-size:11.5px;color:var(--navy)}
+.evlink span{flex:1 1 100%;word-break:break-all;color:#8c856f;font-size:10.8px}
+
+/* 은혜 구간 추천 */
+.durseg{display:flex;gap:6px;padding:4px;background:#efe9d8;border:1px solid #e2dacb;border-radius:12px;margin-bottom:9px}
+.durseg button{flex:1;height:32px;border-radius:9px;font-size:12px;font-weight:800;color:#7c7866}
+.durseg button.on{background:#26324d;color:#f6efe1}
+.momlist{display:flex;flex-direction:column;gap:7px}
+.momcard{display:block;text-align:left;border:1px solid #e2dacb;border-radius:13px;background:#fffdf8;padding:9px 11px}
+.momcard:active{transform:scale(.995)}
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px}
+.mrole{font-size:10.5px;font-weight:900;border-radius:999px;padding:2px 8px;background:#eef4ea;color:#3f7a52;border:1px solid #d6e3cf}
+.mrole.r-intro{background:#eef2fb;color:#3a5b8f;border-color:#d4e0f2}
+.mrole.r-call{background:#fdf3e3;color:#a8762a;border-color:#efdcb6}
+.mrole.r-pray{background:#f6f0fb;color:#6a4c8f;border-color:#e4d8f2}
+.mrole.r-invite{background:#fdf0ee;color:#a9503f;border-color:#f2d7d1}
+.mtime{font-style:normal;font-size:10.5px;font-weight:800;color:#8c856f}
+.momcard p{margin:0;font-size:12.6px;color:#2c3550;line-height:1.55;font-weight:700}
+.momcard em{display:block;font-style:normal;font-size:10.4px;color:#9a9483;margin-top:4px}
+
+/* 업로드 도우미 */
+.uplist{display:flex;flex-direction:column;gap:6px}
+.upitem{display:flex;align-items:center;gap:8px;border:1px solid #e2dacb;border-radius:12px;background:#fffdf8;padding:8px 9px}
+.upno{flex:none;font-size:10px;font-weight:900;color:#2a1f0c;background:var(--gold-soft);border:1px solid #ddcba0;border-radius:6px;padding:1px 6px}
+.upitem b{flex:1;min-width:0;font-size:12.2px;color:#2c3550;line-height:1.45;font-weight:700;word-break:break-word}
+
+/* 전도 전용 페이지 */
+body.ev-mode{padding-bottom:24px;background:#f7f3e8}
+body.ev-mode .tabbar,body.ev-mode .rail,body.ev-mode .topbar{display:none !important}
+body.ev-mode #main,body.ev-mode #rail{display:none !important}
+.ev-page{max-width:640px;margin:0 auto;padding:0 14px 30px}
+.evtop{display:flex;align-items:center;justify-content:space-between;padding:16px 2px 4px}
+.evtop-brand{font-size:13px;font-weight:900;color:var(--navy);letter-spacing:.08em}
+.evtop-all{font-size:11.5px;font-weight:800;color:#8a6f32}
+.evhero{margin:10px 0 14px;border-radius:22px;padding:22px 18px 24px;color:#f8f4e6;position:relative;overflow:hidden;
+  background:radial-gradient(120% 100% at 15% 0%, #34507a 0%, #1b2c4b 46%, #0f1828 100%);
+  border:1px solid rgba(194,160,88,.42);box-shadow:var(--shadow-lg)}
+.evhero::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(300px 160px at 50% 0%, rgba(255,214,140,.2), transparent 70%)}
+.evhero .evkick{position:relative;z-index:1;font-size:11px;font-weight:800;letter-spacing:.14em;color:#dcbf7d}
+.evhero h1{position:relative;z-index:1;margin:9px 0 10px;font-size:clamp(21px,6vw,27px);line-height:1.35;color:#fffdf6}
+.evlead{position:relative;z-index:1;margin:0;font-size:12.8px;line-height:1.7;color:#d9cfb8}
+.evverse{background:linear-gradient(180deg,#fffdf8,#fcf8ee);border:1px solid var(--line);border-radius:20px;
+  padding:20px 18px;margin-bottom:13px;box-shadow:var(--shadow);text-align:center}
+.evverse-ref{font-size:12px;font-weight:900;color:#8a6f32;letter-spacing:.06em}
+.evverse-text{margin:12px 0;font-family:"Nanum Myeongjo","Noto Serif KR",serif;font-size:15px;line-height:1.95;color:#2b2a25}
+.evverse-rule{width:44px;height:2px;margin:10px auto;border-radius:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.evverse-title{font-size:13.5px;font-weight:900;color:var(--navy)}
+.evverse-title span{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-top:2px}
+.evblk{background:linear-gradient(180deg,#fffdf8,#fdfaf1);border:1px solid var(--line);border-radius:18px;
+  box-shadow:var(--shadow);padding:16px 16px 17px;margin-bottom:13px}
+.evblk h2{font-size:14px;color:var(--navy);margin-bottom:10px}
+.evpara{font-size:13.2px;color:var(--ink-2);line-height:1.8;margin:0 0 9px}
+.evpoints{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.evpt{display:flex;gap:9px;padding:10px 11px;border-radius:12px;background:#fbf7ec;border:1px solid var(--line-2)}
+.evpt > span{width:21px;height:21px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:10.5px;
+  font-weight:900;color:#2a1f0c;background:linear-gradient(165deg,#e8cf95,#c8a75d);border:1px solid #d9be7f}
+.evpt b{display:block;font-size:12.8px;color:var(--navy)}
+.evpt p{margin:1px 0 0;font-size:12.2px;color:var(--ink-2);line-height:1.6}
+.evtimes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:11px}
+.evtime{border:1px solid var(--line);border-radius:12px;background:#fbf8ef;padding:8px 10px;text-align:center}
+.evtime span{display:block;font-size:11px;font-weight:800;color:var(--muted)}
+.evtime b{font-size:13px;color:var(--navy)}
+.evinfo{display:grid;grid-template-columns:56px 1fr;gap:5px 9px;margin:0 0 10px;font-size:12.6px}
+.evinfo dt{color:var(--muted);font-weight:800;font-size:11.6px}
+.evinfo dd{margin:0;color:var(--ink-2)}
+.evmaps{display:flex;gap:7px;flex-wrap:wrap}
+.evacts{display:flex;flex-direction:column;gap:9px;margin:4px 0 12px}
+.evacts .btn{height:46px;font-size:13.2px;border-radius:13px}
+.evfoot{text-align:center;font-size:11px;color:#9a9587;line-height:1.7;padding:4px 0 10px}

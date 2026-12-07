@@ -427,6 +427,164 @@
   }
 
   /* ── 쇼츠 커버(1080×1920) ─────────────────────────────────────── */
+  /* 영문·기호를 걷어낸 한글·숫자만 (문장 비교용) */
+  function normText(s) { return String(s || '').replace(/[^가-힣0-9]/g, ''); }
+
+  /* ── 은혜 구간(핵심 말씀) 다중 후보 추천 — 12-08 ──────────────── */
+  var ROLE_LABEL = { intro: '도입', core: '핵심 말씀', call: '결단·적용', pray: '기도', invite: '초대' };
+  var ROLE_HINT = {
+    intro: '마음을 여는 첫 문장',
+    core: '이번 주 가장 은혜로운 문장',
+    call: '오늘의 결단으로 이어지는 말',
+    pray: '함께 기도로 나누는 구간',
+    invite: '예배로 초대하는 마무리'
+  };
+
+  /* 자막 토막을 문장 후보로 묶기 (짧은 토막은 다음 토막과 합칩니다) */
+  function segmentSentences(segments) {
+    var rows = [];
+    (segments || []).forEach(function (s) {
+      var txt = String(s.text || '').replace(/\s+/g, ' ').trim();
+      if (!txt) return;
+      var last = rows[rows.length - 1];
+      if (last && normText(last.text).length < 18) {
+        last.text += ' ' + txt;
+        last.dur += (s.dur || 0);
+      } else {
+        rows.push({ text: txt, start: s.start || 0, dur: s.dur || 0 });
+      }
+    });
+    return rows.filter(function (r) { return normText(r.text).length >= 8; });
+  }
+
+  /* 설교 하나에서 은혜 구간 3~5곳 (역할·문장·시작 시간) */
+  function moments(opt) {
+    opt = opt || {};
+    var sm = opt.sermon || {};
+    var win = [];
+
+    var rows = segmentSentences(opt.segments || []);
+    if (rows.length) {
+      rows.forEach(function (r, i) { win.push({ text: r.text, start: r.start, idx: i, total: rows.length }); });
+    } else {
+      var lines = [];
+      (sm.summary || []).forEach(function (p) {
+        splitSentences(p).forEach(function (x) { lines.push(x); });
+      });
+      (sm.points || []).forEach(function (p) {
+        if (p && p.title) lines.push(p.title);
+        if (p && p.text) splitSentences(p.text).forEach(function (x) { lines.push(x); });
+      });
+      splitSentences(sm.manuscript || '').forEach(function (x) { lines.push(x); });
+      var seen = {};
+      lines = lines.filter(function (v) {
+        var k = normText(v).slice(0, 14);
+        if (!k || seen[k]) return false;
+        seen[k] = 1; return true;
+      });
+      lines.forEach(function (t, i) { win.push({ text: t, start: null, idx: i, total: lines.length }); });
+    }
+
+    var used = {}, out = [];
+    function take(pred) {
+      var best = null, bestSc = -1e9;
+      win.forEach(function (w) {
+        var k = normText(w.text).slice(0, 14);
+        if (used[k]) return;
+        if (!pred(w)) return;
+        var sc = scoreSentence(w.text, w.idx);
+        if (sc > bestSc) { bestSc = sc; best = w; }
+      });
+      if (best) used[normText(best.text).slice(0, 14)] = 1;
+      return best;
+    }
+    function add(role, w) {
+      if (!w || !w.text) return;
+      out.push({
+        role: role, label: ROLE_LABEL[role] || '말씀', hint: ROLE_HINT[role] || '',
+        text: String(w.text || '').trim(), hook: hookOf(w.text),
+        start: w.start == null ? null : Math.max(0, Math.round(w.start - 2))
+      });
+    }
+
+    add('intro', take(function (w) {
+      if (w.total <= 4) return w.idx === 0;
+      return w.idx <= Math.max(1, Math.floor(w.total * 0.2));
+    }));
+    add('core', take(function () { return true; }));
+    add('call', take(function (w) {
+      return /(하라|하십시오|하세요|됩시다|합시다|택하|결단|순종|믿으|나아가|세워|살아)/.test(w.text);
+    }));
+    add('pray', take(function (w) { return /(기도|아멘|간구|긍휼|불쌍히|함께 기도)/.test(w.text); }));
+
+    /* 기도 문장이 원고에 없으면 주보의 기도문으로 채웁니다 */
+    if (!out.some(function (o) { return o.role === 'pray'; }) && sm.prayer) {
+      var pr = splitSentences(sm.prayer)[0];
+      if (pr) add('pray', { text: pr, start: null });
+    }
+
+    add('invite', take(function (w) {
+      return w.idx >= Math.max(0, w.total - Math.max(2, Math.ceil(w.total * 0.18)));
+    }));
+
+    /* 역할이 모자라면 점수 높은 문장으로 3개까지 채움 */
+    if (out.length < 3) {
+      var rest = win.slice().filter(function (w) { return !used[normText(w.text).slice(0, 14)]; })
+        .sort(function (a, b) { return scoreSentence(b.text, b.idx) - scoreSentence(a.text, a.idx); });
+      while (out.length < 3 && rest.length) add('core', rest.shift());
+    }
+    return out.slice(0, 5);
+  }
+
+  /* 고른 길이(30·45·60초)로 구간 끝 시각 */
+  function momentEnd(m, dur, videoDur) {
+    if (!m || m.start == null) return null;
+    var d = Math.max(10, Math.min(90, Number(dur) || 45));
+    var end = m.start + d;
+    if (videoDur && isFinite(videoDur) && videoDur > 0) {
+      end = Math.min(end, Math.max(m.start + 5, videoDur - 1));
+    }
+    return Math.round(end);
+  }
+
+  /* ── 업로드 도우미 : 제목 3안 · 설명글 · 해시태그 ──────────────── */
+  function clipText(s, n) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  }
+
+  function uploadKit(ex) {
+    ex = ex || {};
+    var sm = ex.sermon || {};
+    var name = (ex.church && ex.church.name) || '덕신교회';
+    var title = sm.title || '이번 주 말씀';
+    var pass = String(sm.passage || '').trim();
+    var firstPass = pass.split(/[,·]/)[0].trim();
+    var season = ex.season || '';
+    var hook = ex.hook ? hookOf(ex.hook) : '';
+    var pts = (sm.points || []).map(function (p) { return p && p.title; }).filter(Boolean).slice(0, 3);
+    var sum = firstSentence((sm.summary || [])[0] || '');
+    var url = ex.url || 'https://deoksin-church.pages.dev/jubo/';
+    var tags = hashtags(ex, 12);
+
+    var titles = [
+      clipText(title + (firstPass ? ' (' + firstPass + ')' : '') + ' | ' + name + ' 주일설교', 95),
+      clipText((hook ? hook + ' — ' : '') + title, 95),
+      clipText((season ? '[' + season + '] ' : '') + (firstPass || '주일 말씀') + ' · ' + title, 95)
+    ].filter(function (t, i, a) { return t && a.indexOf(t) === i; });
+    while (titles.length < 3) titles.push(clipText(title + ' · ' + name, 95));
+
+    var desc = (pass ? '📖 ' + pass + '\n' : '') +
+      '「' + title + '」\n' +
+      (sum ? '\n' + sum + '\n' : '') +
+      (pts.length ? '\n' + pts.map(function (p) { return '▸ ' + p; }).join('\n') + '\n' : '') +
+      '\n' + name + ' 주일예배' + (ex.dateLabel ? ' · ' + ex.dateLabel : '') +
+      '\n1분 설교 요약과 주보 → ' + url +
+      '\n\n' + tags.slice(0, 6).join(' ');
+
+    return { titles: titles.slice(0, 3), description: desc, tags: tags };
+  }
+
   var SANS = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
   var SERIF = '"Noto Serif KR","Noto Serif CJK KR","Nanum Myeongjo",serif';
 
@@ -572,6 +730,10 @@
     fileToFrame: fileToFrame,
     aiHint: aiHint,
     recommend: recommend,
+    moments: moments,
+    momentEnd: momentEnd,
+    uploadKit: uploadKit,
+    ROLE_LABEL: ROLE_LABEL,
     hookOf: hookOf,
     publishCopy: publishCopy,
     hashtags: hashtags,

@@ -267,6 +267,73 @@
     ctx.textAlign = 'center';
   }
 
+  /* ── 자막 꾸미기 (크기 · 위치 · 배경) — 12-08 ──────────────── */
+  var SUB_SCALE = { small: 0.84, normal: 1, large: 1.2 };
+  function subScaleOf(v) { return SUB_SCALE[v] || 1; }
+
+  /* 자막 뒤 상자 — '박스' 스타일 */
+  function drawSubBg(ctx, line, cx, y, size, light) {
+    var wLine = ctx.measureText(line).width;
+    var padX = size * 0.38, padY = size * 0.24;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = light ? 'rgba(255,252,244,.88)' : 'rgba(0,0,0,.48)';
+    roundRect(ctx, cx - wLine / 2 - padX, y - size * 0.58 - padY, wLine + padX * 2, size * 1.16 + padY * 2, size * 0.22);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* 자막 그림자 — 그림자(기본) · 박스 · 외곽선 */
+  function subShadow(ctx, style, light) {
+    if (style === 'box') {
+      ctx.shadowColor = 'rgba(0,0,0,0)';
+      ctx.shadowBlur = 0;
+    } else if (style === 'outline') {
+      ctx.shadowColor = light ? 'rgba(255,255,255,.95)' : 'rgba(0,0,0,.95)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    } else {
+      ctx.shadowColor = light ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.55)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    }
+  }
+
+  /* 자막 한 줄 (상자·강조·그림자를 한 번에) */
+  function drawSubLine(ctx, line, token, cx, y, size, color, th, light, style) {
+    if (!line) return;
+    ctx.font = '800 ' + size + 'px ' + SANS;
+    if (style === 'box') drawSubBg(ctx, line, cx, y, size, light);
+    subShadow(ctx, style, light);
+    drawRichLine(ctx, line, token, cx, y, size, color, th, false);
+    ctx.shadowBlur = 0;
+  }
+
+  /* 워터마크 — 덕신교회 (+ 설교 제목·본문) */
+  function drawWatermark(ctx, w, h, opt, th, light) {
+    if (!opt.wm) return;
+    var name = opt.churchName || '덕신교회';
+    var line = opt.wmSub ? String(opt.wmLine || '') : '';
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.globalAlpha = 0.85;
+    ctx.shadowColor = light ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.6)';
+    ctx.shadowBlur = 10;
+    ctx.font = '800 30px ' + SANS;
+    ctx.fillStyle = light ? 'rgba(36,31,23,.66)' : 'rgba(255,255,255,.78)';
+    ctx.fillText(name, w - 62, 108);
+    if (line) {
+      if (line.length > 26) line = line.slice(0, 25) + '…';
+      ctx.font = '700 21px ' + SANS;
+      ctx.fillStyle = th.accent;
+      ctx.fillText(line, w - 62, 143);
+    }
+    ctx.restore();
+  }
+
   /* 순차 등장 — 줄마다 조금씩 늦게 나타나게 */
   function seqAlpha(t, threshold) { return clamp01((t - threshold) / 0.13); }
 
@@ -295,6 +362,11 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
+    /* 자막 위치 : 하단(기본) · 가운데 · 상단 (상단이면 제목·훅은 아래로 내려 겹치지 않게) */
+    var sPos = opt.subPos || 'bottom';
+    var sScale = subScaleOf(opt.subScale);
+    var sBox = opt.subBox || 'shadow';
+
     var ease = 1 - Math.pow(1 - Math.min(1, t / 0.3), 3);
     var rise = (1 - ease) * 44;
     var a0 = clamp01(t / 0.14);
@@ -304,12 +376,13 @@
       ctx.globalAlpha = a0;
       ctx.font = '800 30px ' + SANS;
       var lw = ctx.measureText(cut.label).width + 62;
+      var labTop = (sPos === 'top') ? 1012 : 176;
       ctx.fillStyle = light ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.42)';
-      roundRect(ctx, w / 2 - lw / 2, 176 + rise, lw, 62, 31); ctx.fill();
+      roundRect(ctx, w / 2 - lw / 2, labTop + rise, lw, 62, 31); ctx.fill();
       ctx.strokeStyle = th.frame; ctx.lineWidth = 2;
-      roundRect(ctx, w / 2 - lw / 2, 176 + rise, lw, 62, 31); ctx.stroke();
+      roundRect(ctx, w / 2 - lw / 2, labTop + rise, lw, 62, 31); ctx.stroke();
       ctx.fillStyle = th.accent;
-      ctx.fillText(cut.label, w / 2, 208 + rise);
+      ctx.fillText(cut.label, w / 2, labTop + 32 + rise);
       ctx.globalAlpha = 1;
     }
 
@@ -326,7 +399,7 @@
     } while (hSize > 52);
     hLines = fitLines(hLines, 3);
     var hLineH = Math.round(hSize * 1.2);
-    var hTop = 320;
+    var hTop = (sPos === 'top') ? 1156 : 320;
     var hTok = hookSrc.token || autoToken(hLines[0] || '');
     ctx.font = '900 ' + hSize + 'px ' + SANS;
     ctx.globalAlpha = a0;
@@ -343,7 +416,7 @@
     var subSrc = emphasisOf(cut.sub || '');
     var sub = subSrc.plain;
     if (sub) {
-      var sSize = 66;
+      var sSize = Math.round(66 * sScale);
       var sLines;
       do {
         ctx.font = '800 ' + sSize + 'px ' + SANS;
@@ -353,7 +426,9 @@
       } while (sSize > 40);
       sLines = fitLines(sLines, 4);
       var sLineH = Math.round(sSize * 1.34);
-      var sBottom = 1630;
+      var sBottom = sPos === 'bottom' ? 1630
+        : sPos === 'mid' ? Math.round(1080 + (sLines.length - 1) * sLineH / 2)
+        : 300 + (sLines.length - 1) * sLineH;
       var sTop = sBottom - (sLines.length - 1) * sLineH;
       var sTok = subSrc.token || autoToken(sLines[0] || '');
       var totalChars = 0;
@@ -366,8 +441,8 @@
         var al = clamp01((t - th0) / 0.13);
         if (al <= 0) return;
         ctx.globalAlpha = al;
-        drawRichLine(ctx, ln, i === 0 ? sTok : '', w / 2, sTop + i * sLineH + (1 - al) * 16, sSize,
-          light ? '#241f17' : '#ffffff', th, false);
+        drawSubLine(ctx, ln, i === 0 ? sTok : '', w / 2, sTop + i * sLineH + (1 - al) * 16, sSize,
+          light ? '#241f17' : '#ffffff', th, light, sBox);
         ctx.globalAlpha = 1;
       });
     }
@@ -389,7 +464,6 @@
     ctx.font = '700 27px ' + SANS;
     ctx.fillText(opt.dateLabel || '', w / 2, 1824);
   }
-
   function drawMark(ctx, cx, cy, r, th) {
     ctx.save();
     ctx.beginPath();
@@ -472,6 +546,125 @@
     ctx.font = '600 22px ' + SANS;
     ctx.fillText('대한예수교장로회 덕신교회', w / 2, h - 108);
 
+    return canvas;
+  }
+
+  /* ── 카톡전도 초대 카드 (1:1 · 9:16) ─────────────── */
+  function drawInviteCard(canvas, opt) {
+    opt = opt || {};
+    var square = opt.ratio === '1x1';
+    var th = themeOf(opt.theme || 'navy');
+    var w = canvas.width = 1080, h = canvas.height = square ? 1080 : 1920;
+    var ctx = canvas.getContext('2d');
+    var church = opt.church || {};
+    var sm = opt.sermon || {};
+    var verse = opt.verse || {};
+    var k = square ? 0.86 : 1;               /* 정사각은 글씨·간격을 조금만 줄입니다 */
+
+    bg(ctx, w, h, th);
+    glow(ctx, w / 2, h * 0.2, w * 0.78, th.glow);
+    glow(ctx, w / 2, h * 0.94, w * 0.7, th.glow);
+    frame(ctx, w, h, th, square ? 40 : 52);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    /* 위 : 교회 이름 · 표시 · 절기 */
+    var yName = square ? 80 : 138;
+    ctx.fillStyle = th.accent;
+    ctx.font = '800 ' + Math.round(28 * k) + 'px ' + SANS;
+    ctx.save();
+    try { ctx.letterSpacing = square ? '6px' : '9px'; } catch (e) {}
+    ctx.fillText(church.name || '덕신교회', w / 2, yName);
+    ctx.restore();
+
+    drawMark(ctx, w / 2, yName + Math.round(58 * k), Math.round(34 * k), th);
+
+    var chip = opt.season || '';
+    var yChip = yName + Math.round(96 * k);
+    if (chip) {
+      var chh = Math.round(46 * k);
+      ctx.font = '800 ' + Math.round(25 * k) + 'px ' + SANS;
+      var cw = ctx.measureText(chip).width + Math.round(48 * k);
+      ctx.fillStyle = th.chip;
+      roundRect(ctx, w / 2 - cw / 2, yChip, cw, chh, chh / 2); ctx.fill();
+      ctx.strokeStyle = th.frame; ctx.lineWidth = 2;
+      roundRect(ctx, w / 2 - cw / 2, yChip, cw, chh, chh / 2); ctx.stroke();
+      ctx.fillStyle = th.accent;
+      ctx.fillText(chip, w / 2, yChip + chh / 2 + 1);
+    }
+
+    /* 초대 인사 */
+    ctx.fillStyle = th.sub;
+    ctx.font = '600 ' + Math.round(29 * k) + 'px ' + SANS;
+    ctx.fillText(opt.greeting || '이 말씀이 오늘 마음에 닿았다면', w / 2,
+      yChip + (chip ? Math.round(84 * k) : 0));
+
+    /* 말씀 본문 — 위에서부터 차곡차곡 */
+    var text = String(verse.text || '');
+    var size = Math.round((text.length <= 40 ? 56 : text.length <= 74 ? 48 : text.length <= 110 ? 42 : 37) * k);
+    var lineH = Math.round(size * 1.72);
+    var maxLines = square ? 5 : 6;
+    ctx.font = '600 ' + size + 'px ' + SERIF;
+    var lines = fitLines(wrap(ctx, text, w - (square ? 200 : 250)), maxLines);
+    var yVerse = square ? 336 : Math.round(800 - ((lines.length - 1) * lineH) / 2);
+    ctx.fillStyle = th.text;
+    lines.forEach(function (ln, i) { ctx.fillText(ln, w / 2, yVerse + i * lineH); });
+    var yLast = yVerse + (lines.length - 1) * lineH;
+
+    /* 구절 */
+    var refY = yLast + Math.round(76 * k);
+    ctx.fillStyle = th.accent;
+    ctx.font = '800 ' + Math.round(33 * k) + 'px ' + SANS;
+    ctx.fillText('— ' + (verse.ref || sm.passage || '') + ' —', w / 2, refY);
+
+    /* 한 줄 요약 */
+    var sum = String(opt.summary || '').trim();
+    if (sum) {
+      ctx.fillStyle = th.sub;
+      ctx.font = '600 ' + Math.round(28 * k) + 'px ' + SANS;
+      var sl = fitLines(wrap(ctx, sum, w - (square ? 230 : 230)), square ? 2 : 3);
+      sl.forEach(function (ln, i) { ctx.fillText(ln, w / 2, refY + Math.round((62 + i * 40) * k)); });
+    }
+
+    /* 예배 시간 */
+    var times = (opt.times || []).slice(0, square ? 2 : 4);
+    if (times.length) {
+      var ty = square ? 764 : h - 500;
+      ctx.font = '800 ' + Math.round(25 * k) + 'px ' + SANS;
+      var labels = times.map(function (t) { return t.label + ' ' + t.time; });
+      var widths = [], total = 0;
+      labels.forEach(function (t) { var c = ctx.measureText(t).width + Math.round(36 * k); widths.push(c); total += c; });
+      var gap = Math.round(13 * k);
+      total += gap * (labels.length - 1);
+      var x0 = w / 2 - total / 2;
+      var chH = Math.round(48 * k);
+      labels.forEach(function (t, i) {
+        var cwid = widths[i];
+        ctx.fillStyle = th.chip;
+        roundRect(ctx, x0, ty - chH / 2, cwid, chH, chH / 2); ctx.fill();
+        ctx.fillStyle = th.accent;
+        ctx.fillText(t, x0 + cwid / 2, ty + 1);
+        x0 += cwid + gap;
+      });
+    }
+
+    /* 말씀 제목 · 주소 · 전화 */
+    ctx.fillStyle = th.text;
+    ctx.font = '800 ' + Math.round(31 * k) + 'px ' + SANS;
+    ctx.fillText(sm.title || opt.title || '이번 주 말씀', w / 2, h - (square ? 236 : 390));
+
+    ctx.fillStyle = th.sub;
+    ctx.font = '600 ' + Math.round(24 * k) + 'px ' + SANS;
+    var addr = String(church.addr || '');
+    if (addr.length > 38) addr = addr.slice(0, 37) + '…';
+    if (addr) ctx.fillText(addr, w / 2, h - (square ? 186 : 330));
+    var last = (church.tel ? '☎ ' + church.tel + '  ·  ' : '') + (opt.url || '');
+    if (last) ctx.fillText(last, w / 2, h - (square ? 146 : 278));
+
+    ctx.fillStyle = th.accent;
+    ctx.font = '700 ' + Math.round(22 * k) + 'px ' + SANS;
+    ctx.fillText(church.full || '대한예수교장로회 덕신교회', w / 2, h - (square ? 92 : 210));
     return canvas;
   }
 
@@ -569,6 +762,7 @@
       if (opt.motion) motionBG(ctx, w, h, opt.motion, opt.bgTime || 0, th);
       else bg(ctx, w, h, th);
       glow(ctx, w * (0.3 + 0.4 * t), h * 0.28, 780, th.glow);
+      drawWatermark(ctx, w, h, opt, th, isLightTheme(th));
       drawAutoClipText(ctx, w, h, opt, th);
       return canvas;
     }
@@ -577,6 +771,7 @@
     else bg(ctx, w, h, th);
     glow(ctx, w * (0.3 + 0.4 * t), h * 0.28, 780, th.glow);
     glow(ctx, w * 0.5, h * 0.92, 640, 'rgba(0,0,0,.35)');
+    drawWatermark(ctx, w, h, opt, th, isLightTheme(th));
 
     /* 위쪽 진행 막대 (컷 수만큼) */
     var n = opt.cutCount || 1, idx = opt.index || 0;
@@ -641,13 +836,17 @@
       ctx.fillStyle = th.text;
       ctx.font = (style === 'light' ? '800 ' : '900 ') + '96px ' + SANS;
       var hl = fitLines(wrap(ctx, cut.title || '', w - 190), 4);
-      var hy = 860 - ((hl.length - 1) * 118) / 2 + rise;
+      /* 자막 위치 : 하단(기본) · 가운데 · 상단으로 글자 뭉치를 옮깁니다 */
+      var cPos = opt.subPos || 'bottom';
+      var cShift = cPos === 'top' ? -470 : cPos === 'mid' ? 40 : 0;
+      var hy = 860 - ((hl.length - 1) * 118) / 2 + rise + cShift;
       if (style === 'gold') ctx.fillStyle = th.accent;
       hl.forEach(function (ln, i) { ctx.fillText(ln, w / 2, hy + i * 118); });
 
       if (cut.sub) {
         ctx.fillStyle = style === 'gold' ? th.text : th.sub;
-        ctx.font = '600 46px ' + SANS;
+        var cSize = Math.round(46 * subScaleOf(opt.subScale));
+        ctx.font = '600 ' + cSize + 'px ' + SANS;
         var sb = fitLines(wrap(ctx, cut.sub, w - 230), 4);
         var seqMode = opt.anim === 'seq';
         var tChar = 0;
@@ -659,9 +858,16 @@
           var al = clamp01((t - th0) / 0.13);
           if (al <= 0) return;
           ctx.globalAlpha = al;
-          ctx.fillText(ln, w / 2, hy + (hl.length - 1) * 118 + 130 + i * 66 + (1 - al) * 14);
+          var sy = hy + (hl.length - 1) * 118 + 130 + i * (cSize * 1.44) + (1 - al) * 14;
+          if (opt.subBox === 'box') drawSubBg(ctx, ln, w / 2, sy, cSize, isLightTheme(th));
+          subShadow(ctx, opt.subBox, isLightTheme(th));
+          ctx.fillStyle = style === 'gold' ? th.text : th.sub;
+          ctx.font = '600 ' + cSize + 'px ' + SANS;
+          ctx.fillText(ln, w / 2, sy);
+          ctx.shadowBlur = 0;
           ctx.globalAlpha = 1;
         });
+        ctx.shadowBlur = 0;
       }
     }
 
@@ -725,6 +931,8 @@
           cut: cuts[idx], index: idx, cutCount: cuts.length, t: local, allT: p,
           theme: opt.theme, style: opt.style, label: opt.label, layout: opt.layout, anim: opt.anim,
           motion: opt.motion, bgTime: el / 1000,
+          subPos: opt.subPos, subScale: opt.subScale, subBox: opt.subBox,
+          wm: opt.wm, wmSub: opt.wmSub, wmLine: opt.wmLine,
           churchName: opt.churchName, season: opt.season, dateLabel: opt.dateLabel
         });
         if (opt.onProgress) opt.onProgress(p, idx);
@@ -777,6 +985,7 @@
 
     /* AutoClip 연출은 영상 위에 상단 훅 + 하단 자막을 얹습니다 */
     if (opt.layout === 'autoclip') {
+      drawWatermark(ctx, w, h, opt, th, false);
       drawAutoClipText(ctx, w, h, opt, th);
       return;
     }
@@ -819,7 +1028,9 @@
     ctx.fillStyle = style === 'gold' ? th.accent : '#ffffff';
     ctx.font = '900 ' + titleSize + 'px ' + SANS;
     var hl = fitLines(wrap(ctx, cut.title || '', w - 160), 3);
-    var hy = h - 600 - ((hl.length - 1) * (titleSize * 1.18)) / 2;
+    var vPos = opt.subPos || 'bottom';
+    var vShift = vPos === 'top' ? -640 : vPos === 'mid' ? -300 : 0;
+    var hy = h - 600 - ((hl.length - 1) * (titleSize * 1.18)) / 2 + vShift;
     hl.forEach(function (ln, i2) {
       ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 18;
       ctx.fillText(ln, w / 2, hy + i2 * titleSize * 1.18);
@@ -827,11 +1038,22 @@
     });
 
     if (cut.sub) {
-      ctx.fillStyle = 'rgba(255,255,255,.88)';
-      ctx.font = '600 42px ' + SANS;
+      var vSize = Math.round(42 * subScaleOf(opt.subScale));
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.font = '600 ' + vSize + 'px ' + SANS;
       var sb = fitLines(wrap(ctx, cut.sub, w - 200), 3);
-      sb.forEach(function (ln, i3) { ctx.fillText(ln, w / 2, hy + (hl.length - 1) * titleSize * 1.18 + 96 + i3 * 58); });
+      sb.forEach(function (ln, i3) {
+        var sy = hy + (hl.length - 1) * titleSize * 1.18 + 96 + i3 * (vSize * 1.4);
+        if (opt.subBox === 'box') drawSubBg(ctx, ln, w / 2, sy, vSize, false);
+        subShadow(ctx, opt.subBox, false);
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.font = '600 ' + vSize + 'px ' + SANS;
+        ctx.fillText(ln, w / 2, sy);
+        ctx.shadowBlur = 0;
+      });
     }
+
+    drawWatermark(ctx, w, h, opt, th, false);
 
     ctx.fillStyle = 'rgba(255,255,255,.7)';
     ctx.font = '700 28px ' + SANS;
@@ -923,6 +1145,8 @@
           video: video, cut: cuts[idx], index: idx, cutCount: cuts.length,
           t: local, allT: p, fit: opt.fit, theme: opt.theme, style: opt.style,
           layout: opt.layout, anim: opt.anim,
+          subPos: opt.subPos, subScale: opt.subScale, subBox: opt.subBox,
+          wm: opt.wm, wmSub: opt.wmSub, wmLine: opt.wmLine,
           churchName: opt.churchName, season: opt.season, dateLabel: opt.dateLabel
         });
         if (opt.onProgress) opt.onProgress(p, idx);
@@ -975,6 +1199,7 @@
     removeTheme: removeTheme,
     drawVerseCard: drawVerseCard,
     drawCoverCard: drawCoverCard,
+    drawInviteCard: drawInviteCard,
     drawCut: drawCut,
     record: record,
     recordVideo: recordVideo,
