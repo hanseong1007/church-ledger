@@ -900,7 +900,7 @@ function annualHalfSectionsHtml(data, year, opts) {
     h += sundays.length
       ? annualHalfTableHtml(data, sundays, { showDept: showDept, print: true })
       : '<p style="font-size:9px;color:#888;text-align:center">이 기간에 주일이 없습니다.</p>';
-    h += '<p class="foot">' + esc(church) + ' 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p></section>';
+    h += '</section>';
   });
   return h;
 }
@@ -943,7 +943,6 @@ function printIntegratedStats() {
     '<h1>' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 통합 출석</h1><h2>' + esc(monthLabel(ym)) + ' · 전체 부서</h2>' +
     '<table><thead><tr><th>부서</th><th>재적</th><th>출석</th><th>결석</th><th>인정</th><th>출석률</th></tr></thead><tbody>' + body + '</tbody></table>' +
     annualHalfSectionsHtml(data, statYear(), { showDept: true, deptLabel: '전체 부서' }) +
-    '<p style="font-size:8px;color:#999;text-align:center;margin-top:8px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
   openPrintPreview(html, { title: '교육부서 통합 출석' });
 }

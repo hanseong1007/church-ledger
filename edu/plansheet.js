@@ -282,7 +282,6 @@ function printPlanSheet(sheet) {
   const dept = deptById(sheet.deptId) || {};
   const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(sheet.title || '월별계획안') + '</title><style>' +
     planSheetPrintCss() + '</style></head><body>' + planSheetPrintBody(sheet, dept.name || '') +
-    '<p class="foot">' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},300)}<\/script></body></html>';
   openPrintPreview(html, { title: sheet.title || '월별계획안' });
 }

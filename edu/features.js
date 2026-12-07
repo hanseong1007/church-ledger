@@ -1436,7 +1436,6 @@ function printLedger() {
     '</tfoot></table>' +
     '<p class="note">※ 월계 = 이번 달 수입·지출 합계 (당월 수지 ' + (inc - exp >= 0 ? '+' : '−') + money(Math.abs(inc - exp)) + '원). 누계 = ' + y + '년 시작 이월금 ' + money(yearCarry) + '원 + 1월~' + m + '월 누적 수입 − 지출. 1번 줄은 ' + carryLabel + '이며, 누계 칸은 그 줄까지의 잔액입니다.</p>' +
     (recs.length ? '<p class="rcv-notice">📷 첨부 영수증 ' + recs.length + '장을 다음 장에 함께 실었습니다</p>' : '') + rcv +
-    '<p style="font-size:9px;color:#999;text-align:center;margin-top:14px">' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     printWhenReadyScript() + '</body></html>';
   openPrintPreview(html, { title: '회계보고' });
 }
@@ -1777,8 +1776,7 @@ function periodPrintHtml(kind, opts) {
     }
   }
   if (!withSummary && !withRoster) h += '<p style="font-size:11px;text-align:center;color:#777">인쇄할 항목을 골라 주세요.</p>';
-  h += '<p class="foot">' + esc(church) + ' 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
-    '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
+  h += '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
   return h;
 }
 function printPeriodStats(kind, opts) {
@@ -1915,7 +1913,7 @@ function printStats() {
   const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>출석통계</title><style>body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;padding:24px;color:#222}h1{font-size:19px;text-align:center;margin:0 0 4px}h2{font-size:12px;color:#777;text-align:center;font-weight:600;margin:0 0 16px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:6px 7px}th{background:#f4f0ec}td.num{text-align:right}</style></head><body>' +
     '<h1>' + esc((S.state.settings && S.state.settings.church) || '덕신교회') + ' 교육부서 출석통계</h1><h2>' + esc(monthLabel(ym)) + ' · ' + esc(dept.name || '') + (V.statCls ? ' · ' + esc((classById(V.statCls) || {}).name || '') : '') + '</h2>' +
     '<table><thead><tr><th>이름</th><th>반</th><th>출석</th><th>결석</th><th>인정</th><th>출석률</th><th>결석 사유</th></tr></thead><tbody>' + (body || '<tr><td colspan="7" style="text-align:center">기록 없음</td></tr>') + '</tbody></table>' +
-    '<p style="font-size:10px;color:#999;text-align:center;margin-top:14px">덕신교회 부서업무 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p><script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
+    '<script>window.onload=function(){setTimeout(function(){window.print();},200)}<\/script></body></html>';
   openPrintPreview(html, { title: '출석통계' });
 }
 

@@ -72,7 +72,9 @@ function handle(action, body, p) {
     try { backupIfDue_(t.ss); } catch (eB) {}
 
     if (action === "info") {
-      out = { ok: true, app: "church-ledger", v: 7, time: Date.now() };
+      /* 2026-12-07: build 는 배포 버전을 알아보는 표식입니다.
+         웹앱은 이 값이 없으면 '공유 서버가 예전 버전'으로 판단합니다. */
+      out = { ok: true, app: "church-ledger", v: 8, build: "2026-12-07", time: Date.now() };
     } else if (action === "portal_get" || action === "portal_put") {
       /* 포털 계정 문서는 중보기도문 시트의 portal-acct 슬롯에 있습니다.
          그 시트를 여는 권한은 이 스크립트(같은 구글 계정)에 있으므로, 포털은 이 서버를 거쳐 읽고 씁니다. */
@@ -160,6 +162,11 @@ function ensureTabs_(ss) {
     e.setFrozenRows(1);
     e.getRange("B:B").setNumberFormat("@");
     e.getRange("I:I").setNumberFormat("@");
+  }
+  /* 2026-12-07: 예전 버전이 만든 시트는 12·13열 머리글이 비어 있을 수 있어 채워 둡니다.
+     (영수증 암호문을 뒤 두 칸에 이어 붙이는 열입니다) */
+  if (!String(e.getRange(1, 12).getValue()).trim()) {
+    e.getRange(1, 12, 1, 2).setValues([["receiptData(암호 이어짐)", "receiptData(암호 이어짐2)"]]);
   }
 
   let s = ss.getSheetByName(SHEET_SETTINGS);

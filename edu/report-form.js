@@ -522,7 +522,6 @@ function reportFormPrintHtml(rep) {
     '<div class="rf-title">' + esc(m.title) + '</div>' +
     '<div class="rf-date">' + esc(m.dateText) + '</div>' +
     reportFormTablePrintOnly(rep) +
-    '<div style="font-size:9px;color:#999;text-align:center;margin-top:8px">덕신교회 부서업무 · 인쇄 ' + esc(new Date().toLocaleString('ko-KR')) + '</div>' +
     '</body></html>';
 }
 /* 인쇄본에서는 입력칸 대신 글자만 — reportFormTable 과 같은 표를 읽기 전용으로 그립니다 */

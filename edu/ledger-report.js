@@ -493,7 +493,6 @@ function printDocCss(landscape) {
 function printDocHtml(title, body, landscape) {
   return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' +
     printDocCss(landscape) + '</style></head><body>' + body +
-    '<p class="foot">' + esc(ledChurch()) + ' 교육부서 · 인쇄 ' + new Date().toLocaleString('ko-KR') + '</p>' +
     ((typeof printWhenReadyScript === 'function') ? printWhenReadyScript() : '<script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},300)}<\/script>') + '</body></html>';
 }
 function printLedgerDoc(html) {

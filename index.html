@@ -684,9 +684,6 @@ body.pp-lock{overflow:hidden}
       <div id="mReceipts"></div>
     </div>
 
-    <div class="print-only sign">
-      <div>작성자</div><div>확인자</div>
-    </div>
     <div class="print-only print-note">※ 전월 이월금 = 그 해 시작 이월금(1월 1일) + 1월~전월까지의 수입 − 지출. 차월 이월금 = 전월 이월금 + 당월 수입 − 당월 지출.</div>
   </section>
 
@@ -1339,7 +1336,7 @@ body.pp-lock{overflow:hidden}
     $("heroOut").textContent = won(totalOut);
     $("heroCnt").textContent = "기록 " + all.length + "건";
     var ym = todayStr().slice(0,7);
-    $("lgMeta").textContent = "기초 이월 " + wonW(state.settings.base) + " · 출력일 " + todayStr() + " · 기록 " + all.length + "건";
+    $("lgMeta").textContent = "기초 이월 " + wonW(state.settings.base) + " · 기록 " + all.length + "건";
 
     // 월 필터 채우기
     var fm = $("fMonth"), keep = fm.value;
@@ -1515,7 +1512,7 @@ body.pp-lock{overflow:hidden}
     }
 
     $("mnTitle").textContent = y + "년 " + m + "월 금전출납 보고";
-    $("mnMeta").textContent = (state.settings.org || "교회·모임") + "  ·  작성자: " + (state.settings.author || "－") + "  ·  출력일: " + todayStr();
+    $("mnMeta").textContent = (state.settings.org || "교회·모임");
   }
 
   function barsHtml(map, total, cls){
@@ -1629,7 +1626,7 @@ body.pp-lock{overflow:hidden}
     $("yTblCnt").textContent = "기록 " + rows.length + "건";
 
     $("yrTitle").textContent = y + "년 금전출납 결산";
-    $("yrMeta").textContent = (state.settings.org || "교회·모임") + "  ·  작성자: " + (state.settings.author || "－") + "  ·  출력일: " + todayStr();
+    $("yrMeta").textContent = (state.settings.org || "교회·모임");
   }
 
   $("yPrev").addEventListener("click", function(){ current.yy--; renderYear(); });
@@ -2489,10 +2486,7 @@ body.pp-lock{overflow:hidden}
   function ledgerSheetHtml(d){
     var org = (state.settings.org || "").trim() || "교회·모임";
     var h = '<div class="sheet-head"><div class="org">' + esc(org) + '</div><h1>금전출납부</h1>' +
-      '<div class="meta"><span>기간: <b>' + esc(d.periodLabel) + '</b></span>' +
-      '<span>작성자: ' + esc(authorName()) + '</span>' +
-      '<span>출력일: ' + todayStr() + '</span>' +
-      '<span>기록 ' + d.count + '건</span><span>단위: 원</span></div></div>';
+      '<div class="meta"><span>기간: <b>' + esc(d.periodLabel) + '</b></span></div></div>';
 
     h += '<table class="sheet"><colgroup>' +
       '<col style="width:6%"><col style="width:11%"><col style="width:6%"><col style="width:14%">' +
@@ -2536,7 +2530,6 @@ body.pp-lock{overflow:hidden}
         '<td class="r">' + won(r.bal) + '</td></tr>';
     });
     h += '</tbody></table>';
-    h += '<div class="sheet-sign"><div>작성자</div><div>확인자</div></div>';
     h += '<div class="sheet-note">' + esc(d.note) + ' 월계 = 그 달 수입·지출 합계, 누계 = ' +
       (d.single ? '그 해 시작 이월금 + 1월부터 누적한 수입 − 지출' : '이월금(1번 줄) + 전체 수입 − 지출') +
       '입니다. 1번 줄은 이월금이며, 누계 칸은 그 줄까지의 잔액입니다.</div>';
@@ -2704,6 +2697,12 @@ body.pp-lock{overflow:hidden}
     if (/Failed to fetch|NetworkError|Load failed|network error/i.test(m)) return "인터넷 연결이 잠깐 끊겼습니다";
     if (/시간 초과/.test(m)) return "서버 응답이 늦어 시간이 초과되었습니다";
     if (/HTTP 5\d\d/.test(m)) return "공유 서버가 잠시 바쁩니다";
+    /* 2026-12-07: 공유 서버(Apps Script)가 예전 버전이면 수정·삭제한 기록을 쓸 때
+       '데이터의 열 수…' 오류가 납니다. 서버를 새 버전으로 다시 배포해야 풀립니다. */
+    if (/열 수|columns?/i.test(m)) {
+      var head = m.replace(/\s*\([^)]*열 수[^)]*\)\s*$/, "").replace(/\s*$/, "");
+      return head + " — 공유 서버(Apps Script)를 새 버전으로 다시 배포해 주세요";
+    }
     return m;
   }
   function isNetError(msg){
@@ -2994,6 +2993,7 @@ body.pp-lock{overflow:hidden}
       if (!SYNC.meChecked){ SYNC.meChecked = true; refreshMe(); }
     }).catch(function(err){
       var msg = (err && err.message) || "";
+      try { if (msg) console.warn("[공유 동기화]", msg); } catch (eC) {}
       if (msg === "must_change_password"){
         SYNC.busy = false;
         showPwChange((AUTH && AUTH.name) || "");
@@ -3699,7 +3699,7 @@ body.pp-lock{overflow:hidden}
      미리보기의 [🖨 인쇄 / PDF 저장]을 누를 때만 시스템 인쇄 창이 열립니다. */
   function printDocHtml(title, body, landscape, extraCss){
     return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + printCss(landscape) + (extraCss || "") + '</style></head><body>' +
-      body + '<p class="foot">' + esc(state.settings.org || "교회·모임") + ' · 인쇄 ' + new Date().toLocaleString("ko-KR") + '</p>' + PRINT_WHEN_READY + '</body></html>';
+      body + PRINT_WHEN_READY + '</body></html>';
   }
   function openPrintDoc(title, body, landscape, extraCss){
     var html = printDocHtml(title, body, landscape, extraCss);
@@ -3716,8 +3716,7 @@ body.pp-lock{overflow:hidden}
     return String(state.settings.author || "").trim() || displayName() || "－";
   }
   function printHead(title){
-    return '<h1>' + esc(title) + '</h1><h2>' + esc(state.settings.org || "교회·모임") +
-      "  ·  작성자: " + esc(authorName()) + "  ·  출력일: " + todayStr() + '</h2>';
+    return '<h1>' + esc(title) + '</h1><h2>' + esc(state.settings.org || "교회·모임") + '</h2>';
   }
   /* 항목별 통계표. withDetail 이면 세부 건마다 날짜·구분·세부 내역과 그 건의 금액을 함께 적습니다. */
   function printCatTable(label, groups, total, withDetail){
@@ -3792,8 +3791,7 @@ body.pp-lock{overflow:hidden}
     var incT = sumBy(rows, "income"), outT = sumBy(rows, "expense");
     var hasPay = rows.some(function(e){ return String(e.method || "").trim() !== ""; });
     var body = '<h1 style="margin-bottom:2mm">' + esc(found.account) + ' 수입·지출 내역</h1>' +
-      '<h2>' + esc(state.settings.org || "교회·모임") + '  ·  ' + esc(reportLabel()) +
-      '  ·  작성자: ' + esc(authorName()) + '  ·  출력일: ' + todayStr() + '</h2>' +
+      '<h2>' + esc(state.settings.org || "교회·모임") + '  ·  ' + esc(reportLabel()) + '</h2>' +
       '<p class="hint">' + rows.length + '건 · 수입 ' + won(incT) + '원 · 지출 ' + won(outT) +
       '원 · 수지 ' + signedWon(incT - outT) + '원</p>';
     body += '<table class="detail" style="margin-top:3mm"><thead><tr>' +
