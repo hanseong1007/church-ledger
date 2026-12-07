@@ -30,8 +30,38 @@
       bg: ['#fdf9ef', '#efe3c6'],
       accent: '#9a7226', text: '#2b2519', sub: 'rgba(74,64,42,.72)',
       frame: 'rgba(154,114,38,.45)', glow: 'rgba(255,255,255,.8)', chip: 'rgba(154,114,38,.12)'
+    },
+
+    /* ── AutoClip 스타일 프리셋 (12-07) ──────────────────────
+       marker : 형광펜처럼 글자 뒤에 깔리는 강조색
+       heroScale : AutoClip 연출에서 상단 훅 글씨 크기 배율 */
+    viral: {
+      name: '바이럴 노랑',
+      bg: ['#121216', '#050507'],
+      accent: '#ffe100', text: '#ffffff', sub: 'rgba(255,255,255,.8)',
+      frame: 'rgba(255,225,0,.42)', glow: 'rgba(255,225,0,.16)', chip: 'rgba(255,225,0,.14)',
+      marker: '#ffe100', markerText: '#141414', heroScale: 1.06
+    },
+    cinema: {
+      name: '시네마',
+      bg: ['#05080c', '#0d1a24'],
+      accent: '#9fdcff', text: '#ffffff', sub: 'rgba(226,242,255,.74)',
+      frame: 'rgba(159,220,255,.32)', glow: 'rgba(90,170,220,.2)', chip: 'rgba(159,220,255,.12)',
+      heroScale: 1.36
+    },
+    warm: {
+      name: '따뜻한 묵상',
+      bg: ['#fdf6ea', '#eedcc0'],
+      accent: '#a85f33', text: '#2b2118', sub: 'rgba(58,44,30,.72)',
+      frame: 'rgba(168,95,51,.4)', glow: 'rgba(255,255,255,.75)', chip: 'rgba(168,95,51,.14)',
+      marker: 'rgba(235,186,112,.62)', markerText: '#2b2118', heroScale: 1.03
     }
   };
+
+  /* 테마 이름으로 찾기 — 내가 저장한 스타일도 같은 자리에서 씁니다 */
+  function themeOf(key) { return THEMES[key] || THEMES.navy; }
+  function registerTheme(key, th) { if (key && th) THEMES[key] = th; }
+  function removeTheme(key) { if (key && THEMES[key] && THEMES[key].custom) delete THEMES[key]; }
 
   var SANS = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
   var SERIF = '"Noto Serif KR","Noto Serif CJK KR","Nanum Myeongjo",serif';
@@ -120,9 +150,23 @@
   function glow(ctx, x, y, r, color) {
     var g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(1, transparentOf(color));
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  /* 같은 색의 투명 색 — 흰 빛에서 회색 테가 생기지 않게 (밝은 테마) */
+  function transparentOf(color) {
+    var c = String(color || '');
+    var m = c.match(/rgba?\(([^)]+)\)/);
+    if (m) {
+      var p = m[1].split(',');
+      if (p.length >= 3) return 'rgba(' + p[0].trim() + ',' + p[1].trim() + ',' + p[2].trim() + ',0)';
+    }
+    var h = c.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return isFinite(r) && isFinite(g) && isFinite(b) ? 'rgba(' + r + ',' + g + ',' + b + ',0)' : 'rgba(0,0,0,0)';
   }
 
   function frame(ctx, w, h, th, inset) {
@@ -165,6 +209,185 @@
     var cut = lines.slice(0, max);
     cut[max - 1] = cut[max - 1].replace(/[\s,·]+$/, '') + '…';
     return cut;
+  }
+
+  /* ── AutoClip 연출 도우미 ──────────────────────────────────── */
+  function clamp01(v) { v = Number(v) || 0; return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  function hexLum(hex) {
+    var s = String(hex || '').replace('#', '');
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    var r = parseInt(s.slice(0, 2), 16) || 0, g = parseInt(s.slice(2, 4), 16) || 0, b = parseInt(s.slice(4, 6), 16) || 0;
+    function f(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  }
+  function isLightTheme(th) { return hexLum(th.bg && th.bg[0]) > 0.55; }
+
+  /* "*강조*" 표시가 있으면 그 말만, 없으면 그 줄에서 가장 긴 낱말을 강조 */
+  function emphasisOf(text) {
+    var token = '';
+    var plain = String(text || '').replace(/\*([^*]{1,40})\*/g, function (m, g) { if (!token) token = g; return g; });
+    return { plain: plain, token: token };
+  }
+  function autoToken(line) {
+    var toks = String(line || '').split(' ');
+    var best = '', bestScore = 0;
+    toks.forEach(function (tk, i) {
+      var c = tk.replace(/[^가-힣A-Za-z0-9]/g, '');
+      if (c.length < 2) return;
+      var sc = c.length + (i === toks.length - 1 ? 1.2 : 0) + (/[!?]$/.test(tk) ? 0.8 : 0);
+      if (sc > bestScore) { bestScore = sc; best = tk; }
+    });
+    return best;
+  }
+
+  /* 한 줄을 강조어와 함께 그리기 (가운데 정렬 유지) */
+  function drawRichLine(ctx, line, token, cx, y, size, color, th, useMarker) {
+    if (!line) return;
+    var idx = token ? line.indexOf(token) : -1;
+    ctx.textAlign = 'center';
+    if (idx < 0) { ctx.fillStyle = color; ctx.fillText(line, cx, y); return; }
+    var before = line.slice(0, idx), after = line.slice(idx + token.length);
+    var wb = ctx.measureText(before).width, wt = ctx.measureText(token).width, wa = ctx.measureText(after).width;
+    var sx = cx - (wb + wt + wa) / 2;
+    var tx = sx + wb;
+    ctx.textAlign = 'left';
+    if (before) { ctx.fillStyle = color; ctx.fillText(before, sx, y); }
+    if (useMarker && th.marker) {
+      var padX = size * 0.14, padY = size * 0.2;
+      ctx.fillStyle = th.marker;
+      roundRect(ctx, tx - padX, y - size * 0.5 - padY, wt + padX * 2, size + padY * 2, size * 0.18);
+      ctx.fill();
+      ctx.fillStyle = th.markerText || '#141414';
+    } else {
+      ctx.fillStyle = th.accent || color;
+    }
+    ctx.fillText(token, tx, y);
+    if (after) { ctx.fillStyle = color; ctx.fillText(after, tx + wt, y); }
+    ctx.textAlign = 'center';
+  }
+
+  /* 순차 등장 — 줄마다 조금씩 늦게 나타나게 */
+  function seqAlpha(t, threshold) { return clamp01((t - threshold) / 0.13); }
+
+  /* AutoClip 한 컷의 글자 부분 (배경·영상 위에 얹습니다) */
+  function drawAutoClipText(ctx, w, h, opt, th) {
+    var cut = opt.cut || {};
+    var t = clamp01(opt.t);
+    var allT = clamp01(opt.allT);
+    var seq = opt.anim === 'seq';
+    var light = isLightTheme(th);
+
+    /* 위·아래 어둡게(밝은 테마는 밝게) — 글씨가 배경·영상에 묻히지 않게 */
+    var topC = light ? 'rgba(255,250,240,.42)' : 'rgba(0,0,0,.62)';
+    var topZ = light ? 'rgba(255,250,240,0)' : 'rgba(0,0,0,0)';
+    var gt = ctx.createLinearGradient(0, 0, 0, h * 0.5);
+    gt.addColorStop(0, topC); gt.addColorStop(1, topZ);
+    ctx.fillStyle = gt; ctx.fillRect(0, 0, w, h * 0.5);
+    var botC = light ? 'rgba(255,250,240,.82)' : 'rgba(0,0,0,.92)';
+    var midC = light ? 'rgba(255,250,240,.24)' : 'rgba(0,0,0,.3)';
+    var gb = ctx.createLinearGradient(0, h * 0.42, 0, h);
+    gb.addColorStop(0, topZ);
+    gb.addColorStop(0.38, midC);
+    gb.addColorStop(1, botC);
+    ctx.fillStyle = gb; ctx.fillRect(0, h * 0.42, w, h * 0.58);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    var ease = 1 - Math.pow(1 - Math.min(1, t / 0.3), 3);
+    var rise = (1 - ease) * 44;
+    var a0 = clamp01(t / 0.14);
+
+    /* 위 : 작은 표시 (절기·번호) */
+    if (cut.label) {
+      ctx.globalAlpha = a0;
+      ctx.font = '800 30px ' + SANS;
+      var lw = ctx.measureText(cut.label).width + 62;
+      ctx.fillStyle = light ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.42)';
+      roundRect(ctx, w / 2 - lw / 2, 176 + rise, lw, 62, 31); ctx.fill();
+      ctx.strokeStyle = th.frame; ctx.lineWidth = 2;
+      roundRect(ctx, w / 2 - lw / 2, 176 + rise, lw, 62, 31); ctx.stroke();
+      ctx.fillStyle = th.accent;
+      ctx.fillText(cut.label, w / 2, 208 + rise);
+      ctx.globalAlpha = 1;
+    }
+
+    /* 위 : 훅 제목 (AutoClip 대표 자리) */
+    var hookSrc = emphasisOf(cut.hook || cut.title || '');
+    var hook = hookSrc.plain;
+    var hSize = Math.round(94 * (th.heroScale || 1));
+    var hLines;
+    do {
+      ctx.font = '900 ' + hSize + 'px ' + SANS;
+      hLines = wrap(ctx, hook, w - 160);
+      if (hLines.length <= 3) break;
+      hSize -= 8;
+    } while (hSize > 52);
+    hLines = fitLines(hLines, 3);
+    var hLineH = Math.round(hSize * 1.2);
+    var hTop = 320;
+    var hTok = hookSrc.token || autoToken(hLines[0] || '');
+    ctx.font = '900 ' + hSize + 'px ' + SANS;
+    ctx.globalAlpha = a0;
+    hLines.forEach(function (ln, i) {
+      ctx.shadowColor = light ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.5)';
+      ctx.shadowBlur = 16;
+      drawRichLine(ctx, ln, i === 0 ? hTok : '', w / 2, hTop + rise + i * hLineH, hSize,
+        opt.style === 'gold' ? th.accent : th.text, th, !!th.marker && opt.marker !== false);
+      ctx.shadowBlur = 0;
+    });
+    ctx.globalAlpha = 1;
+
+    /* 아래 : 굵은 자막 */
+    var subSrc = emphasisOf(cut.sub || '');
+    var sub = subSrc.plain;
+    if (sub) {
+      var sSize = 66;
+      var sLines;
+      do {
+        ctx.font = '800 ' + sSize + 'px ' + SANS;
+        sLines = wrap(ctx, sub, w - 180);
+        if (sLines.length <= 3) break;
+        sSize -= 5;
+      } while (sSize > 40);
+      sLines = fitLines(sLines, 4);
+      var sLineH = Math.round(sSize * 1.34);
+      var sBottom = 1630;
+      var sTop = sBottom - (sLines.length - 1) * sLineH;
+      var sTok = subSrc.token || autoToken(sLines[0] || '');
+      var totalChars = 0;
+      sLines.forEach(function (l) { totalChars += l.length; });
+      ctx.font = '800 ' + sSize + 'px ' + SANS;
+      var acc = 0;
+      sLines.forEach(function (ln, i) {
+        var th0 = seq ? (0.14 + 0.6 * (acc / Math.max(1, totalChars))) : 0.1;
+        acc += ln.length;
+        var al = clamp01((t - th0) / 0.13);
+        if (al <= 0) return;
+        ctx.globalAlpha = al;
+        drawRichLine(ctx, ln, i === 0 ? sTok : '', w / 2, sTop + i * sLineH + (1 - al) * 16, sSize,
+          light ? '#241f17' : '#ffffff', th, false);
+        ctx.globalAlpha = 1;
+      });
+    }
+
+    /* 아래 : 진행 바 (컷 전체가 아니라 영상 전체 진행) */
+    var pad = 60, barY = 1686, barH = 8;
+    ctx.fillStyle = light ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.2)';
+    roundRect(ctx, pad, barY, w - pad * 2, barH, barH / 2); ctx.fill();
+    if (allT > 0) {
+      ctx.fillStyle = th.accent;
+      roundRect(ctx, pad, barY, Math.max(barH * 2, (w - pad * 2) * allT), barH, barH / 2); ctx.fill();
+    }
+
+    /* 맨 아래 : 교회·날짜 */
+    ctx.font = '800 32px ' + SANS;
+    ctx.fillStyle = light ? 'rgba(36,31,23,.8)' : 'rgba(255,255,255,.86)';
+    ctx.fillText((opt.churchName || '덕신교회') + (opt.season ? ' · ' + opt.season : ''), w / 2, 1774);
+    ctx.fillStyle = th.accent;
+    ctx.font = '700 27px ' + SANS;
+    ctx.fillText(opt.dateLabel || '', w / 2, 1824);
   }
 
   function drawMark(ctx, cx, cy, r, th) {
@@ -333,13 +556,22 @@
 
   /* ── 숏츠 한 컷 1080×1920 ──────────────────────── */
   function drawCut(canvas, opt) {
-    var th = THEMES[opt.theme] || THEMES.navy;
+    var th = themeOf(opt.theme);
     var w = canvas.width = 1080, h = canvas.height = 1920;
     var ctx = canvas.getContext('2d');
     var t = Math.max(0, Math.min(1, opt.t || 0));          /* 이 컷 안에서의 진행 */
     var all = Math.max(0, Math.min(1, opt.allT || 0));      /* 전체 진행 */
     var cut = opt.cut || {};
     var style = opt.style || 'bold';
+
+    /* AutoClip 연출 — 상단 훅 + 하단 굵은 자막 + 하단 진행 바 */
+    if (opt.layout === 'autoclip') {
+      if (opt.motion) motionBG(ctx, w, h, opt.motion, opt.bgTime || 0, th);
+      else bg(ctx, w, h, th);
+      glow(ctx, w * (0.3 + 0.4 * t), h * 0.28, 780, th.glow);
+      drawAutoClipText(ctx, w, h, opt, th);
+      return canvas;
+    }
 
     if (opt.motion) motionBG(ctx, w, h, opt.motion, opt.bgTime || 0, th);
     else bg(ctx, w, h, th);
@@ -417,8 +649,18 @@
         ctx.fillStyle = style === 'gold' ? th.text : th.sub;
         ctx.font = '600 46px ' + SANS;
         var sb = fitLines(wrap(ctx, cut.sub, w - 230), 4);
+        var seqMode = opt.anim === 'seq';
+        var tChar = 0;
+        sb.forEach(function (l) { tChar += l.length; });
+        var accC = 0;
         sb.forEach(function (ln, i) {
-          ctx.fillText(ln, w / 2, hy + (hl.length - 1) * 118 + 130 + i * 66);
+          var th0 = seqMode ? (0.16 + 0.62 * (accC / Math.max(1, tChar))) : 0;
+          accC += ln.length;
+          var al = clamp01((t - th0) / 0.13);
+          if (al <= 0) return;
+          ctx.globalAlpha = al;
+          ctx.fillText(ln, w / 2, hy + (hl.length - 1) * 118 + 130 + i * 66 + (1 - al) * 14);
+          ctx.globalAlpha = 1;
         });
       }
     }
@@ -481,7 +723,7 @@
         var local = Math.min(1, (el - idx * perCut) / perCut);
         drawCut(canvas, {
           cut: cuts[idx], index: idx, cutCount: cuts.length, t: local, allT: p,
-          theme: opt.theme, style: opt.style, label: opt.label,
+          theme: opt.theme, style: opt.style, label: opt.label, layout: opt.layout, anim: opt.anim,
           motion: opt.motion, bgTime: el / 1000,
           churchName: opt.churchName, season: opt.season, dateLabel: opt.dateLabel
         });
@@ -505,7 +747,7 @@
 
   /* ── 설교 영상 위에 자막을 얹은 9:16 프레임 ────────── */
   function drawVideoFrame(ctx, w, h, opt) {
-    var th = THEMES[opt.theme] || THEMES.navy;
+    var th = themeOf(opt.theme);
     var v = opt.video;
     var cut = opt.cut || {};
     var t = Math.max(0, Math.min(1, opt.t || 0));
@@ -531,6 +773,12 @@
       }
     } else {
       bg(ctx, w, h, th);
+    }
+
+    /* AutoClip 연출은 영상 위에 상단 훅 + 하단 자막을 얹습니다 */
+    if (opt.layout === 'autoclip') {
+      drawAutoClipText(ctx, w, h, opt, th);
+      return;
     }
 
     /* 아래쪽 어둡게 — 자막이 잘 보이도록 */
@@ -673,7 +921,8 @@
         var local = Math.max(0, Math.min(1, (pos - idx * per) / per));
         drawVideoFrame(ctx, 1080, 1920, {
           video: video, cut: cuts[idx], index: idx, cutCount: cuts.length,
-          t: local, fit: opt.fit, theme: opt.theme, style: opt.style,
+          t: local, allT: p, fit: opt.fit, theme: opt.theme, style: opt.style,
+          layout: opt.layout, anim: opt.anim,
           churchName: opt.churchName, season: opt.season, dateLabel: opt.dateLabel
         });
         if (opt.onProgress) opt.onProgress(p, idx);
@@ -721,6 +970,9 @@
 
   window.SHORTS = {
     THEMES: THEMES,
+    themeOf: themeOf,
+    registerTheme: registerTheme,
+    removeTheme: removeTheme,
     drawVerseCard: drawVerseCard,
     drawCoverCard: drawCoverCard,
     drawCut: drawCut,

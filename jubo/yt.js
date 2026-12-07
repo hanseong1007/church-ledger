@@ -129,7 +129,9 @@
   }
 
   function mmss(sec) {
-    sec = Math.max(0, Math.round(sec || 0));
+    sec = Number(sec);
+    if (!isFinite(sec) || sec < 0) sec = 0;   /* 길이를 못 읽은 영상(webm)은 0:00 */
+    sec = Math.round(sec);
     var m = Math.floor(sec / 60), s = sec % 60;
     return m + ':' + ('0' + s).slice(-2);
   }

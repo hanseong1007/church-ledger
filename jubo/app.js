@@ -30,7 +30,12 @@
       theme: 'navy', style: 'bold', perCut: 4000, cuts: [], playing: false, blob: null, ext: 'webm',
       bg: 'motion', motion: 'light', fit: 'fill', audio: 'keep',
       videoName: '', videoUrl: '', videoDur: 0, clip: { start: 0, end: 30 },
-      ytHl: [], ytIdx: 0, msg: '', busy: false
+      ytHl: [], ytIdx: 0, msg: '', busy: false,
+      /* AutoClip (12-07) */
+      preset: 'classic', layout: 'classic', anim: 'fade',
+      hl: [], hlCut: 1, hlMsg: '',
+      refPalette: null, refName: '', refMsg: '', refColor: '#6f7686', refBusy: false,
+      coverTitle: '', coverBlob: null, metaKind: 'youtube'
     },
     ocr: { cache: {}, busy: false, report: null, raw: '', msg: '' },
     yt: { msg: '', color: '#6f7686' },
@@ -616,6 +621,116 @@
     return String(ref || '').replace(/(\d+:\d+)-\d+/, '$1');
   }
 
+  /* ─────────── AutoClip 도우미 (12-07) ─────────── */
+  function presetName() {
+    var arr = (window.AUTOCLIP && window.AUTOCLIP.PRESETS) || [];
+    var p = arr.filter(function (x) { return x.key === state.shorts.preset; })[0];
+    return p ? p.label : '직접 설정';
+  }
+
+  function applyPreset(key) {
+    var arr = (window.AUTOCLIP && window.AUTOCLIP.PRESETS) || [];
+    var p = arr.filter(function (x) { return x.key === key; })[0];
+    if (!p) return;
+    var st = state.shorts;
+    st.preset = p.key;
+    if (window.SHORTS.THEMES[p.theme]) st.theme = p.theme;
+    st.style = p.style;
+    st.layout = p.layout;
+    st.anim = p.anim;
+    renderCardView();
+    toast(p.label + ' 프리셋을 적용했습니다');
+  }
+
+  function savedStylesHtml() {
+    var arr = window.AUTOCLIP.loadStyles();
+    if (!arr.length) return '<p class="hint" style="margin:0">아직 저장한 스타일이 없습니다.</p>';
+    return arr.map(function (s) {
+      var th = s.theme || {};
+      var bg = (th.bg && th.bg.length) ? th.bg : ['#888', '#444'];
+      return '<span class="styleitem">' +
+        '<button class="style-chip' + (state.shorts.theme === s.id ? ' on' : '') + '" type="button" data-style="' + esc(s.id) + '">' +
+        '<i style="background:linear-gradient(160deg,' + esc(bg[0]) + ',' + esc(bg[1]) + ')"></i>' + esc(s.name) + '</button>' +
+        '<button class="sdel" type="button" data-delstyle="' + esc(s.id) + '" aria-label="스타일 삭제">✕</button></span>';
+    }).join('');
+  }
+
+  function hlSource() {
+    var b = bulletin(), d = state.draft || b;
+    var sm = (d && d.sermon) || b.sermon || {};
+    return {
+      ytHl: state.shorts.ytHl || [],
+      manuscript: sm.manuscript || state.manuscript || '',
+      summary: sm.summary || [],
+      points: sm.points || []
+    };
+  }
+
+  function renderHighlights(force) {
+    var box = $('#hlSent');
+    if (!box) return;
+    if (force || !state.shorts.hl || !state.shorts.hl.length) {
+      state.shorts.hl = window.AUTOCLIP.recommend(hlSource());
+    }
+    if (!state.shorts.hl.length) {
+      box.innerHTML = '<span class="hlsent-empty">원고나 설교 요약이 있으면 여기에 좋은 문장을 골라 드립니다. 먼저 [🤖 설교 요약으로 컷 채우기]를 눌러 보세요.</span>';
+      return;
+    }
+    box.innerHTML = state.shorts.hl.map(function (h, i) {
+      var hook = window.AUTOCLIP.hookOf(h.text);
+      return '<button class="hlsent-chip" type="button" data-hl2="' + i + '">' +
+        '<b>' + esc(hook) + '</b><span>' + esc(h.text) + '</span>' +
+        '<em>' + esc(h.label || '') + '</em></button>';
+    }).join('');
+    $$('#hlSent [data-hl2]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var h = state.shorts.hl[Number(btn.dataset.hl2)];
+        if (!h) return;
+        var st = state.shorts;
+        var i = Math.max(0, Math.min(st.cuts.length - 1, Number(st.hlCut) || 0));
+        var c = st.cuts[i];
+        if (!c) return;
+        c.hook = window.AUTOCLIP.hookOf(h.text);
+        c.sub = h.text;
+        if (!c.title) c.title = c.hook;
+        st.layout = 'autoclip';
+        st.preset = 'custom';
+        renderCardView();
+        toast((i + 1) + '번 컷에 넣었습니다 · AutoClip 연출로 바꿨습니다');
+      });
+    });
+  }
+
+  function metaText(kind) {
+    var b = bulletin(), d = state.draft || b;
+    var sm = (d && d.sermon) || b.sermon || {};
+    var second = state.shorts.cuts[1] || {};
+    return window.AUTOCLIP.publishCopy(kind || state.shorts.metaKind, {
+      sermon: sm,
+      season: b.season,
+      dateLabel: b.dateLabel,
+      church: state.data.church,
+      hook: state.shorts.cuts[0] && state.shorts.cuts[0].hook || second.hook || '',
+      url: 'https://deoksin-church.pages.dev/jubo/?tab=card'
+    });
+  }
+
+  function paintCover() {
+    var cv = $('#coverCanvas');
+    if (!cv) return;
+    var st = state.shorts, b = bulletin(), s = b.sermon || {};
+    var c0 = st.cuts[0] || {}, c1 = st.cuts[1] || {};
+    window.AUTOCLIP.drawCover(cv, {
+      theme: st.theme,
+      title: st.coverTitle || c0.title || s.title || '이번 주 말씀',
+      sub: c1.sub || c0.sub || '',
+      passage: c0.passage || s.passage || '',
+      season: b.season,
+      dateLabel: b.dateLabel,
+      churchName: state.data.church.name
+    });
+  }
+
   function renderCardView() {
     var b = bulletin();
     ensureShorts();
@@ -645,12 +760,29 @@
 
       '<div id="paneShorts"' + (state.cardSub === 'shorts' ? '' : ' hidden') + '>' +
       ytLinkHtml() +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">⚡</span>AutoClip 프리셋</h2>' +
+      '<span class="pill" id="presetPill">' + esc(presetName()) + '</span></div>' +
+      '<div class="presetrow" id="presetRow">' + window.AUTOCLIP.PRESETS.map(function (p) {
+        return '<button class="preset' + (state.shorts.preset === p.key ? ' on' : '') + '" type="button" data-preset="' + p.key + '">' +
+          '<b>' + esc(p.label) + '</b><i>' + esc(p.sub) + '</i></button>';
+      }).join('') + '</div>' +
+      '<p class="hint">한 번 누르면 글씨 테마·자막 연출·등장 효과가 함께 바뀝니다. 아래에서 하나씩 바꿔도 됩니다.</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">✍️</span>설교 자막 컷</h2><span class="pill" id="fmtPill">—</span></div>' +
       '<div class="row2" style="margin-bottom:8px"><button class="btn ghost" id="fillCuts" type="button">🤖 설교 요약으로 컷 채우기</button>' +
       '<button class="btn ghost" id="addCut" type="button">＋ 컷 추가</button></div>' +
       '<div class="cutlist" id="cutList"></div>' +
       '<p class="hint" style="margin-top:8px">유튜브 주소를 넣고 원고를 자동으로 채우면, 요약·핵심 포인트에서 숏츠 3~5컷 문구가 함께 만들어집니다.</p>' +
       '</div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">✨</span>하이라이트 추천</h2>' +
+      '<button class="btn mini" id="reHl" type="button">↻ 새로 찾기</button></div>' +
+      '<div class="hlsent" id="hlSent"><span class="hlsent-empty">문장을 찾는 중…</span></div>' +
+      '<label class="field-mini" style="margin-top:8px"><span>넣을 컷</span><select id="hlCut">' +
+      state.shorts.cuts.map(function (c, i) {
+        var nm = String(c.title || (c.kind === 'cover' ? '표지' : '컷')).slice(0, 16);
+        return '<option value="' + i + '"' + (Number(state.shorts.hlCut) === i ? ' selected' : '') + '>' + (i + 1) + '번 · ' + esc(nm) + '</option>';
+      }).join('') +
+      '</select></label>' +
+      '<p class="hint">원고·요약·유튜브 자막에서 쇼츠에 쓸 문장을 골라 둡니다. 누르면 그 컷의 위 훅 제목과 아래 자막으로 바로 들어갑니다.</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">🎬</span>9:16 미리보기</h2></div>' +
       '<div class="canvas-hold vertical"><span class="badge">1080 × 1920</span><canvas id="shortCanvas" width="1080" height="1920"></canvas></div>' +
       '<video id="clipVideo" playsinline preload="metadata" style="display:none"></video>' +
@@ -669,7 +801,7 @@
       (state.shorts.bg === 'video' ?
         '<div class="clipbox">' +
         '<label class="btn ghost wide" style="display:flex">🎞️ 설교 영상 파일 올리기 (mp4·mov·webm)<input type="file" id="clipIn" accept="video/*" hidden></label>' +
-        '<div class="msg" id="clipInfo" style="color:#6f7686">' + esc(state.shorts.videoName || '올린 영상이 없습니다') + (state.shorts.videoDur ? ' · ' + window.JUBO_YT.mmss(state.shorts.videoDur) : '') + '</div>' +
+        '<div class="msg" id="clipInfo" style="color:#6f7686">' + esc(state.shorts.videoName || '올린 영상이 없습니다') + ((state.shorts.videoDur && isFinite(state.shorts.videoDur)) ? ' · ' + window.JUBO_YT.mmss(state.shorts.videoDur) : '') + '</div>' +
         '<div class="grid2"><label class="fld"><span>시작 (초)</span><input type="number" id="clipStart" min="0" step="1" value="' + Math.round(state.shorts.clip.start || 0) + '"></label>' +
         '<label class="fld"><span>끝 (초)</span><input type="number" id="clipEnd" min="1" step="1" value="' + Math.round(state.shorts.clip.end || 30) + '"></label></div>' +
         '<div class="grid2"><label class="fld"><span>화면 채우기</span><select id="clipFit">' +
@@ -699,7 +831,30 @@
       '<option value="4000"' + (state.shorts.perCut === 4000 ? ' selected' : '') + '>4초 (보통)</option>' +
       '<option value="5000"' + (state.shorts.perCut === 5000 ? ' selected' : '') + '>5초 (천천히)</option>' +
       '</select></label></div>' +
+      '<div class="row2"><label class="field-mini"><span>자막 연출</span><select id="shortLayout">' +
+      '<option value="classic"' + (state.shorts.layout === 'classic' ? ' selected' : '') + '>기본 (가운데 큰 글씨)</option>' +
+      '<option value="autoclip"' + (state.shorts.layout === 'autoclip' ? ' selected' : '') + '>AutoClip (상단 훅 + 하단 자막)</option>' +
+      '</select></label>' +
+      '<label class="field-mini"><span>등장 효과</span><select id="shortAnim">' +
+      '<option value="fade"' + (state.shorts.anim === 'fade' ? ' selected' : '') + '>한 번에</option>' +
+      '<option value="seq"' + (state.shorts.anim === 'seq' ? ' selected' : '') + '>순차 등장</option>' +
+      '</select></label></div>' +
       '</div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">🎨</span>쇼츠 스타일 복제</h2></div>' +
+      '<label class="btn ghost wide uploadbtn">🖼️ 참고 쇼츠 사진·영상 올리기<input type="file" id="refIn" accept="image/*,video/*" hidden></label>' +
+      '<div class="msg" id="refMsg" style="color:' + state.shorts.refColor + '">' +
+      esc(state.shorts.refMsg || '마음에 드는 쇼츠 화면을 올리면 색을 뽑아 9:16 테마로 바로 만들어 드립니다.') + '</div>' +
+      (state.shorts.refPalette ?
+        '<div class="palrow">' + state.shorts.refPalette.colors.map(function (c) {
+          return '<i style="background:' + esc(c) + '" title="' + esc(c) + '"></i>';
+        }).join('') + '</div>' +
+        '<div class="row2"><input type="text" id="refName" value="' + esc(state.shorts.refName) + '" placeholder="스타일 이름" autocapitalize="off">' +
+        '<button class="btn" id="saveStyle" type="button">💾 내 스타일로 저장</button></div>' : '') +
+      '<div class="stylelist" id="savedStyles">' + savedStylesHtml() + '</div>' +
+      '<p class="hint">저장한 스타일은 이 기기에 남아 다음 주에도 그대로 씁니다. ' +
+      (window.AUTOCLIP.hasGemKey()
+        ? '무료 Gemini 키가 켜져 있어 분위기·자막 배치 추천도 함께 받습니다(참고 사진이 Gemini로 한 번 전송됩니다).'
+        : '사진은 브라우저 안에서만 읽고 어디로도 보내지 않습니다.') + '</p></div>' +
       '<div class="blk"><div class="blk-h"><h2><span class="ic">💾</span>영상 만들기</h2></div>' +
       '<button class="btn primary wide" id="makeVideo" type="button">🎥 영상 만들기' +
       (state.shorts.bg === 'video' ? ' (영상 구간+음성+자막)' : ' (약 ' + Math.round(state.shorts.cuts.length * state.shorts.perCut / 1000) + '초)') + '</button>' +
@@ -707,9 +862,22 @@
       '<div id="vidOut" hidden><div class="row2"><button class="btn primary" id="saveVid" type="button">⬇ 영상 저장</button>' +
       '<button class="btn" id="shareVid" type="button">📲 공유</button></div></div>' +
       '<p class="card-note">만들어진 영상은 유튜브 숏츠·인스타 릴스에 올릴 수 있습니다. 화면을 벗어나거나 잠그면 녹화가 끊깁니다.</p></div>' +
-      '<div class="blk"><div class="blk-h"><h2><span class="ic">#️⃣</span>올릴 때 쓸 문구</h2>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">🖼️</span>쇼츠 커버 (9:16)</h2><span class="pill">1080 × 1920</span></div>' +
+      '<div class="canvas-hold vertical"><span class="badge">1080 × 1920</span><canvas id="coverCanvas" width="1080" height="1920"></canvas></div>' +
+      '<label class="field-mini"><span>커버 제목</span><input type="text" id="coverTitle" value="' + esc(state.shorts.coverTitle) + '" placeholder="비우면 첫 컷 제목으로 만듭니다"></label>' +
+      '<div class="row2"><button class="btn primary" id="saveCover" type="button">⬇ 커버 PNG 저장</button>' +
+      '<button class="btn" id="shareCover" type="button">📲 커버 공유</button></div>' +
+      '<p class="card-note">지금 고른 테마·제목·본문이 그대로 담깁니다. 유튜브 쇼츠·릴스 썸네일로 바로 쓰세요.</p></div>' +
+      '<div class="blk"><div class="blk-h"><h2><span class="ic">#️⃣</span>게시 문구·해시태그</h2>' +
       '<button class="btn mini" id="copyMeta" type="button">복사</button></div>' +
-      '<div class="prayer" id="metaText" style="font-family:inherit;font-size:12.8px"></div></div>' +
+      '<div class="metaseg" id="metaSeg">' +
+      [['youtube', '유튜브 쇼츠'], ['instagram', '인스타 릴스'], ['kakao', '카톡 공유']].map(function (m) {
+        return '<button type="button" data-mk="' + m[0] + '"' + (state.shorts.metaKind === m[0] ? ' class="on"' : '') + '>' + m[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="prayer" id="metaText" style="font-family:inherit;font-size:12.8px;white-space:pre-wrap"></div>' +
+      '<div class="row2" style="margin-top:8px"><button class="btn" id="shareMeta" type="button">📲 공유하기</button>' +
+      '<button class="btn ghost" id="copyTags" type="button">#️⃣ 해시태그만 복사</button></div>' +
+      '<p class="hint">복사해서 유튜브·인스타·카톡에 그대로 붙여 넣으면 됩니다.</p></div>' +
       '</div>';
 
     $$('#view-card .seg [data-sub]').forEach(function (btn) {
@@ -810,7 +978,9 @@
       return '<div class="cutrow" data-ci="' + i + '">' +
         '<span class="cn">' + (i + 1) + '</span>' +
         '<div class="ci"><input type="text" class="c-title" value="' + esc(c.title || '') + '" placeholder="큰 글씨">' +
-        '<input type="text" class="c-sub" value="' + esc(c.sub || '') + '" placeholder="작은 글씨 (설명)"></div>' +
+        '<input type="text" class="c-sub" value="' + esc(c.sub || '') + '" placeholder="작은 글씨 (설명)">' +
+        (st.layout === 'autoclip' ? '<input type="text" class="c-hook" value="' + esc(c.hook || '') + '" placeholder="상단 훅 제목 (비우면 큰 글씨)">' : '') +
+        '</div>' +
         '<button class="del" type="button" data-del="' + i + '" aria-label="컷 삭제">✕</button></div>';
     }).join('');
     $$('#cutList .c-title').forEach(function (inp, i) {
@@ -818,6 +988,9 @@
     });
     $$('#cutList .c-sub').forEach(function (inp, i) {
       inp.addEventListener('input', function () { state.shorts.cuts[i].sub = inp.value; });
+    });
+    $$('#cutList .c-hook').forEach(function (inp, i) {
+      inp.addEventListener('input', function () { state.shorts.cuts[i].hook = inp.value; });
     });
     $$('#cutList [data-del]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -841,10 +1014,121 @@
     });
 
     $$('#shortThemes [data-theme]').forEach(function (btn) {
-      btn.addEventListener('click', function () { state.shorts.theme = btn.dataset.theme; renderCardView(); });
+      btn.addEventListener('click', function () {
+        state.shorts.theme = btn.dataset.theme;
+        state.shorts.preset = 'custom';
+        renderCardView();
+      });
     });
-    $('#shortStyle').addEventListener('change', function (e) { state.shorts.style = e.target.value; previewShort(); });
+    $('#shortStyle').addEventListener('change', function (e) { state.shorts.style = e.target.value; state.shorts.preset = 'custom'; previewShort(); });
     $('#shortSpeed').addEventListener('change', function (e) { state.shorts.perCut = Number(e.target.value); });
+    if ($('#shortLayout')) $('#shortLayout').addEventListener('change', function (e) {
+      state.shorts.layout = e.target.value;
+      state.shorts.preset = 'custom';
+      renderCardView();
+    });
+    if ($('#shortAnim')) $('#shortAnim').addEventListener('change', function (e) {
+      state.shorts.anim = e.target.value;
+      state.shorts.preset = 'custom';
+      previewShort();
+    });
+
+    /* AutoClip 프리셋 */
+    $$('#presetRow [data-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () { applyPreset(btn.dataset.preset); });
+    });
+
+    /* 하이라이트 추천 */
+    renderHighlights(false);
+    if ($('#reHl')) $('#reHl').addEventListener('click', function () { renderHighlights(true); toast('새 문장을 골랐습니다'); });
+    if ($('#hlCut')) $('#hlCut').addEventListener('change', function () { state.shorts.hlCut = Number(this.value) || 0; });
+
+    /* 참고 화면으로 스타일 복제 */
+    var refIn = $('#refIn');
+    if (refIn) refIn.addEventListener('change', function () {
+      var f = refIn.files && refIn.files[0];
+      if (!f) return;
+      var isVid = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
+      if (!/^image\//.test(f.type) && !isVid) return toast('사진이나 영상 파일을 골라 주세요');
+      state.shorts.refBusy = true;
+      state.shorts.refMsg = '색을 뽑는 중…';
+      state.shorts.refColor = '#6f7686';
+      var msgEl = $('#refMsg');
+      if (msgEl) { msgEl.textContent = '색을 뽑는 중…'; msgEl.style.color = '#6f7686'; }
+      var job = isVid ? window.AUTOCLIP.fileToFrame(f) : window.AUTOCLIP.fileToImage(f);
+      job.then(function (res) {
+        var pal = window.AUTOCLIP.paletteFromSource(res.img);
+        try { URL.revokeObjectURL(res.url); } catch (e) {}
+        if (!pal) {
+          state.shorts.refBusy = false;
+          state.shorts.refMsg = '이 화면에서는 색을 읽지 못했습니다. 다른 사진으로 해 보세요.';
+          state.shorts.refColor = '#b4463b';
+          if (msgEl) { msgEl.textContent = state.shorts.refMsg; msgEl.style.color = '#b4463b'; }
+          return;
+        }
+        var name = state.shorts.refName || ('내 스타일 ' + (window.AUTOCLIP.loadStyles().length + 1));
+        var th = window.AUTOCLIP.themeFromPalette(pal, name);
+        window.SHORTS.registerTheme('ref', th);
+        state.shorts.theme = 'ref';
+        state.shorts.preset = 'custom';
+        state.shorts.refPalette = pal;
+        state.shorts.refName = name;
+        state.shorts.refBusy = false;
+        state.shorts.refMsg = (pal.dark ? '어두운 화면' : '밝은 화면') + ' · 강조색 ' + pal.accent + ' · 바로 적용했습니다';
+        state.shorts.refColor = '#3f7a52';
+        renderCardView();
+        toast('참고 화면 색으로 쇼츠 테마를 만들었습니다');
+        /* 무료 Gemini 키가 있으면 분위기·자막 배치도 한 줄 보태기 */
+        window.AUTOCLIP.aiHint(res.img, { sermonTitle: (bulletin().sermon || {}).title }).then(function (h) {
+          if (!h) return;
+          var tip = 'AI 추천 · ' + (h.mood || '') + (h.font ? ' / ' + h.font : '') + (h.layout ? ' / ' + h.layout : '');
+          state.shorts.refMsg = tip;
+          var el = $('#refMsg');
+          if (el) { el.textContent = tip; el.style.color = '#3f7a52'; }
+          if (h.hook && state.shorts.cuts[1]) state.shorts.cuts[1].hook = state.shorts.cuts[1].hook || h.hook;
+        }).catch(function () {});
+      }).catch(function (e) {
+        state.shorts.refBusy = false;
+        state.shorts.refMsg = (e && e.message) || '파일을 열지 못했습니다';
+        state.shorts.refColor = '#b4463b';
+        var el2 = $('#refMsg');
+        if (el2) { el2.textContent = state.shorts.refMsg; el2.style.color = '#b4463b'; }
+      });
+    });
+    if ($('#saveStyle')) $('#saveStyle').addEventListener('click', function () {
+      var pal = state.shorts.refPalette;
+      if (!pal) return toast('먼저 참고 화면을 올려 주세요');
+      var nm = ($('#refName') && $('#refName').value.trim()) || state.shorts.refName || '내 스타일';
+      var th = JSON.parse(JSON.stringify(window.SHORTS.themeOf('ref')));
+      th.name = nm;
+      var id = window.AUTOCLIP.addStyle(nm, th, pal);
+      window.SHORTS.removeTheme('ref');
+      window.AUTOCLIP.registerSaved();
+      state.shorts.theme = id;
+      state.shorts.preset = 'custom';
+      state.shorts.refMsg = '"' + nm + '" 스타일을 저장했습니다 · 위 목록에서 다시 고를 수 있습니다';
+      state.shorts.refColor = '#3f7a52';
+      renderCardView();
+      toast('스타일 "' + nm + '"을 저장했습니다');
+    });
+    $$('#savedStyles [data-style]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.shorts.theme = btn.dataset.style;
+        state.shorts.preset = 'custom';
+        renderCardView();
+        toast('내 스타일을 적용했습니다');
+      });
+    });
+    $$('#savedStyles [data-delstyle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.dataset.delstyle;
+        window.AUTOCLIP.removeStyle(id);
+        window.SHORTS.removeTheme(id);
+        if (state.shorts.theme === id) state.shorts.theme = 'navy';
+        renderCardView();
+        toast('스타일을 지웠습니다');
+      });
+    });
 
     var fmt = window.SHORTS.pickMime();
     $('#fmtPill').textContent = fmt.mime ? ('영상 형식 · ' + (fmt.ext === 'mp4' ? 'MP4' : 'WebM')) : '영상 만들기 미지원';
@@ -922,9 +1206,56 @@
       });
     }
 
-    $('#metaText').innerHTML = esc(shortMetaText()).replace(/\n/g, '<br>');
+    $('#metaText').textContent = metaText();
+    $$('#metaSeg [data-mk]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.shorts.metaKind = btn.dataset.mk;
+        $$('#metaSeg [data-mk]').forEach(function (x) { x.classList.toggle('on', x === btn); });
+        $('#metaText').textContent = metaText();
+      });
+    });
     $('#copyMeta').addEventListener('click', function () {
-      copyText(shortMetaText()).then(function (ok) { toast(ok ? '올릴 때 쓸 문구를 복사했습니다' : '복사하지 못했습니다'); });
+      copyText(metaText()).then(function (ok) { toast(ok ? '게시 문구를 복사했습니다' : '복사하지 못했습니다'); });
+    });
+    if ($('#copyTags')) $('#copyTags').addEventListener('click', function () {
+      var b = bulletin();
+      var tags = window.AUTOCLIP.hashtags({ sermon: (state.draft || b).sermon || b.sermon, season: b.season }, 14).join(' ');
+      copyText(tags).then(function (ok) { toast(ok ? '해시태그를 복사했습니다' : '복사하지 못했습니다'); });
+    });
+    if ($('#shareMeta')) $('#shareMeta').addEventListener('click', function () {
+      var txt = metaText();
+      if (navigator.share) navigator.share({ title: '덕신교회 숏츠', text: txt }).catch(function () {});
+      else copyText(txt).then(function (ok) { toast(ok ? '복사했습니다 · 붙여 넣으세요' : '복사하지 못했습니다'); });
+    });
+
+    /* 쇼츠 커버 */
+    paintCover();
+    if ($('#coverTitle')) $('#coverTitle').addEventListener('input', function () {
+      state.shorts.coverTitle = this.value;
+      paintCover();
+    });
+    if ($('#saveCover')) $('#saveCover').addEventListener('click', function () {
+      var cv = $('#coverCanvas');
+      if (!cv) return;
+      cv.toBlob(function (blob) {
+        if (!blob) return toast('그림을 만들지 못했습니다');
+        download(blob, '덕신교회-숏츠커버-' + bulletin().date + '.png');
+        toast('쇼츠 커버를 저장했습니다');
+      }, 'image/png');
+    });
+    if ($('#shareCover')) $('#shareCover').addEventListener('click', function () {
+      var cv = $('#coverCanvas');
+      if (!cv) return;
+      cv.toBlob(function (blob) {
+        if (!blob) return;
+        var f = new File([blob], '덕신교회-숏츠커버.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: '덕신교회 숏츠 커버' }).catch(function () {});
+        } else {
+          download(blob, '덕신교회-숏츠커버.png');
+          toast('공유를 지원하지 않아 저장했습니다');
+        }
+      }, 'image/png');
     });
 
     previewShort();
@@ -960,8 +1291,9 @@
       }
       cv.width = 1080; cv.height = 1920;
       window.SHORTS.drawVideoFrame(ctx, 1080, 1920, {
-        video: v, cut: cut, index: 0, cutCount: st.cuts.length, t: 0.5,
-        fit: st.fit, theme: st.theme, style: st.style,
+        video: v, cut: cut, index: 0, cutCount: st.cuts.length, t: st.layout === 'autoclip' ? 1 : 0.5,
+        allT: st.layout === 'autoclip' ? 0.14 : 0,
+        fit: st.fit, theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
         churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
       });
       if (v && Math.abs((v.currentTime || 0) - (st.clip.start || 0)) > 0.2) {
@@ -969,8 +1301,9 @@
       }
     } else {
       window.SHORTS.drawCut(cv, {
-        cut: cut, index: 0, cutCount: st.cuts.length, t: 0.55, allT: 0,
-        theme: st.theme, style: st.style,
+        cut: cut, index: 0, cutCount: st.cuts.length, t: st.layout === 'autoclip' ? 1 : 0.55,
+        allT: st.layout === 'autoclip' ? 0.14 : 0,
+        theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
         motion: st.bg === 'motion' ? st.motion : null, bgTime: 1.2,
         label: (b.season || '') + ' · ' + (b.dateLabel || ''),
         churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
@@ -990,6 +1323,7 @@
       cut: cuts[idx], index: idx, cutCount: n,
       t: (t * n) - idx, allT: t,
       theme: state.shorts.theme, style: state.shorts.style,
+      layout: state.shorts.layout, anim: state.shorts.anim,
       motion: state.shorts.bg === 'motion' ? state.shorts.motion : null,
       bgTime: (t * n * state.shorts.perCut) / 1000,
       label: (b.season || '') + ' · ' + (b.dateLabel || ''),
@@ -1023,7 +1357,7 @@
         var idx = Math.min(st.cuts.length - 1, Math.floor(pos / per));
         window.SHORTS.drawVideoFrame(ctx, 1080, 1920, {
           video: v, cut: st.cuts[idx], index: idx, cutCount: st.cuts.length, t: (pos - idx * per) / per,
-          fit: st.fit, theme: st.theme, style: st.style,
+          allT: p, fit: st.fit, theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
           churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel
         });
         if (v.currentTime >= end - 0.05 || v.ended) {
@@ -1066,7 +1400,7 @@
       window.SHORTS.drawCut(cv, {
         cut: cuts[idx], index: idx, cutCount: cuts.length,
         t: (p * cuts.length) - idx, allT: p,
-        theme: st.theme, style: st.style,
+        theme: st.theme, style: st.style, layout: st.layout, anim: st.anim,
         motion: st.bg === 'motion' ? st.motion : null,
         bgTime: (now - t0) / 1000,
         label: (b.season || '') + ' · ' + (b.dateLabel || ''),
@@ -1086,6 +1420,7 @@
 
     var common = {
       cuts: st.cuts, perCut: st.perCut, theme: st.theme, style: st.style,
+      layout: st.layout, anim: st.anim,
       label: (b.season || '') + ' · ' + (b.dateLabel || ''),
       churchName: state.data.church.name, season: b.season, dateLabel: b.dateLabel,
       onProgress: function (p, idx) {
