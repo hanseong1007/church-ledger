@@ -68,7 +68,9 @@
   }
 
   /* ── 저장 ──────────────────────────────────────────────────────── */
-  var LS = 'prayer365.v2';
+  var LS = 'prayer365.v3';
+  var LS_OLD = 'prayer365.v2';
+  var SESSION_KEY = 'prayer365.session';
   var EXPORT_APP = 'prayer365';
 
   function defaultState() {
@@ -80,8 +82,9 @@
     });
     if (!books.length) books = [{ id: 'b1', title: '나의 기도 책자', short: '기도 책자', author: '', theme: 'plum', desc: '', days: {} }];
     return {
-      v: 2, seed: 0, currentBook: books[0].id, books: books,
-      reads: {}, comments: {}, settings: { who: '나' }, updatedAt: Date.now()
+      v: 3, seed: 0, currentBook: books[0].id, books: books,
+      reads: {}, comments: {}, cdel: {}, accounts: [], lastReadAt: {},
+      settings: { who: '나' }, updatedAt: Date.now()
     };
   }
 
@@ -102,6 +105,18 @@
     });
     st.reads = (st.reads && typeof st.reads === 'object') ? st.reads : {};
     st.comments = (st.comments && typeof st.comments === 'object') ? st.comments : {};
+    st.cdel = (st.cdel && typeof st.cdel === 'object') ? st.cdel : {};
+    st.accounts = Array.isArray(st.accounts) ? st.accounts.filter(function (a) { return !!(a && a.id && a.name); }) : [];
+    st.lastReadAt = (st.lastReadAt && typeof st.lastReadAt === 'object') ? st.lastReadAt : {};
+    Object.keys(st.comments).forEach(function (k) {
+      if (!Array.isArray(st.comments[k])) { delete st.comments[k]; return; }
+      st.comments[k] = st.comments[k].filter(function (c) { return c && c.id && typeof c.text === 'string'; });
+      st.comments[k].forEach(function (c) {
+        if (!c.uid) c.uid = '';
+        if (!c.at) c.at = Date.now();
+        if (st.cdel[c.id]) c.gone = 1;
+      });
+    });
     st.settings = st.settings || {};
     if (!st.settings.who) st.settings.who = '나';
     if (!st.currentBook || !st.books.some(function (b) { return b.id === st.currentBook; })) st.currentBook = st.books[0].id;
@@ -113,6 +128,7 @@
   var state;
   try {
     var raw = localStorage.getItem(LS);
+    if (!raw) raw = localStorage.getItem(LS_OLD);   /* v2 자료는 그대로 이어 씁니다 */
     state = raw ? normalize(JSON.parse(raw)) : null;
   } catch (e) { state = null; }
   if (!state) state = defaultState();
@@ -124,6 +140,7 @@
     } catch (e) {
       toast('저장 공간이 부족해요. 사진을 정리하거나 백업 후 다시 시도해 주세요.');
     }
+    if (window.P365Sync && window.P365Sync.soon) window.P365Sync.soon();
   }
 
   /* data/books.js 의 새 날짜·사진을 기존 기기에도 채워 넣는다 (사용자가 고친 날은 그대로) */
@@ -200,10 +217,97 @@
     return n;
   }
   function cmtKey(mmdd) { return book().id + '|' + mmdd; }
-  function commentsOf(mmdd) { return state.comments[cmtKey(mmdd)] || []; }
+  function commentsOf(mmdd) { return (state.comments[cmtKey(mmdd)] || []).filter(notDeleted); }
   function photoCountOf(d) {
     if (!d) return 0;
     return (d.photo ? 1 : 0) + ((d.photos && d.photos.length) || 0);
+  }
+
+  /* ── 로그인 사용자 · 아이디 ────────────────────────────────── */
+  function notDeleted(c) { return !!(c && !c.gone && !state.cdel[c.id]); }
+  function session() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; }
+  }
+  function accountById(uid) {
+    var found = null;
+    (state.accounts || []).forEach(function (a) { if (a && a.id === uid) found = a; });
+    return found;
+  }
+  function me() {
+    var s = session();
+    if (!s || !s.uid) return null;
+    var a = accountById(s.uid);
+    if (!a || a.deleted) return null;
+    return a;
+  }
+  function isAdmin() { var u = me(); return !!(u && u.role === 'admin'); }
+  function setSession(acct) {
+    try {
+      if (acct) localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: acct.id, name: acct.name, at: Date.now() }));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) { }
+  }
+
+  /* ── 카통식 안 읽은 나눔 ─────────────────────────────────────
+     내가 마지막으로 그 날을 연 시각(lastReadAt) 뒤에 **다른 사람**이 남긴 나눔만 센다. */
+  function lrFor(uid, bid) {
+    if (!state.lastReadAt[uid]) state.lastReadAt[uid] = {};
+    if (!state.lastReadAt[uid][bid]) state.lastReadAt[uid][bid] = {};
+    return state.lastReadAt[uid][bid];
+  }
+  function unreadOn(bid, mmdd, uid) {
+    uid = uid || (me() || {}).id;
+    if (!uid) return 0;
+    var map = (state.lastReadAt[uid] && state.lastReadAt[uid][bid]) || {};
+    var lr = map[readKey(mmdd)] || 0;
+    return (state.comments[bid + '|' + mmdd] || []).filter(function (c) {
+      return notDeleted(c) && c.at > lr && c.uid !== uid;
+    }).length;
+  }
+  function unreadBook(bid) {
+    var u = me();
+    if (!u) return 0;
+    var n = 0;
+    Object.keys(state.comments).forEach(function (k) {
+      if (k.indexOf(bid + '|') !== 0) return;
+      n += unreadOn(bid, k.slice(bid.length + 1), u.id);
+    });
+    return n;
+  }
+  function unreadTotal() {
+    var u = me();
+    if (!u) return 0;
+    var n = 0;
+    state.books.forEach(function (b) { n += unreadBook(b.id); });
+    return n;
+  }
+  function newestCommentAt(bid, mmdd) {
+    var n = 0;
+    (state.comments[bid + '|' + mmdd] || []).forEach(function (c) { if (notDeleted(c) && c.at > n) n = c.at; });
+    return n;
+  }
+  /* 그 날을 열어 본 순간 — 지금까지 달린 나눔까지만 '읽음'으로 */
+  function markReadNow(bid, mmdd) {
+    var u = me();
+    if (!u) return false;
+    var lr = lrFor(u.id, bid);
+    var k = readKey(mmdd);
+    var next = Math.max(lr[k] || 0, newestCommentAt(bid, mmdd) || Date.now());
+    if (next !== (lr[k] || 0)) { lr[k] = next; return true; }
+    return false;
+  }
+  function markAllRead() {
+    var u = me();
+    if (!u) return;
+    var now = Date.now();
+    Object.keys(state.comments).forEach(function (k) {
+      var i = k.indexOf('|');
+      if (i < 0) return;
+      var bid = k.slice(0, i), mm = k.slice(i + 1);
+      var lr = lrFor(u.id, bid);
+      lr[readKey(mm)] = Math.max(lr[readKey(mm)] || 0, newestCommentAt(bid, mm) || now, now);
+    });
+    save();
   }
 
   /* ── 사진 저장소 (IndexedDB) ───────────────────────────────────── */
@@ -287,6 +391,8 @@
   var prevDate = $('#prevDate'), nextDate = $('#nextDate');
   var pgLabel = $('#pgLabel'), pgSub = $('#pgSub');
   var cList = $('#cList'), cCount = $('#cCount'), cWho = $('#cWho'), cText = $('#cText'), cSaved = $('#cSaved');
+  var bellBadge = $('#bellBadge'), calBadge = $('#calBadge');
+  var userAv = $('#userAv'), userName = $('#userName'), cMeChip = $('#cMeChip');
 
   var cur = { view: 'read', mmdd: T.mmdd, month: T.m };
   var renderSeq = 0;
@@ -427,7 +533,12 @@
     renderShots(d, locked);
     renderComments(locked);
     renderProgress();
-    if (state.settings.lastDay !== mm) { state.settings.lastDay = mm; save(); }
+    var dayKey = me() ? me().id : 'guest';
+    if (!state.settings.lastDayBy) state.settings.lastDayBy = {};
+    if (state.settings.lastDayBy[dayKey] !== mm) { state.settings.lastDayBy[dayKey] = mm; save(); }
+    /* 이 날을 여는 순간 그때까지 달린 나눔은 읽은 것이 되어 빨간 숫자가 사라집니다 */
+    if (!locked && me() && markReadNow(book().id, mm)) save();
+    renderBadges();
   }
 
   function renderProgress() {
@@ -441,6 +552,42 @@
     $('#bookSwatch').style.background = (THEMES[bb.theme] || THEMES.plum).accent;
     $('#todayLabel').textContent = T.mmdd;
     document.title = '부부기도 365 · ' + (bb.short || bb.title);
+  }
+
+  /* ── 안 읽은 나눔 배지 (상단 · 달력 탭 · 달력 칸 · 책장) ──────── */
+  function badgeText(n) { return n > 99 ? '99+' : String(n); }
+  function setBadge(el, n) {
+    if (!el) return;
+    if (n > 0) {
+      el.textContent = badgeText(n);
+      el.hidden = false;
+    } else {
+      el.textContent = '0';
+      el.hidden = true;
+    }
+  }
+  function renderBadges() {
+    var u = me();
+    var total = unreadTotal();
+    setBadge(bellBadge, total);
+    setBadge(calBadge, total);
+    if (u) {
+      userAv.textContent = String(u.name).slice(0, 1);
+      userName.textContent = u.name;
+      if (cMeChip) cMeChip.textContent = u.name;
+    } else {
+      userAv.textContent = '나';
+      userName.textContent = '로그인';
+    }
+    var tools = $('#adminTools');
+    if (tools) tools.hidden = !isAdmin();
+    var sub = $('#membersSub');
+    if (sub) {
+      var n = (state.accounts || []).filter(function (a) { return !a.deleted; }).length;
+      sub.textContent = n + '명 · 엑셀로 아이디 일괄 만들기';
+    }
+    var bb = book();
+    document.title = (total ? '(' + total + ') ' : '') + '부부기도 365 · ' + (bb.short || bb.title);
   }
 
   /* ── 사진 줄 ───────────────────────────────────────────────────── */
@@ -477,6 +624,8 @@
           var arr = (dayData(cur.mmdd) || {}).photos || [];
           var i = arr.indexOf(ref);
           if (i >= 0) arr.splice(i, 1);
+          var dd = dayData(cur.mmdd);
+          if (dd) dd.upd = Date.now();
           if (ref.pid) photoDel(ref.pid);
           save(); renderRead(); toast('사진을 지웠어요.');
         });
@@ -534,6 +683,7 @@
         if (!b) return;
         if (!b.days[mm]) b.days[mm] = { prayer: '', verse: '', photos: [] };
         if (!b.days[mm].photos) b.days[mm].photos = [];
+        b.days[mm].upd = Date.now();
         var ref = { at: Date.now(), name: f.name || '' };
         var id = newId();
         if (idbBroken) {
@@ -603,6 +753,14 @@
   });
   $('#btnToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd }); });
   $('#bookPick').addEventListener('click', function () { go('shelf'); });
+  $('#btnBell').addEventListener('click', notifSheet);
+  $('#btnUser').addEventListener('click', userSheet);
+  $('#btnMembers').addEventListener('click', function () {
+    if (window.P365Auth) window.P365Auth.openMembers();
+  });
+  $('#btnSync').addEventListener('click', function () {
+    if (window.P365Sync) window.P365Sync.openSettings();
+  });
 
   /* 손가락으로 한 장 넘기기 */
   (function swipe() {
@@ -628,22 +786,28 @@
     var box = $('.cmts');
     if (locked) { box.hidden = true; return; }
     box.hidden = false;
+    var u = me();
     var list = commentsOf(cur.mmdd);
     cCount.textContent = String(list.length);
     cSaved.textContent = '';
+    var lr = u ? (((state.lastReadAt[u.id] || {})[book().id] || {})[readKey(cur.mmdd)] || 0) : 0;
     if (!list.length) {
       cList.innerHTML = '<p class="cEmpty">아직 나눈 글이 없어요. 오늘 기도 후 느낀 마음을 남겨 보세요.</p>';
     } else {
       cList.innerHTML = list.map(function (c) {
-        return '<div class="cmt" data-cid="' + esc(c.id) + '">' +
+        var mine = !!(u && c.uid === u.id);
+        var canEdit = mine || isAdmin();
+        var isNew = !!(u && !mine && c.at > lr);
+        return '<div class="cmt' + (mine ? ' own' : '') + (isNew ? ' isnew' : '') + '" data-cid="' + esc(c.id) + '">' +
           '<div class="cmtTop"><span class="whoChip">' + esc(c.who || '나') + '</span>' +
-          '<span class="cmtTime">' + esc(fmtWhen(c.at)) + '</span>' +
-          '<span class="cmtAct"><button type="button" data-act="edit">수정</button>' +
-          '<button type="button" data-act="del">삭제</button></span></div>' +
+          (isNew ? '<span class="newTag">새 나눔</span>' : '') +
+          '<span class="cmtTime">' + esc(fmtWhen(c.at)) + (c.editedAt ? ' · 고침' : '') + '</span>' +
+          (canEdit ? '<span class="cmtAct"><button type="button" data-act="edit">수정</button>' +
+            '<button type="button" data-act="del">삭제</button></span>' : '') + '</div>' +
           '<div class="cmtText">' + esc(c.text) + '</div></div>';
       }).join('');
     }
-    if (document.activeElement !== cWho) cWho.value = state.settings.who || '나';
+    if (cMeChip) cMeChip.textContent = u ? u.name : '나';
   }
 
   cList.addEventListener('click', function (e) {
@@ -655,10 +819,13 @@
     var c = null;
     list.forEach(function (x) { if (x.id === id) c = x; });
     if (!c) return;
+    var u = me();
+    if (!(u && (c.uid === u.id || isAdmin()))) { toast('내가 쓴 나눔만 고칠 수 있어요.'); return; }
     if (btn.getAttribute('data-act') === 'del') {
       if (!confirm('이 나눔을 지울까요?')) return;
       var i = list.indexOf(c);
       list.splice(i, 1);
+      state.cdel[c.id] = Date.now();   /* 다른 기기에서도 지워지도록 */
       if (!list.length) delete state.comments[cmtKey(cur.mmdd)];
       save(); renderRead(); toast('나눔을 지웠어요.');
     } else {
@@ -668,7 +835,8 @@
 
   function editComment(c) {
     openSheet('나눔 고치기',
-      '<div class="fld"><label for="edWho">쓴 사람</label><input type="text" id="edWho" maxlength="12" value="' + esc(c.who || '나') + '"></div>' +
+      '<div class="fld"><label>쓴 사람</label><div class="rowline"><span class="whoChip">' + esc(c.who || '나') + '</span>' +
+      '<span class="cWhoHint">글쓴이 아이디로 남습니다</span></div></div>' +
       '<div class="fld"><label for="edText">내용</label><textarea id="edText">' + esc(c.text) + '</textarea></div>' +
       '<div class="sActions"><button class="btn ghost" type="button" data-close="1">취소</button><button class="btn primary" type="button" id="edSave">저장</button></div>',
       function (body) {
@@ -677,7 +845,6 @@
           var t = $('#edText', body).value.trim();
           if (!t) { toast('내용을 적어 주세요.'); return; }
           c.text = t;
-          c.who = ($('#edWho', body).value.trim() || '나').slice(0, 12);
           c.at = c.at || Date.now();
           c.editedAt = Date.now();
           save(); closeSheet(); renderRead(); toast('고쳤어요.');
@@ -686,18 +853,21 @@
   }
 
   $('#cSave').addEventListener('click', function () {
+    var u = me();
+    if (!u) { toast('로그인한 뒤에 나눔을 남길 수 있어요.'); return; }
     var t = cText.value.trim();
     if (!t) { cText.focus(); toast('나눌 내용을 적어 주세요.'); return; }
-    var who = (cWho.value.trim() || '나').slice(0, 12);
-    state.settings.who = who;
     var key = cmtKey(cur.mmdd);
     if (!state.comments[key]) state.comments[key] = [];
-    state.comments[key].push({ id: 'c' + Date.now().toString(36), who: who, text: t, at: Date.now() });
+    state.comments[key].push({
+      id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      uid: u.id, who: u.name, text: t, at: Date.now()
+    });
     save();
     cText.value = '';
     renderRead();
     cSaved.textContent = '저장했어요 ✓';
-    toast('나눔을 남겼어요.');
+    toast(u.name + '님의 나눔을 남겼어요.');
   });
 
   /* ── 달력 ──────────────────────────────────────────────────────── */
@@ -705,14 +875,15 @@
 
   function renderCal() {
     var y = T.y, m = cur.month;
-    var contentN = 0, readN = 0;
+    var contentN = 0, readN = 0, unreadN = 0;
     for (var d = 1; d <= daysInMonth(y, m); d++) {
       var mm = pad2(m) + '.' + pad2(d);
       if (hasContent(dayData(mm))) contentN++;
       if (isRead(mm)) readN++;
+      unreadN += unreadOn(book().id, mm);
     }
     $('#calTitle').textContent = y + '년 ' + m + '월';
-    $('#calSub').textContent = '기도문 ' + contentN + '일 · 읽음 ' + readN + '일';
+    $('#calSub').textContent = '기도문 ' + contentN + '일 · 읽음 ' + readN + '일' + (unreadN ? ' · 새 나눔 ' + unreadN : '');
     $('#calTodayDate').textContent = T.mmdd;
 
     /* 월 칩 */
@@ -748,6 +919,7 @@
       var read = isRead(mmdd);
       var cn = commentsOf(mmdd).length;
       var pn = photoCountOf(dayData(mmdd));
+      var un = locked ? 0 : unreadOn(book().id, mmdd);
 
       var el;
       if (locked) {
@@ -761,11 +933,13 @@
         (mmdd === T.mmdd ? ' today' : '') + (read && !locked ? ' read' : '') + (has || locked ? '' : ' empty-dot');
       el.setAttribute('data-mm', mmdd);
       el.setAttribute('aria-label',
-        m + '월 ' + day + '일' + (locked ? ' (아직 오지 않은 날)' : has ? (read ? ' · 읽음' : ' · 기도문 있음') : ' · 기도문 없음'));
+        m + '월 ' + day + '일' + (locked ? ' (아직 오지 않은 날)' : has ? (read ? ' · 읽음' : ' · 기도문 있음') : ' · 기도문 없음') +
+        (un ? ' · 안 읽은 나눔 ' + un + '개' : ''));
 
       var marks = '';
+      if (un) marks += '<span class="nbadge ncell" title="안 읽은 나눔 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>';
       if (read && !locked) marks += '<span class="mk-read" title="읽음">✓</span>';
-      if (cn) marks += '<span class="mk-cm" title="나눔 ' + cn + '">💬' + (cn > 1 ? cn : '') + '</span>';
+      if (cn && !un) marks += '<span class="mk-cm" title="나눔 ' + cn + '">💬' + (cn > 1 ? cn : '') + '</span>';
       if (pn) marks += '<span class="mk-ph" title="사진 ' + pn + '">📷</span>';
       el.innerHTML = '<span class="dnum">' + day + '</span>' + (locked ? '<span class="lk" aria-hidden="true">🔒</span>' : '') +
         '<span class="marks">' + marks + '</span>';
@@ -777,6 +951,7 @@
       }
       calGrid.appendChild(el);
     }
+    renderBadges();
   }
 
   $('#calPrev').addEventListener('click', function () { if (cur.month > 1) { cur.month--; renderCal(); } });
@@ -795,10 +970,12 @@
       card.className = 'book' + (b.id === state.currentBook ? ' cur' : '');
       card.style.setProperty('--c1', theme.accent);
       card.style.setProperty('--c2', theme.accent2);
+      var un = unreadBook(b.id);
       card.innerHTML =
         '<div class="cover" aria-hidden="true">' + esc(b.short || b.title) + '</div>' +
         '<div class="bMain">' +
-        '<div class="bRow"><b>' + esc(b.title) + '</b>' + (b.id === state.currentBook ? '<span class="curTag">읽는 중</span>' : '') + '</div>' +
+        '<div class="bRow"><b>' + esc(b.title) + '</b>' + (b.id === state.currentBook ? '<span class="curTag">읽는 중</span>' : '') +
+        (un ? '<span class="nbadge" title="안 읽은 나눔 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>' : '') + '</div>' +
         '<div class="bMeta">' + esc([b.author, b.publisher].filter(Boolean).join(' · ') || '지은이 미정') +
         ' · 기도문 ' + filledCount(b) + '일' + photoTotal(b) + '</div>' +
         (b.desc ? '<div class="bDesc">' + esc(b.desc) + '</div>' : '') +
@@ -829,6 +1006,7 @@
     });
     var bb = book();
     $('#albumSub').textContent = '책자 사진 ' + bundledCount(bb) + '장 · 내가 담은 사진 ' + userPhotoCount(bb) + '장';
+    renderBadges();
   }
 
   function progressCountOf(b) {
@@ -848,6 +1026,113 @@
   function photoTotal(b) {
     var n = userPhotoCount(b) + bundledCount(b);
     return n ? ' · 사진 ' + n + '장' : '';
+  }
+
+  /* ── 새로 온 나눔 (알림) ─────────────────────────────────────── */
+  function notifList() {
+    var u = me(), out = [];
+    if (!u) return out;
+    state.books.forEach(function (b) {
+      var dates = {};
+      Object.keys(state.comments).forEach(function (k) {
+        if (k.indexOf(b.id + '|') !== 0) return;
+        var mm = k.slice(b.id.length + 1);
+        var n = unreadOn(b.id, mm, u.id);
+        if (n > 0) dates[mm] = n;
+      });
+      Object.keys(dates).sort().reverse().forEach(function (mm) {
+        var list = (state.comments[b.id + '|' + mm] || []).filter(notDeleted);
+        var last = list[list.length - 1] || {};
+        out.push({ bid: b.id, book: b.short || b.title, mm: mm, n: dates[mm], who: last.who || '', text: last.text || '', at: last.at || 0 });
+      });
+    });
+    out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    return out;
+  }
+
+  function notifSheet() {
+    var rows = notifList();
+    if (!rows.length) {
+      openSheet('새로 온 나눔',
+        '<p class="sIntro">지금은 새로 온 나눔이 없어요.<br>남편·아내가 나눔을 남기면 이 자리에 카톡처럼 숫자로 알려 드립니다.</p>', null);
+      return;
+    }
+    var html = '<p class="sIntro">아직 읽지 않은 나눔 <b>' + unreadTotal() + '개</b>가 있어요. 날짜를 누르면 그 날 기도로 갑니다.</p>' +
+      '<div class="nlist">' + rows.map(function (r) {
+        return '<button class="nrow" type="button" data-bid="' + esc(r.bid) + '" data-mm="' + esc(r.mm) + '">' +
+          '<span class="nd">' + esc(r.mm) + '</span>' +
+          '<span class="nb"><b>' + esc(r.who || '가족') + ' · ' + esc(r.book) + '</b><small>' + esc((r.text || '').slice(0, 40)) + '</small></span>' +
+          '<span class="ncount"><span class="nbadge">' + (r.n > 99 ? '99+' : r.n) + '</span></span></button>';
+      }).join('') + '</div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button>' +
+      '<button class="btn primary" type="button" id="notifAll">모두 읽음</button></div>';
+    openSheet('새로 온 나눔', html, function (body) {
+      $$('.nrow', body).forEach(function (el) {
+        el.addEventListener('click', function () {
+          var bid = el.getAttribute('data-bid'), mm = el.getAttribute('data-mm');
+          if (bid !== state.currentBook) { state.currentBook = bid; save(); }
+          closeSheet();
+          go('read', { mmdd: mm });
+          renderShelf();
+        });
+      });
+      $('#notifAll', body).addEventListener('click', function () {
+        markAllRead();
+        closeSheet();
+        renderRead(); renderCal(); renderShelf();
+        toast('모두 읽음으로 했어요.');
+      });
+    });
+  }
+
+  /* ── 내 정보 · 로그아웃 ─────────────────────────────────────── */
+  function userSheet() {
+    var u = me();
+    if (!u) return;
+    var admin = isAdmin();
+    var html = '<p class="sIntro"><b>' + esc(u.name) + '</b> 님으로 로그인되어 있어요.' + (admin ? ' (관리자)' : '') + '</p>' +
+      '<div class="fld"><label>아이디 (이름)</label><div class="rowline"><span class="whoChip me">' + esc(u.name) + '</span>' +
+      '<span class="cWhoHint">나눔에는 이 이름이 남습니다</span></div></div>' +
+      '<div class="fld"><label for="pwCur">비밀번호 바꾸기</label>' +
+      '<input type="password" id="pwCur" placeholder="지금 비밀번호" autocomplete="current-password">' +
+      '<div style="height:6px"></div>' +
+      '<input type="password" id="pwNew" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password">' +
+      '<div style="height:6px"></div>' +
+      '<input type="password" id="pwNew2" placeholder="새 비밀번호 한 번 더" autocomplete="new-password">' +
+      '<div class="hint" id="pwMsg"></div></div>' +
+      '<div class="sActions"><button class="btn line" type="button" id="pwSave">비밀번호 바꾸기</button>' +
+      '<button class="btn ghost" type="button" id="doLogout">로그아웃</button></div>' +
+      (admin ? '<div class="tools" style="padding:14px 0 0"><h3>관리자</h3>' +
+        '<button class="tool" type="button" id="goMembers"><span class="ti">👥</span><span class="tt"><b>회원 · 아이디 관리</b><small>엑셀로 아이디 일괄 만들기</small></span><span class="tarr">›</span></button>' +
+        '<button class="tool" type="button" id="goSync"><span class="ti">☁️</span><span class="tt"><b>동기화 (구글 시트)</b><small id="syncSub2">아직 연결하지 않았어요</small></span><span class="tarr">›</span></button></div>' : '');
+    openSheet('내 정보', html, function (body) {
+      $('#pwSave', body).addEventListener('click', function () {
+        var msg = $('#pwMsg', body);
+        var cur = $('#pwCur', body).value, n1 = $('#pwNew', body).value, n2 = $('#pwNew2', body).value;
+        msg.textContent = '';
+        if (!cur) { msg.textContent = '지금 비밀번호를 적어 주세요.'; return; }
+        if (n1.length < 4) { msg.textContent = '새 비밀번호는 4자 이상으로 정해 주세요.'; return; }
+        if (n1 !== n2) { msg.textContent = '새 비밀번호가 서로 달라요.'; return; }
+        if (!window.P365Auth) return;
+        msg.textContent = '바꾸는 중…';
+        window.P365Auth.changePassword(cur, n1).then(function (r) {
+          if (!r.ok) { msg.textContent = r.message; return; }
+          $('#pwCur', body).value = ''; $('#pwNew', body).value = ''; $('#pwNew2', body).value = '';
+          msg.textContent = '바꿨어요 ✓';
+          toast('비밀번호를 바꿨어요.');
+        });
+      });
+      $('#doLogout', body).addEventListener('click', function () {
+        if (!confirm('로그아웃할까요?\n이 기기의 기도문과 나눔은 그대로 남습니다.')) return;
+        closeSheet();
+        setSession(null);
+        if (window.P365Auth) window.P365Auth.showLogin();
+        toast('로그아웃했어요.');
+      });
+      var gm = $('#goMembers', body), gs = $('#goSync', body);
+      if (gm) gm.addEventListener('click', function () { closeSheet(); window.P365Auth.openMembers(); });
+      if (gs) gs.addEventListener('click', function () { closeSheet(); if (window.P365Sync) window.P365Sync.openSettings(); });
+    });
   }
 
   /* ── 시트(모달) ────────────────────────────────────────────────── */
@@ -898,6 +1183,7 @@
           if (!b.days[mm]) b.days[mm] = { prayer: '', verse: '', photos: [] };
           b.days[mm].prayer = p;
           b.days[mm].verse = v;
+          b.days[mm].upd = Date.now();
           save(); closeSheet(); renderRead();
           toast('저장했어요.');
         });
@@ -905,7 +1191,7 @@
         if (cl) cl.addEventListener('click', function () {
           if (!confirm('이 날 기도문과 말씀을 지울까요?\n(사진은 그대로 남습니다)')) return;
           var b = book();
-          if (b.days[mm]) { b.days[mm].prayer = ''; b.days[mm].verse = ''; }
+          if (b.days[mm]) { b.days[mm].prayer = ''; b.days[mm].verse = ''; b.days[mm].upd = Date.now(); }
           save(); closeSheet(); renderRead(); toast('비웠어요.');
         });
       });
@@ -1077,6 +1363,7 @@
             if (!target.days[k]) target.days[k] = { prayer: '', verse: '', photos: [] };
             target.days[k].prayer = res.days[k].prayer;
             target.days[k].verse = res.days[k].verse;
+            target.days[k].upd = Date.now();
             if (res.days[k].photo) target.days[k].photo = res.days[k].photo;
           });
           save(); closeSheet();
@@ -1186,17 +1473,53 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600);
   }
 
+  /* ── auth.js · sync.js 와 주고받는 다리 ─────────────────────── */
+  window.P365 = {
+    get state() { return state; },
+    set state(s) { state = s; },
+    save: save,
+    toast: toast,
+    openSheet: openSheet,
+    closeSheet: closeSheet,
+    go: go,
+    me: me,
+    isAdmin: isAdmin,
+    setSession: setSession,
+    session: session,
+    renderAll: function () { renderRead(); renderCal(); renderShelf(); renderBadges(); },
+    renderBadges: renderBadges,
+    renderShelf: renderShelf,
+    markAllRead: markAllRead,
+    today: function () { return T; },
+    parseBulk: parseBulk,
+    newId: newId,
+    storageKey: LS,
+    oldStorageKey: LS_OLD,
+    sessionKey: SESSION_KEY,
+    boot: bootApp
+  };
+
   /* ── 시작 ──────────────────────────────────────────────────────── */
-  document.addEventListener('DOMContentLoaded', init);
-  if (document.readyState !== 'loading') init();
+  /* 로그인(auth.js)이 먼저 확인된 뒤에 화면을 그립니다. */
+  var booted = false;
+  function boot() {
+    if (booted) return;
+    if (!window.P365Auth) { setTimeout(boot, 20); return; }
+    booted = true;
+    window.P365Auth.start();
+  }
+  document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState !== 'loading') setTimeout(boot, 0);
+
   var inited = false;
-  function init() {
+  function bootApp() {
     if (inited) return;
     inited = true;
     if (!location.hash) {
       /* 마지막으로 보던 날이 있으면 그 자리에서 다시 펼칩니다 (없으면 오늘) */
       var start = T.mmdd;
-      var last = state.settings.lastDay;
+      var u0 = me();
+      var last = u0 ? (state.settings.lastDayBy || {})[u0.id] : null;
       if (last && parseMmdd(last) && keyNum(last) <= keyNum(T.mmdd)) start = parseMmdd(last);
       cur.mmdd = start;
       try { history.replaceState(null, '', '#read/' + start); } catch (e) { }
@@ -1206,6 +1529,7 @@
     renderRead();
     renderCal();
     renderShelf();
+    renderBadges();
     window.addEventListener('hashchange', routeFromHash);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
@@ -1214,6 +1538,10 @@
         T = now; cur.mmdd = now.mmdd; cur.month = now.month;
         renderRead(); renderCal(); renderShelf();
       }
+      if (window.P365Sync && window.P365Sync.soon) window.P365Sync.soon(300);
+    });
+    window.addEventListener('focus', function () {
+      if (window.P365Sync && window.P365Sync.soon) window.P365Sync.soon(300);
     });
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       navigator.serviceWorker.register('sw.js').catch(function () { });
@@ -1226,6 +1554,9 @@
     today: function () { return T; },
     go: go,
     parseBulk: parseBulk,
-    storageKey: LS
+    me: me,
+    unreadTotal: unreadTotal,
+    storageKey: LS,
+    sessionKey: SESSION_KEY
   };
 })();

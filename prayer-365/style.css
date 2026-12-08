@@ -488,7 +488,7 @@ h1,h2,h3,p{margin:0}
 .sIntro{font-size:11.5px;color:var(--muted);line-height:1.7;margin-bottom:10px}
 .fld{margin-bottom:12px}
 .fld > label{display:block;font-size:11.5px;font-weight:800;color:#6f6159;margin-bottom:5px}
-.fld input[type=text],.fld input[type=date],.fld textarea,.fld select{
+.fld input[type=text],.fld input[type=password],.fld input[type=date],.fld textarea,.fld select{
   width:100%;border:1px solid var(--line);border-radius:11px;padding:10px 11px;
   font-family:inherit;font-size:13.5px;line-height:1.65;background:#fff;color:var(--ink);
 }
@@ -549,3 +549,157 @@ h1,h2,h3,p{margin:0}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   로그인 · 사용자 · 카톡식 안 읽은 나눔 배지
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 상단 오른쪽 (알림 · 오늘 · 내 아이디) ─────────────────────── */
+.bell{
+  position:relative;flex:none;width:34px;height:34px;border-radius:50%;
+  border:1px solid rgba(141,42,82,.22);background:#fff;color:var(--accent);
+  display:grid;place-items:center;font-size:15px;box-shadow:var(--shadow-sm);
+}
+.bell:active{transform:scale(.96)}
+.bell .nbadge{position:absolute;top:-3px;right:-4px}
+.userChip{
+  flex:none;display:inline-flex;align-items:center;gap:5px;max-width:96px;
+  border:1px solid rgba(141,42,82,.22);background:#fff;border-radius:999px;
+  padding:3px 9px 3px 3px;box-shadow:var(--shadow-sm);color:#5c4a44;
+}
+.userChip .uav{
+  width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+  font-size:12px;font-weight:800;letter-spacing:-.3px;
+}
+.userChip .unm{
+  font-size:11.5px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:58px;
+}
+@media (max-width:400px){
+  .btext small{display:none}
+  .todayPill .tlabel{display:none}
+  .userChip{max-width:74px}
+  .userChip .unm{max-width:38px}
+}
+
+/* 카톡식 빨간 숫자 배지 */
+.nbadge{
+  display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;
+  border-radius:999px;background:#e5372e;color:#fff;font-size:10px;font-weight:800;
+  line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.2px;
+  box-shadow:0 1px 3px rgba(180,20,20,.35), 0 0 0 1.5px #fffdf8;
+  animation:pop .22s cubic-bezier(.2,1.4,.5,1);
+}
+.nbadge[hidden]{display:none}
+@keyframes pop{from{transform:scale(.4);opacity:.2}to{transform:none;opacity:1}}
+.tab{position:relative}
+.tab .nbadge.ntab{position:absolute;top:1px;left:calc(50% + 6px);box-shadow:0 1px 3px rgba(180,20,20,.35),0 0 0 1.5px #fcf8f0}
+
+/* 달력 날짜 칸 안의 안 읽은 숫자 */
+.cell .nbadge.ncell{
+  position:static;min-width:13px;height:13px;font-size:8.5px;padding:0 3px;
+  box-shadow:0 1px 2px rgba(180,20,20,.3),0 0 0 1px #fffdf8;letter-spacing:-.2px;
+}
+.cell .marks{height:auto;min-height:13px}
+.legend .lg.unread{
+  min-width:13px;height:13px;padding:0 3px;border-radius:999px;background:#e5372e;color:#fff;
+  font-size:8.5px;font-weight:800;
+}
+
+/* 책장 카드의 책별 배지 */
+.bRow .nbadge{margin-left:auto}
+
+/* ── 로그인 화면 ───────────────────────────────────────────────── */
+.authwrap{
+  position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+  padding:24px 18px calc(24px + env(safe-area-inset-bottom,0px));
+  background:radial-gradient(120% 90% at 50% 0%,#fdf6f8 0%,#f6ecdf 55%,#f0e5d6 100%);
+  overflow-y:auto;
+}
+.authwrap[hidden]{display:none}
+.authcard{
+  width:100%;max-width:352px;text-align:center;
+  background:rgba(255,253,248,.96);border:1px solid rgba(160,120,100,.18);
+  border-radius:24px;padding:26px 22px 20px;
+  box-shadow:0 1px 2px rgba(70,40,30,.05),0 30px 60px -38px rgba(90,30,55,.6);
+}
+.authcard .amark{width:52px;height:52px;margin:0 auto 8px;color:var(--accent2)}
+.authcard .amark svg{width:52px;height:52px;display:block}
+.authcard h1{font-size:20px;letter-spacing:-.6px;color:#3a2b31;font-weight:800}
+.authcard .asub{font-size:11.5px;color:var(--muted);margin:3px 0 18px;letter-spacing:-.2px}
+.afld{display:block;text-align:left;margin-bottom:11px}
+.afld > span{display:block;font-size:11.5px;font-weight:800;color:#6f6159;margin-bottom:5px}
+.afld input{
+  width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 13px;
+  font-family:inherit;font-size:15px;background:#fff;color:var(--ink);
+}
+.afld input:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(141,42,82,.1)}
+.aerr{min-height:16px;font-size:11.5px;color:#b4463b;font-weight:700;text-align:left;margin:2px 0 8px;line-height:1.4}
+.abtn{
+  width:100%;border:0;border-radius:13px;padding:13px;font-family:inherit;
+  font-size:14.5px;font-weight:800;color:#fff;letter-spacing:-.2px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  box-shadow:0 10px 22px -14px rgba(141,42,82,.9);
+}
+.abtn:active{transform:scale(.99)}
+.abtn:disabled{opacity:.6}
+.anote{font-size:11.5px;color:#7b6b63;line-height:1.65;margin-top:14px}
+.anote b{color:var(--accent)}
+.anote2{font-size:10.5px;color:var(--faint);line-height:1.6;margin-top:8px}
+
+/* ── 내 아이디 칸 (나눔 작성) ─────────────────────────────────── */
+.cRow .cWhoHint{font-size:10.5px;color:var(--faint)}
+.whoChip.me{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;
+}
+.cmt.own .whoChip{background:var(--tint);color:var(--accent);border-color:rgba(141,42,82,.2)}
+
+/* ── 알림(새 나눔) 목록 · 회원 관리 ───────────────────────────── */
+.nlist{display:flex;flex-direction:column;gap:8px}
+.nrow{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 11px;
+  font-family:inherit;color:#3b332e;
+}
+.nrow:active{background:var(--tint)}
+.nrow .nd{flex:none;width:46px;height:46px;border-radius:11px;display:grid;place-items:center;
+  background:var(--tint);color:var(--accent);font-weight:800;font-size:12.5px;font-variant-numeric:tabular-nums}
+.nrow .nb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nrow .nb b{font-size:12.5px;letter-spacing:-.2px}
+.nrow .nb small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nrow .ncount{flex:none}
+.rowline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.memRow{
+  display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--line);
+  border-radius:12px;padding:9px 10px;
+}
+.memRow .mav{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:var(--tint);color:var(--accent);font-weight:800;font-size:12px}
+.memRow .mm{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.memRow .mm b{font-size:12.5px;color:#3b332e}
+.memRow .mm small{font-size:10px;color:var(--faint)}
+.memRow .mact{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.memRow .mact button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 7px;font-size:10px;font-weight:700;color:#7a6a62;font-family:inherit}
+.memRow .mact button.del{color:#b4463b;border-color:#e8cfc9}
+.roleTag{font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:999px;background:var(--tint);color:var(--accent)}
+.roleTag.admin{background:#3f3350;color:#fff}
+.excelBox{
+  border:1px dashed rgba(141,42,82,.35);border-radius:14px;padding:11px 12px;background:#fffaf6;margin-bottom:12px;
+}
+.excelBox b{font-size:12.5px;color:#4a3b35}
+.excelBox p{font-size:10.8px;color:var(--muted);line-height:1.6;margin-top:4px}
+.excelBox .sActions{margin-top:9px}
+.excelBox .sActions .btn{flex:1;font-size:11.5px;padding:9px 8px}
+.impList{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;padding:7px 9px;margin-top:8px;font-size:11px;line-height:1.7;color:#5b4d47}
+.impList b{color:var(--accent)}
+.syncStat{font-size:11px;line-height:1.65;color:var(--muted);background:#fffaf6;border:1px solid var(--line);border-radius:11px;padding:9px 11px;margin-bottom:10px;white-space:pre-line}
+.syncStat b{color:var(--accent)}
+.codeBox{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;line-height:1.6;background:#2b2522;color:#f3e8dc;border-radius:10px;padding:9px 11px;overflow-x:auto;white-space:pre;margin:6px 0 10px}
+
+/* 새로 온 나눔 표시 */
+.cmt.isnew{
+  background:linear-gradient(90deg,rgba(229,55,46,.07),rgba(229,55,46,0) 70%);
+  border-left:3px solid #e5372e;border-radius:8px;padding-left:8px;
+}
+.newTag{font-size:9px;font-weight:800;color:#fff;background:#e5372e;padding:2px 5px;border-radius:999px;letter-spacing:-.2px}
