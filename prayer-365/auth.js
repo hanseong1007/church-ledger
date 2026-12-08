@@ -242,7 +242,9 @@
         (S.state.accounts || []).forEach(function (a) { if (a.id === id) acct = a; });
         if (!acct) return;
         var act = b.getAttribute('data-mact');
-        if (act === 'reset') {
+        if (act === 'rename') {
+          renameAccount(acct, refreshMembers);
+        } else if (act === 'reset') {
           if (!confirm('「' + acct.name + '」님의 비밀번호를 ' + DEFAULT_PW + '로 바꿀까요?')) return;
           setPassword(acct, DEFAULT_PW).then(function () {
             S.toast(acct.name + ' 비밀번호를 ' + DEFAULT_PW + '로 맞췄어요.');
@@ -274,6 +276,33 @@
     }
   }
 
+  function renameAccount(acct, done) {
+    S.openSheet('이름(아이디) 바꾸기',
+      '<p class="sIntro">지금 이름은 <b>' + esc(acct.name) + '</b> 입니다.<br>바꾸면 다음 로그인부터 새 이름을 씁니다. 그동안 남긴 나눔은 그대로 남습니다.</p>' +
+      '<div class="fld"><label for="rnName">새 이름 (아이디)</label>' +
+      '<input type="text" id="rnName" maxlength="20" value="' + esc(acct.name) + '"></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">취소</button>' +
+      '<button class="btn primary" type="button" id="rnSave">바꾸기</button></div>',
+      function (body) {
+        body.querySelector('#rnSave').addEventListener('click', function () {
+          var nm = norm(body.querySelector('#rnName').value);
+          if (nm.length < 2) { S.toast('이름은 두 글자 이상으로 적어 주세요.'); return; }
+          if (nm === acct.name) { S.closeSheet(); return; }
+          var dup = findByName(nm);
+          if (dup && dup.id !== acct.id) { S.toast('이미 쓰고 있는 이름이에요.'); return; }
+          acct.name = nm; acct.updatedAt = Date.now();
+          S.save();
+          var s0 = S.session();
+          if (s0 && s0.uid === acct.id) S.setSession(acct);
+          S.closeSheet();
+          S.renderAll();
+          openMembers();
+          S.toast('이름을 ' + nm + '(으)로 바꿨어요.');
+          if (window.P365Sync) window.P365Sync.soon(300);
+        });
+      });
+  }
+
   function memberRows(list, me) {
     if (!list.length) return '<p class="sIntro">아직 아이디가 없어요.</p>';
     return list.map(function (a) {
@@ -284,6 +313,7 @@
         '<small>' + (a.createdAt ? fmtDay(a.createdAt) + ' 만듦' : '') + '</small></span>' +
         '<span class="roleTag' + (a.role === 'admin' ? ' admin' : '') + '">' + (a.role === 'admin' ? '관리자' : '일반') + '</span>' +
         '<span class="mact">' +
+        '<button type="button" data-mact="rename" data-uid="' + esc(a.id) + '">이름</button>' +
         '<button type="button" data-mact="reset" data-uid="' + esc(a.id) + '">비번 초기화</button>' +
         (self ? '' : '<button type="button" data-mact="role" data-uid="' + esc(a.id) + '">' + (a.role === 'admin' ? '일반으로' : '관리자로') + '</button>') +
         (self ? '' : '<button type="button" class="del" data-mact="del" data-uid="' + esc(a.id) + '">지우기</button>') +
