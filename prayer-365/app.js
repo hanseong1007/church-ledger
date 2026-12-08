@@ -1,0 +1,1225 @@
+/* ══════════════════════════════════════════════════════════════════════
+   부부기도 365 — 앱 동작
+   · 책자(books) / 날짜별 본문(days) / 사진 / 읽음 표시 / 묵상 나눔
+   · 저장: 기기(localStorage) + 사진은 IndexedDB, 백업은 .json 한 파일
+   ══════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  /* ── 작은 도구 ─────────────────────────────────────────────────── */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var MONTH_EN = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+  var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+
+  /* ── 오늘(한국 시간) ───────────────────────────────────────────── */
+  function seoulToday() {
+    var iso;
+    try {
+      iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (e) {
+      var t = new Date();
+      iso = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate());
+    }
+    var p = iso.split('-');
+    var y = +p[0], m = +p[1], d = +p[2];
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    return { y: y, m: m, d: d, mmdd: pad2(m) + '.' + pad2(d), iso: iso, dow: dt.getUTCDay() };
+  }
+  var T = seoulToday();
+
+  function parseMmdd(s) {
+    if (!s) return null;
+    var m = String(s).match(/^(\d{1,2})\s*[.\-\/]\s*(\d{1,2})$/);
+    if (!m) return null;
+    var mm = +m[1], dd = +m[2];
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+    return pad2(mm) + '.' + pad2(dd);
+  }
+  function keyNum(mmdd) { var p = mmdd.split('.'); return (+p[0]) * 100 + (+p[1]); }
+  function monthOf(mmdd) { return +mmdd.split('.')[0]; }
+  function dayOf(mmdd) { return +mmdd.split('.')[1]; }
+  function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+  function daysInMonth(y, m) { return [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]; }
+  function dayIndex(mmdd) {
+    var m = monthOf(mmdd), d = dayOf(mmdd);
+    return Math.round((Date.UTC(T.y, m - 1, d) - Date.UTC(T.y, 0, 1)) / 86400000);
+  }
+  function mmddAt(idx) {
+    var dt = new Date(Date.UTC(T.y, 0, 1 + idx));
+    return pad2(dt.getUTCMonth() + 1) + '.' + pad2(dt.getUTCDate());
+  }
+  function dowOf(mmdd) {
+    var dt = new Date(Date.UTC(T.y, monthOf(mmdd) - 1, dayOf(mmdd)));
+    return dt.getUTCDay();
+  }
+  function isFuture(mmdd) { return keyNum(mmdd) > keyNum(T.mmdd); }
+  function readKey(mmdd) { return T.y + '-' + mmdd.replace('.', '-'); }
+  function fmtWhen(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  /* ── 저장 ──────────────────────────────────────────────────────── */
+  var LS = 'prayer365.v2';
+  var EXPORT_APP = 'prayer365';
+
+  function defaultState() {
+    var books = (typeof SEED_BOOKS !== 'undefined' ? SEED_BOOKS : []).map(function (b) {
+      var c = clone(b);
+      c.days = c.days || {};
+      if (!c.short) c.short = c.title;
+      return c;
+    });
+    if (!books.length) books = [{ id: 'b1', title: '나의 기도 책자', short: '기도 책자', author: '', theme: 'plum', desc: '', days: {} }];
+    return {
+      v: 2, seed: 0, currentBook: books[0].id, books: books,
+      reads: {}, comments: {}, settings: { who: '나' }, updatedAt: Date.now()
+    };
+  }
+
+  function normalize(st) {
+    if (!st || typeof st !== 'object') return null;
+    if (!Array.isArray(st.books) || !st.books.length) return null;
+    st.books = st.books.filter(function (b) { return b && b.id; });
+    if (!st.books.length) return null;
+    st.books.forEach(function (b) {
+      b.days = (b.days && typeof b.days === 'object') ? b.days : {};
+      if (!b.short) b.short = b.title || '책자';
+      if (!THEMES[b.theme]) b.theme = 'plum';
+      Object.keys(b.days).forEach(function (k) {
+        var d = b.days[k];
+        if (!d || typeof d !== 'object') { delete b.days[k]; return; }
+        if (!Array.isArray(d.photos)) d.photos = [];
+      });
+    });
+    st.reads = (st.reads && typeof st.reads === 'object') ? st.reads : {};
+    st.comments = (st.comments && typeof st.comments === 'object') ? st.comments : {};
+    st.settings = st.settings || {};
+    if (!st.settings.who) st.settings.who = '나';
+    if (!st.currentBook || !st.books.some(function (b) { return b.id === st.currentBook; })) st.currentBook = st.books[0].id;
+    st.seed = st.seed || 0;
+    st.v = 2;
+    return st;
+  }
+
+  var state;
+  try {
+    var raw = localStorage.getItem(LS);
+    state = raw ? normalize(JSON.parse(raw)) : null;
+  } catch (e) { state = null; }
+  if (!state) state = defaultState();
+
+  function save() {
+    state.updatedAt = Date.now();
+    try {
+      localStorage.setItem(LS, JSON.stringify(state));
+    } catch (e) {
+      toast('저장 공간이 부족해요. 사진을 정리하거나 백업 후 다시 시도해 주세요.');
+    }
+  }
+
+  /* data/books.js 의 새 날짜·사진을 기존 기기에도 채워 넣는다 (사용자가 고친 날은 그대로) */
+  function applySeed() {
+    if (typeof SEED_BOOKS === 'undefined') return;
+    var changed = false;
+    var seeded = {};
+    SEED_BOOKS.forEach(function (sb) { if (sb && sb.id) seeded[sb.id] = true; });
+    SEED_BOOKS.forEach(function (sb) {
+      if (!sb || !sb.id) return;
+      var target = null;
+      state.books.forEach(function (b) { if (b.id === sb.id) target = b; });
+      if (!target) {
+        if ((state.seed || 0) < (typeof SEED_VERSION === 'undefined' ? 1 : SEED_VERSION)) {
+          var nb = clone(sb); nb.days = nb.days || {}; if (!nb.short) nb.short = nb.title;
+          state.books.push(nb); changed = true;
+        }
+        return;
+      }
+      Object.keys(sb.days || {}).forEach(function (k) {
+        var s = sb.days[k];
+        var t = target.days[k];
+        if (!t) { target.days[k] = clone(s); changed = true; return; }
+        if (!t.prayer && s.prayer) { t.prayer = s.prayer; changed = true; }
+        if (!t.verse && s.verse) { t.verse = s.verse; changed = true; }
+        if (!t.photo && s.photo) { t.photo = s.photo; changed = true; }
+      });
+    });
+    var sv = (typeof SEED_VERSION === 'undefined' ? 1 : SEED_VERSION);
+    if ((state.seed || 0) !== sv) { state.seed = sv; changed = true; }
+    if (changed) save();
+  }
+  applySeed();
+
+  /* ── 책 고르기 ─────────────────────────────────────────────────── */
+  function book() {
+    var b = null;
+    state.books.forEach(function (x) { if (x.id === state.currentBook) b = x; });
+    return b || state.books[0];
+  }
+  function dayData(mmdd) { return book().days[mmdd] || null; }
+  function hasContent(d) { return !!(d && ((d.prayer && d.prayer.trim()) || (d.verse && d.verse.trim()) || d.photo || (d.photos && d.photos.length))); }
+  function filledCount(b) {
+    return Object.keys((b || book()).days).filter(function (k) { return hasContent((b || book()).days[k]); }).length;
+  }
+  function filledRange() {
+    var keys = Object.keys(book().days).filter(function (k) { return hasContent(book().days[k]); }).sort();
+    if (!keys.length) return '';
+    if (keys.length === 1) return keys[0];
+    return keys[0] + '~' + keys[keys.length - 1];
+  }
+  function readMap() {
+    var bid = book().id;
+    if (!state.reads[bid]) state.reads[bid] = {};
+    return state.reads[bid];
+  }
+  function isRead(mmdd) { return !!readMap()[readKey(mmdd)]; }
+  function progressCount() {
+    var r = state.reads[book().id] || {};
+    var pre = T.y + '-';
+    var n = 0;
+    Object.keys(r).forEach(function (k) { if (k.indexOf(pre) === 0 && r[k]) n++; });
+    return n;
+  }
+  function streakCount() {
+    var r = state.reads[book().id] || {};
+    var idx = dayIndex(T.mmdd);
+    if (!r[readKey(T.mmdd)]) idx = idx - 1;
+    var n = 0;
+    for (var i = idx; i >= 0; i--) {
+      if (r[readKey(mmddAt(i))]) n++;
+      else break;
+    }
+    return n;
+  }
+  function cmtKey(mmdd) { return book().id + '|' + mmdd; }
+  function commentsOf(mmdd) { return state.comments[cmtKey(mmdd)] || []; }
+  function photoCountOf(d) {
+    if (!d) return 0;
+    return (d.photo ? 1 : 0) + ((d.photos && d.photos.length) || 0);
+  }
+
+  /* ── 사진 저장소 (IndexedDB) ───────────────────────────────────── */
+  var PH_DB = 'prayer365-photos', PH_STORE = 'photos';
+  var idbPromise = null, idbBroken = false;
+  function idb() {
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('no-idb')); return; }
+      var req;
+      try { req = indexedDB.open(PH_DB, 1); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(PH_STORE)) db.createObjectStore(PH_STORE, { keyPath: 'id' });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+      req.onblocked = function () { reject(new Error('blocked')); };
+    });
+    return idbPromise;
+  }
+  function idbDo(mode, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(PH_STORE, mode);
+        var store = tx.objectStore(PH_STORE);
+        var out;
+        var r = fn(store);
+        if (r) r.onsuccess = function () { out = r.result; };
+        tx.oncomplete = function () { resolve(out); };
+        tx.onerror = function () { reject(tx.error); };
+        tx.onabort = function () { reject(tx.error); };
+      });
+    });
+  }
+  function photoPut(rec) { return idbDo('readwrite', function (s) { return s.put(rec); }); }
+  function photoGet(id) { return idbDo('readonly', function (s) { return s.get(id); }).catch(function () { return null; }); }
+  function photoDel(id) { return idbDo('readwrite', function (s) { return s.delete(id); }).catch(function () { }); }
+
+  /* 사진 줄이기 — 휴대폰 사진은 큽니다. 긴 변 1400px, JPEG 0.8 */
+  function shrinkImage(file, maxSide, quality) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+            var sc = Math.min(1, (maxSide || 1400) / Math.max(w, h));
+            var cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+            var cv = document.createElement('canvas');
+            cv.width = cw; cv.height = ch;
+            var cx = cv.getContext('2d');
+            cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cw, ch);
+            cx.drawImage(img, 0, 0, cw, ch);
+            resolve({ dataUrl: cv.toDataURL('image/jpeg', quality || 0.8), w: cw, h: ch });
+          } catch (e) { reject(e); }
+        };
+        img.onerror = function () { reject(new Error('image')); };
+        img.src = reader.result;
+      };
+      reader.onerror = function () { reject(new Error('read')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function newId() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  /* ── 화면 요소 ─────────────────────────────────────────────────── */
+  var app = $('#app');
+  var viewRead = $('#view-read'), viewCal = $('#view-cal'), viewShelf = $('#view-shelf');
+  var pageCard = $('#pageCard');
+  var pageDate = $('#pageDate'), pageMonth = $('#pageMonth');
+  var pageBody = $('#pageBody'), pagePrayer = $('#pagePrayer'), pageVerse = $('#pageVerse');
+  var pageEmpty = $('#pageEmpty'), emptyTitle = $('#emptyTitle'), emptyDesc = $('#emptyDesc');
+  var emptyEdit = $('#emptyEdit'), emptyFirst = $('#emptyFirst');
+  var pageNum = $('#pageNum');
+  var shots = $('#shots');
+  var btnRead = $('#btnRead'), readTxt = $('#readTxt');
+  var prevDay = $('#prevDay'), nextDay = $('#nextDay');
+  var prevDate = $('#prevDate'), nextDate = $('#nextDate');
+  var pgLabel = $('#pgLabel'), pgSub = $('#pgSub');
+  var cList = $('#cList'), cCount = $('#cCount'), cWho = $('#cWho'), cText = $('#cText'), cSaved = $('#cSaved');
+
+  var cur = { view: 'read', mmdd: T.mmdd, month: T.m };
+  var renderSeq = 0;
+
+  /* ── 화면 전환 ─────────────────────────────────────────────────── */
+  function show(view) {
+    cur.view = view;
+    viewRead.hidden = view !== 'read';
+    viewCal.hidden = view !== 'cal';
+    viewShelf.hidden = view !== 'shelf';
+    $$('.tab').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-tab') === view); });
+    app.setAttribute('data-tab', view);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function go(view, opts) {
+    opts = opts || {};
+    if (view === 'read') {
+      if (opts.mmdd && parseMmdd(opts.mmdd)) cur.mmdd = parseMmdd(opts.mmdd);
+      show('read');
+      renderRead();
+      try { history.replaceState(null, '', '#read/' + cur.mmdd); } catch (e) { }
+    } else if (view === 'cal') {
+      cur.month = opts.month ? Math.min(12, Math.max(1, +opts.month)) : monthOf(cur.mmdd);
+      show('cal');
+      renderCal();
+      try { history.replaceState(null, '', '#cal/' + cur.month); } catch (e) { }
+    } else if (view === 'shelf') {
+      show('shelf');
+      renderShelf();
+      try { history.replaceState(null, '', '#shelf'); } catch (e) { }
+    }
+  }
+
+  function routeFromHash() {
+    var h = (location.hash || '').replace(/^#/, '');
+    var parts = h.split('/');
+    var v = parts[0] || 'read';
+    if (v === 'read') {
+      var mm = parseMmdd(parts[1] || '');
+      if (mm) cur.mmdd = mm;
+      show('read'); renderRead();
+    } else if (v === 'cal') {
+      var m = +parts[1];
+      cur.month = (m >= 1 && m <= 12) ? m : monthOf(cur.mmdd);
+      show('cal'); renderCal();
+    } else if (v === 'shelf') {
+      show('shelf'); renderShelf();
+    } else {
+      go('read', { mmdd: T.mmdd });
+    }
+  }
+
+  /* ── 종이 한 장 그리기 ─────────────────────────────────────────── */
+  function renderRead() {
+    renderSeq++;
+    var mm = cur.mmdd;
+    var d = dayData(mm);
+    var locked = isFuture(mm);
+    var m = monthOf(mm);
+    var th = THEMES[book().theme] || THEMES.plum;
+    app.style.setProperty('--accent', th.accent);
+    app.style.setProperty('--accent2', th.accent2);
+    app.style.setProperty('--tint', th.tint);
+    document.documentElement.style.setProperty('--accent', th.accent);
+    document.documentElement.style.setProperty('--accent2', th.accent2);
+    document.documentElement.style.setProperty('--tint', th.tint);
+
+    pageDate.textContent = mm;
+    pageMonth.textContent = MONTH_EN[m - 1];
+    pageNum.textContent = (dayIndex(mm) + 1) + ' / 365';
+
+    pageCard.classList.toggle('locked', locked);
+    pageCard.setAttribute('aria-label', mm + ' 기도');
+
+    var content = hasContent(d);
+    if (!locked && content) {
+      pageBody.hidden = false;
+      pagePrayer.textContent = (d.prayer || '').trim();
+      var vRaw = (d.verse || '').trim();
+      var vMatch = vRaw.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+      var vText = vMatch ? vMatch[1].trim() : vRaw;
+      if (/^".*"$/.test(vText)) vText = '“' + vText.slice(1, -1) + '”';
+      if (vMatch) {
+        pageVerse.innerHTML = esc(vText) + '<span class="vref">(' + esc(vMatch[2]) + ')</span>';
+      } else {
+        pageVerse.textContent = vText;
+      }
+      pageVerse.style.display = vRaw ? '' : 'none';
+      pagePrayer.style.display = (d.prayer || '').trim() ? '' : 'none';
+      pagePrayer.style.marginBottom = pageVerse.style.display === 'none' ? '0' : '';
+      pageEmpty.hidden = true;
+    } else {
+      pageBody.hidden = true;
+      pageEmpty.hidden = false;
+      if (locked) {
+        emptyTitle.textContent = '아직 오지 않은 날이에요';
+        emptyDesc.innerHTML = '이 날은 <b>' + (m) + '월 ' + dayOf(mm) + '일</b>에 열려요.<br>그 날이 오면 이 자리에서 기도를 드릴 수 있어요.';
+        emptyEdit.hidden = true;
+        emptyFirst.textContent = '오늘(' + T.mmdd + ')로 돌아가기';
+        emptyFirst.setAttribute('href', '#read/' + T.mmdd);
+      } else {
+        emptyTitle.textContent = '이 날의 기도문이 아직 없어요';
+        var rng = filledRange();
+        emptyDesc.innerHTML = rng
+          ? '이 책자는 지금 <b>' + esc(rng) + '</b> 기도문이 들어 있어요.<br>사진을 보고 기도문·말씀을 채워 넣을 수 있습니다.'
+          : '책자 사진을 보고 기도문·말씀을 채워 넣어 보세요.';
+        emptyEdit.hidden = false;
+        emptyFirst.textContent = '01.01부터 읽기';
+        emptyFirst.setAttribute('href', '#read/01.01');
+      }
+    }
+
+    /* 읽음 버튼 */
+    if (locked) {
+      btnRead.hidden = true;
+    } else {
+      btnRead.hidden = false;
+      var on = isRead(mm);
+      btnRead.classList.toggle('on', on);
+      btnRead.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btnRead.querySelector('.ricon').textContent = on ? '✔' : '🙏';
+      readTxt.textContent = on ? '읽음 완료 · 다시 누르면 취소' : (mm === T.mmdd ? '오늘 기도 읽음 표시' : '이 날 기도 읽음 표시');
+    }
+
+    /* 한 장 넘기기 */
+    var idx = dayIndex(mm);
+    var todayIdx = dayIndex(T.mmdd);
+    var pIdx = idx - 1, nIdx = idx + 1;
+    prevDay.disabled = pIdx < 0;
+    prevDate.textContent = pIdx >= 0 ? mmddAt(pIdx) : '처음';
+    var canNext = nIdx <= todayIdx;
+    nextDay.disabled = !canNext;
+    nextDate.textContent = canNext ? mmddAt(nIdx) : '오늘까지';
+    pgLabel.textContent = m + '월 ' + dayOf(mm) + '일 (' + DOW[dowOf(mm)] + ')';
+    pgSub.textContent = T.y + '년' + (mm === T.mmdd ? ' · 오늘' : '');
+
+    renderShots(d, locked);
+    renderComments(locked);
+    renderProgress();
+  }
+
+  function renderProgress() {
+    var n = progressCount(), pct = Math.round(n / 365 * 100);
+    $('#progFill').style.width = Math.min(100, pct) + '%';
+    $('#progText').textContent = n + ' / 365';
+    $('#streakText').textContent = '연속 ' + streakCount() + '일';
+    var bb = book();
+    $('#bookTitle').textContent = bb.short || bb.title;
+    $('#bookMeta').textContent = [bb.author, bb.publisher].filter(Boolean).join(' · ') || '나의 기도 책자';
+    $('#bookSwatch').style.background = (THEMES[bb.theme] || THEMES.plum).accent;
+    $('#todayLabel').textContent = T.mmdd;
+    document.title = '부부기도 365 · ' + (bb.short || bb.title);
+  }
+
+  /* ── 사진 줄 ───────────────────────────────────────────────────── */
+  function renderShots(d, locked) {
+    shots.innerHTML = '';
+    if (locked) { shots.hidden = true; return; }
+    shots.hidden = false; /* 사진이 없어도 '사진 추가' 타일은 보여 줍니다 */
+
+    if (d && d.photo) {
+      var t = document.createElement('div');
+      t.className = 'shot';
+      t.innerHTML = '<img src="' + esc(d.photo) + '" alt="' + esc(cur.mmdd) + ' 책자 원본 사진" loading="lazy">' +
+        '<div class="cap"><b>책자 원본</b><span>' + esc(cur.mmdd) + '</span></div>';
+      t.querySelector('img').addEventListener('click', function () { openViewer(this.src, cur.mmdd + ' 책자 원본 사진'); });
+      shots.appendChild(t);
+    }
+    if (d && d.photos && d.photos.length) {
+      var seq = renderSeq;
+      d.photos.forEach(function (ref) {
+        var t = document.createElement('div');
+        t.className = 'shot';
+        var img = document.createElement('img');
+        img.alt = cur.mmdd + ' 내가 담은 사진';
+        img.loading = 'lazy';
+        var cap = document.createElement('div');
+        cap.className = 'cap';
+        cap.innerHTML = '<b>내 사진</b><span>' + esc(ref.at ? fmtWhen(ref.at).slice(5, 10) : '') + '</span>';
+        var del = document.createElement('button');
+        del.className = 'del'; del.type = 'button'; del.textContent = '✕';
+        del.setAttribute('aria-label', '이 사진 지우기');
+        del.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (!confirm('이 사진을 지울까요?')) return;
+          var arr = (dayData(cur.mmdd) || {}).photos || [];
+          var i = arr.indexOf(ref);
+          if (i >= 0) arr.splice(i, 1);
+          if (ref.pid) photoDel(ref.pid);
+          save(); renderRead(); toast('사진을 지웠어요.');
+        });
+        img.addEventListener('click', function () { if (img.src) openViewer(img.src, cur.mmdd + ' 내가 담은 사진'); });
+        t.appendChild(img); t.appendChild(cap); t.appendChild(del);
+        shots.appendChild(t);
+        if (ref.pid) {
+          photoGet(ref.pid).then(function (rec) {
+            if (seq !== renderSeq) return;
+            if (rec && rec.dataUrl) img.src = rec.dataUrl;
+            else { cap.innerHTML = '<b>사진</b><span>불러오지 못함</span>'; }
+          });
+        } else if (ref.data) {
+          img.src = ref.data;
+        }
+      });
+    }
+    /* 사진 추가 타일 */
+    var add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'shot add';
+    add.innerHTML = '<span class="plus" aria-hidden="true">＋</span><span>사진 추가<br><small style="font-weight:600;opacity:.75">책자 사진·직접 촬영</small></span>';
+    add.addEventListener('click', pickPhotos);
+    shots.appendChild(add);
+  }
+
+  function pickPhotos() {
+    if (isFuture(cur.mmdd)) { toast('아직 오지 않은 날이에요.'); return; }
+    fileInput.click();
+  }
+
+  /* 파일 선택 → 줄이고 → IndexedDB(또는 본문)에 저장 */
+  var fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.multiple = true;
+  fileInput.hidden = true;
+  fileInput.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(fileInput);
+
+  fileInput.addEventListener('change', function () {
+    var files = Array.prototype.slice.call(fileInput.files || []);
+    fileInput.value = '';
+    if (!files.length) return;
+    var mm = cur.mmdd;
+    if (isFuture(mm)) { toast('아직 오지 않은 날이에요.'); return; }
+    toast(files.length + '장을 담는 중…');
+    var done = 0;
+    files.forEach(function (f) {
+      if (!/^image\//.test(f.type)) { done++; return; }
+      shrinkImage(f, 1400, 0.8).then(function (out) {
+        var bid = book().id;
+        var b = null;
+        state.books.forEach(function (x) { if (x.id === bid) b = x; });
+        if (!b) return;
+        if (!b.days[mm]) b.days[mm] = { prayer: '', verse: '', photos: [] };
+        if (!b.days[mm].photos) b.days[mm].photos = [];
+        var ref = { at: Date.now(), name: f.name || '' };
+        var id = newId();
+        if (idbBroken) {
+          ref.data = out.dataUrl;
+          b.days[mm].photos.push(ref);
+          save();
+        } else {
+          ref.pid = id;
+          b.days[mm].photos.push(ref);
+          photoPut({ id: id, dataUrl: out.dataUrl, name: ref.name, at: ref.at, w: out.w, h: out.h })
+            .catch(function () {
+              ref.pid = null; ref.data = out.dataUrl;
+            })
+            .then(function () { save(); });
+          save();
+        }
+      }).catch(function () {
+        toast('사진을 담지 못했어요. 다른 사진으로 해 보세요.');
+      }).then(function () {
+        done++;
+        if (done === files.length) {
+          save();
+          if (cur.view === 'read' && cur.mmdd === mm) renderRead();
+          toast('사진을 담았어요.');
+        }
+      });
+    });
+  });
+
+  /* ── 사진 크게 보기 ────────────────────────────────────────────── */
+  var viewer = $('#viewer'), viewerImg = $('#viewerImg'), viewerCap = $('#viewerCap');
+  function openViewer(src, cap) {
+    if (!src) return;
+    viewerImg.src = src;
+    viewerCap.textContent = cap || '';
+    viewer.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closeViewer() {
+    viewer.hidden = true;
+    viewerImg.removeAttribute('src');
+    document.body.style.overflow = '';
+  }
+  $('#viewerClose').addEventListener('click', closeViewer);
+  viewer.addEventListener('click', function (e) { if (e.target === viewer) closeViewer(); });
+
+  /* ── 읽음 표시 ─────────────────────────────────────────────────── */
+  btnRead.addEventListener('click', function () {
+    if (isFuture(cur.mmdd)) return;
+    var map = readMap();
+    var k = readKey(cur.mmdd);
+    if (map[k]) { delete map[k]; toast('읽음 표시를 풀었어요.'); }
+    else { map[k] = 1; toast('읽음으로 표시했어요. 수고했어요!'); }
+    save();
+    renderRead();
+  });
+
+  prevDay.addEventListener('click', function () {
+    var i = dayIndex(cur.mmdd) - 1;
+    if (i < 0) return;
+    go('read', { mmdd: mmddAt(i) });
+  });
+  nextDay.addEventListener('click', function () {
+    var i = dayIndex(cur.mmdd) + 1;
+    if (i > dayIndex(T.mmdd)) { toast('아직 오지 않은 날이에요.'); return; }
+    go('read', { mmdd: mmddAt(i) });
+  });
+  $('#btnToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd }); });
+  $('#bookPick').addEventListener('click', function () { go('shelf'); });
+
+  /* 손가락으로 한 장 넘기기 */
+  (function swipe() {
+    var x0 = null, y0 = null, t0 = 0;
+    pageCard.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { x0 = null; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    pageCard.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - x0, dy = t.clientY - y0;
+      x0 = null;
+      if (Date.now() - t0 > 800) return;
+      if (Math.abs(dx) < 55 || Math.abs(dy) > Math.abs(dx) * 0.8) return;
+      if (dx < 0) { if (!nextDay.disabled) nextDay.click(); }
+      else { if (!prevDay.disabled) prevDay.click(); }
+    }, { passive: true });
+  })();
+
+  /* ── 묵상 나눔 ─────────────────────────────────────────────────── */
+  function renderComments(locked) {
+    var box = $('.cmts');
+    if (locked) { box.hidden = true; return; }
+    box.hidden = false;
+    var list = commentsOf(cur.mmdd);
+    cCount.textContent = String(list.length);
+    cSaved.textContent = '';
+    if (!list.length) {
+      cList.innerHTML = '<p class="cEmpty">아직 나눈 글이 없어요. 오늘 기도 후 느낀 마음을 남겨 보세요.</p>';
+    } else {
+      cList.innerHTML = list.map(function (c) {
+        return '<div class="cmt" data-cid="' + esc(c.id) + '">' +
+          '<div class="cmtTop"><span class="whoChip">' + esc(c.who || '나') + '</span>' +
+          '<span class="cmtTime">' + esc(fmtWhen(c.at)) + '</span>' +
+          '<span class="cmtAct"><button type="button" data-act="edit">수정</button>' +
+          '<button type="button" data-act="del">삭제</button></span></div>' +
+          '<div class="cmtText">' + esc(c.text) + '</div></div>';
+      }).join('');
+    }
+    if (document.activeElement !== cWho) cWho.value = state.settings.who || '나';
+  }
+
+  cList.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    var item = btn.closest('.cmt');
+    var id = item.getAttribute('data-cid');
+    var list = state.comments[cmtKey(cur.mmdd)] || [];
+    var c = null;
+    list.forEach(function (x) { if (x.id === id) c = x; });
+    if (!c) return;
+    if (btn.getAttribute('data-act') === 'del') {
+      if (!confirm('이 나눔을 지울까요?')) return;
+      var i = list.indexOf(c);
+      list.splice(i, 1);
+      if (!list.length) delete state.comments[cmtKey(cur.mmdd)];
+      save(); renderRead(); toast('나눔을 지웠어요.');
+    } else {
+      editComment(c);
+    }
+  });
+
+  function editComment(c) {
+    openSheet('나눔 고치기',
+      '<div class="fld"><label for="edWho">쓴 사람</label><input type="text" id="edWho" maxlength="12" value="' + esc(c.who || '나') + '"></div>' +
+      '<div class="fld"><label for="edText">내용</label><textarea id="edText">' + esc(c.text) + '</textarea></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">취소</button><button class="btn primary" type="button" id="edSave">저장</button></div>',
+      function (body) {
+        $('#edText', body).focus();
+        $('#edSave', body).addEventListener('click', function () {
+          var t = $('#edText', body).value.trim();
+          if (!t) { toast('내용을 적어 주세요.'); return; }
+          c.text = t;
+          c.who = ($('#edWho', body).value.trim() || '나').slice(0, 12);
+          c.at = c.at || Date.now();
+          c.editedAt = Date.now();
+          save(); closeSheet(); renderRead(); toast('고쳤어요.');
+        });
+      });
+  }
+
+  $('#cSave').addEventListener('click', function () {
+    var t = cText.value.trim();
+    if (!t) { cText.focus(); toast('나눌 내용을 적어 주세요.'); return; }
+    var who = (cWho.value.trim() || '나').slice(0, 12);
+    state.settings.who = who;
+    var key = cmtKey(cur.mmdd);
+    if (!state.comments[key]) state.comments[key] = [];
+    state.comments[key].push({ id: 'c' + Date.now().toString(36), who: who, text: t, at: Date.now() });
+    save();
+    cText.value = '';
+    renderRead();
+    cSaved.textContent = '저장했어요 ✓';
+    toast('나눔을 남겼어요.');
+  });
+
+  /* ── 달력 ──────────────────────────────────────────────────────── */
+  var calGrid = $('#calGrid'), monthChips = $('#monthChips');
+
+  function renderCal() {
+    var y = T.y, m = cur.month;
+    var contentN = 0, readN = 0;
+    for (var d = 1; d <= daysInMonth(y, m); d++) {
+      var mm = pad2(m) + '.' + pad2(d);
+      if (hasContent(dayData(mm))) contentN++;
+      if (isRead(mm)) readN++;
+    }
+    $('#calTitle').textContent = y + '년 ' + m + '월';
+    $('#calSub').textContent = '기도문 ' + contentN + '일 · 읽음 ' + readN + '일';
+    $('#calTodayDate').textContent = T.mmdd;
+
+    /* 월 칩 */
+    monthChips.innerHTML = '';
+    for (var i = 1; i <= 12; i++) {
+      var any = false;
+      for (var dd = 1; dd <= daysInMonth(y, i) && !any; dd++) {
+        if (hasContent(dayData(pad2(i) + '.' + pad2(dd)))) any = true;
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mchip' + (i === m ? ' on' : '') + (any ? ' has' : '');
+      b.textContent = i + '월';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', i === m ? 'true' : 'false');
+      b.addEventListener('click', function (mm2) { return function () { cur.month = mm2; renderCal(); }; }(i));
+      monthChips.appendChild(b);
+    }
+
+    /* 날짜 칸 */
+    calGrid.innerHTML = '';
+    var firstDow = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    for (var k = 0; k < firstDow; k++) {
+      var sp = document.createElement('span');
+      sp.className = 'cell';
+      sp.style.visibility = 'hidden';
+      calGrid.appendChild(sp);
+    }
+    for (var day = 1; day <= daysInMonth(y, m); day++) {
+      var mmdd = pad2(m) + '.' + pad2(day);
+      var locked = isFuture(mmdd);
+      var has = hasContent(dayData(mmdd));
+      var read = isRead(mmdd);
+      var cn = commentsOf(mmdd).length;
+      var pn = photoCountOf(dayData(mmdd));
+
+      var el;
+      if (locked) {
+        el = document.createElement('button');
+        el.type = 'button';
+      } else {
+        el = document.createElement('a');
+        el.href = '#read/' + mmdd;
+      }
+      el.className = 'cell' + (has ? ' has' : '') + (locked ? ' locked' : '') +
+        (mmdd === T.mmdd ? ' today' : '') + (read && !locked ? ' read' : '') + (has || locked ? '' : ' empty-dot');
+      el.setAttribute('data-mm', mmdd);
+      el.setAttribute('aria-label',
+        m + '월 ' + day + '일' + (locked ? ' (아직 오지 않은 날)' : has ? (read ? ' · 읽음' : ' · 기도문 있음') : ' · 기도문 없음'));
+
+      var marks = '';
+      if (read && !locked) marks += '<span class="mk-read" title="읽음">✓</span>';
+      if (cn) marks += '<span class="mk-cm" title="나눔 ' + cn + '">💬' + (cn > 1 ? cn : '') + '</span>';
+      if (pn) marks += '<span class="mk-ph" title="사진 ' + pn + '">📷</span>';
+      el.innerHTML = '<span class="dnum">' + day + '</span>' + (locked ? '<span class="lk" aria-hidden="true">🔒</span>' : '') +
+        '<span class="marks">' + marks + '</span>';
+
+      if (locked) {
+        el.addEventListener('click', function (mm2, d2) {
+          return function () { toast('아직 오지 않은 날이에요 (' + (+mm2.split('.')[0]) + '월 ' + (+mm2.split('.')[1]) + '일에 열려요)'); };
+        }(mmdd, day));
+      }
+      calGrid.appendChild(el);
+    }
+  }
+
+  $('#calPrev').addEventListener('click', function () { if (cur.month > 1) { cur.month--; renderCal(); } });
+  $('#calNext').addEventListener('click', function () { if (cur.month < 12) { cur.month++; renderCal(); } });
+  $('#calToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd }); });
+
+  /* ── 책장 ──────────────────────────────────────────────────────── */
+  function renderShelf() {
+    var list = $('#shelfList');
+    list.innerHTML = '';
+    state.books.forEach(function (b) {
+      var theme = THEMES[b.theme] || THEMES.plum;
+      var n = progressCountOf(b);
+      var pct = Math.round(n / 365 * 100);
+      var card = document.createElement('article');
+      card.className = 'book' + (b.id === state.currentBook ? ' cur' : '');
+      card.style.setProperty('--c1', theme.accent);
+      card.style.setProperty('--c2', theme.accent2);
+      card.innerHTML =
+        '<div class="cover" aria-hidden="true">' + esc(b.short || b.title) + '</div>' +
+        '<div class="bMain">' +
+        '<div class="bRow"><b>' + esc(b.title) + '</b>' + (b.id === state.currentBook ? '<span class="curTag">읽는 중</span>' : '') + '</div>' +
+        '<div class="bMeta">' + esc([b.author, b.publisher].filter(Boolean).join(' · ') || '지은이 미정') +
+        ' · 기도문 ' + filledCount(b) + '일' + photoTotal(b) + '</div>' +
+        (b.desc ? '<div class="bDesc">' + esc(b.desc) + '</div>' : '') +
+        '<div class="bBar"><div class="bar"><i style="width:' + Math.min(100, pct) + '%"></i></div><small>' + n + '/365</small></div>' +
+        '<div class="bAct">' +
+        (b.id === state.currentBook ? '' : '<button type="button" data-pick="1">이 책 읽기</button>') +
+        '<button type="button" data-edit="1" class="' + (b.id === state.currentBook ? 'on' : '') + '">책 정보 고치기</button>' +
+        '<button type="button" data-bulk="1">내용 채우기</button>' +
+        (state.books.length > 1 ? '<button type="button" data-del="1" class="del">지우기</button>' : '') +
+        '</div></div>';
+      card.querySelector('[data-pick]') && card.querySelector('[data-pick]').addEventListener('click', function () {
+        state.currentBook = b.id; save();
+        toast('「' + (b.short || b.title) + '」로 바꿨어요.');
+        go('read', { mmdd: T.mmdd }); renderShelf();
+      });
+      card.querySelector('[data-edit]').addEventListener('click', function () { bookForm(b); });
+      card.querySelector('[data-bulk]').addEventListener('click', function () { bulkSheet(b); });
+      var delBtn = card.querySelector('[data-del]');
+      if (delBtn) delBtn.addEventListener('click', function () {
+        if (!confirm('「' + b.title + '」을(를) 책장에서 지울까요?\n이 책자의 읽음 표시와 나눔도 함께 지워집니다.')) return;
+        state.books = state.books.filter(function (x) { return x.id !== b.id; });
+        delete state.reads[b.id];
+        Object.keys(state.comments).forEach(function (k) { if (k.indexOf(b.id + '|') === 0) delete state.comments[k]; });
+        if (state.currentBook === b.id) state.currentBook = state.books[0].id;
+        save(); renderShelf(); toast('책자를 지웠어요.');
+      });
+      list.appendChild(card);
+    });
+    var bb = book();
+    $('#albumSub').textContent = '책자 사진 ' + bundledCount(bb) + '장 · 내가 담은 사진 ' + userPhotoCount(bb) + '장';
+  }
+
+  function progressCountOf(b) {
+    var r = state.reads[b.id] || {};
+    var pre = T.y + '-', n = 0;
+    Object.keys(r).forEach(function (k) { if (k.indexOf(pre) === 0 && r[k]) n++; });
+    return n;
+  }
+  function bundledCount(b) {
+    return Object.keys(b.days).filter(function (k) { return !!b.days[k].photo; }).length;
+  }
+  function userPhotoCount(b) {
+    var n = 0;
+    Object.keys(b.days).forEach(function (k) { n += (b.days[k].photos || []).length; });
+    return n;
+  }
+  function photoTotal(b) {
+    var n = userPhotoCount(b) + bundledCount(b);
+    return n ? ' · 사진 ' + n + '장' : '';
+  }
+
+  /* ── 시트(모달) ────────────────────────────────────────────────── */
+  var sheetWrap = $('#sheetWrap'), sheet = $('#sheet'), sheetTitle = $('#sheetTitle'), sheetBody = $('#sheetBody');
+  function openSheet(title, html, onMount) {
+    sheetTitle.textContent = title;
+    sheetBody.innerHTML = html;
+    sheetWrap.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (onMount) onMount(sheetBody);
+    setTimeout(function () {
+      var f = sheetBody.querySelector('input,textarea,select,button');
+      if (f && !('ontouchstart' in window)) f.focus();
+    }, 60);
+  }
+  function closeSheet() {
+    sheetWrap.hidden = true;
+    sheetBody.innerHTML = '';
+    document.body.style.overflow = '';
+  }
+  $('#sheetClose').addEventListener('click', closeSheet);
+  $('#sheetBg').addEventListener('click', closeSheet);
+  sheetWrap.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!viewer.hidden) { closeViewer(); return; }
+    if (!sheetWrap.hidden) closeSheet();
+  });
+
+  /* ── 날짜 내용 입력 ────────────────────────────────────────────── */
+  function dayEditor() {
+    if (isFuture(cur.mmdd)) { toast('아직 오지 않은 날이에요.'); return; }
+    var mm = cur.mmdd, d = dayData(mm) || { prayer: '', verse: '', photos: [] };
+    openSheet(mm + ' 내용 입력',
+      '<div class="dayHead"><div class="badge"><b>' + mm + '</b></div>' +
+      '<div class="dh-t"><b>' + monthOf(mm) + '월 ' + dayOf(mm) + '일 (' + DOW[dowOf(mm)] + ')</b>책자 사진을 보며 옮겨 적어 보세요.</div></div>' +
+      '<div class="fld"><label for="dPrayer">기도문</label><textarea id="dPrayer" rows="8" placeholder="기도문을 줄을 바꿔 그대로 적어 주세요.">' + esc(d.prayer || '') + '</textarea>' +
+      '<div class="hint">줄바꿈 그대로 종이에 보입니다.</div></div>' +
+      '<div class="fld"><label for="dVerse">말씀 (구절과 장절)</label><textarea id="dVerse" rows="3" placeholder=\'"…" (골 3:14)\'>' + esc(d.verse || '') + '</textarea></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">취소</button>' +
+      (hasContent(d) ? '<button class="btn danger" type="button" id="dClear">비우기</button>' : '') +
+      '<button class="btn primary" type="button" id="dSave">저장</button></div>',
+      function (body) {
+        $('#dSave', body).addEventListener('click', function () {
+          var p = $('#dPrayer', body).value.trim();
+          var v = $('#dVerse', body).value.trim();
+          var b = book();
+          if (!b.days[mm]) b.days[mm] = { prayer: '', verse: '', photos: [] };
+          b.days[mm].prayer = p;
+          b.days[mm].verse = v;
+          save(); closeSheet(); renderRead();
+          toast('저장했어요.');
+        });
+        var cl = $('#dClear', body);
+        if (cl) cl.addEventListener('click', function () {
+          if (!confirm('이 날 기도문과 말씀을 지울까요?\n(사진은 그대로 남습니다)')) return;
+          var b = book();
+          if (b.days[mm]) { b.days[mm].prayer = ''; b.days[mm].verse = ''; }
+          save(); closeSheet(); renderRead(); toast('비웠어요.');
+        });
+      });
+  }
+  $('#btnEditDay').addEventListener('click', dayEditor);
+  emptyEdit.addEventListener('click', dayEditor);
+
+  /* ── 책 정보 고치기 / 새 책자 ─────────────────────────────────── */
+  function bookForm(b) {
+    var isNew = !b;
+    b = b || { id: '', title: '', short: '', author: '', publisher: '', theme: 'plum', desc: '' };
+    var themes = Object.keys(THEMES).map(function (k) {
+      return '<label class="themePick" style="--tc:' + THEMES[k].accent + '">' +
+        '<input type="radio" name="theme" value="' + k + '"' + (b.theme === k ? ' checked' : '') + '>' +
+        '<span><i style="background:' + THEMES[k].accent + '"></i>' + THEMES[k].name + '</span></label>';
+    }).join('');
+    openSheet(isNew ? '새 책자 추가' : '책 정보 고치기',
+      '<p class="sIntro">' + (isNew ? '부부 기도책 말고도 다른 묵상 책자를 같은 방식으로 담을 수 있어요.' : '제목·지은이·책등 이름·색을 바꿉니다.') + '</p>' +
+      '<div class="fld"><label for="bTitle">책 제목</label><input type="text" id="bTitle" maxlength="60" value="' + esc(b.title) + '" placeholder="예) 하나님과 함께하는 부부기도 365 캘린더"></div>' +
+      '<div class="fld"><label for="bShort">책등 이름 (짧게)</label><input type="text" id="bShort" maxlength="16" value="' + esc(b.short || '') + '" placeholder="예) 부부기도 365"></div>' +
+      '<div class="fld"><label for="bAuthor">지은이</label><input type="text" id="bAuthor" maxlength="30" value="' + esc(b.author || '') + '" placeholder="예) 김민정"></div>' +
+      '<div class="fld"><label for="bPub">출판사</label><input type="text" id="bPub" maxlength="30" value="' + esc(b.publisher || '') + '" placeholder="예) 생명의말씀사"></div>' +
+      '<div class="fld"><label>책 색</label><div class="themes">' + themes + '</div></div>' +
+      '<div class="fld"><label for="bDesc">소개 (한 줄)</label><input type="text" id="bDesc" maxlength="80" value="' + esc(b.desc || '') + '" placeholder="부부가 함께 하루 한 장씩 드리는 기도"></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">취소</button><button class="btn primary" type="button" id="bSave">' + (isNew ? '책자 만들기' : '저장') + '</button></div>',
+      function (body) {
+        $('#bSave', body).addEventListener('click', function () {
+          var title = $('#bTitle', body).value.trim();
+          if (!title) { toast('책 제목을 적어 주세요.'); $('#bTitle', body).focus(); return; }
+          var thumb = ($('.themes input:checked', body) || {}).value || 'plum';
+          var data = {
+            title: title,
+            short: $('#bShort', body).value.trim() || title,
+            author: $('#bAuthor', body).value.trim(),
+            publisher: $('#bPub', body).value.trim(),
+            theme: thumb,
+            desc: $('#bDesc', body).value.trim()
+          };
+          if (isNew) {
+            var nb = { id: 'b' + Date.now().toString(36), days: {} };
+            Object.keys(data).forEach(function (k) { nb[k] = data[k]; });
+            state.books.push(nb);
+            state.currentBook = nb.id;
+            save(); closeSheet(); renderShelf();
+            toast('새 책자를 만들었어요. 내용을 채워 보세요.');
+            bulkSheet(nb);
+          } else {
+            Object.keys(data).forEach(function (k) { b[k] = data[k]; });
+            save(); closeSheet(); renderShelf(); renderRead();
+            toast('책 정보를 저장했어요.');
+          }
+        });
+      });
+  }
+  $('#btnNewBook').addEventListener('click', function () { bookForm(null); });
+
+  /* ── 여러 날 한꺼번에 입력 ─────────────────────────────────────── */
+  function parseBulk(text) {
+    var out = { days: {}, errors: [] };
+    var src = String(text || '').trim();
+    if (!src) return out;
+
+    /* 1) JSON */
+    if (src.charAt(0) === '{' || src.charAt(0) === '[') {
+      try {
+        var obj = JSON.parse(src);
+        var days = Array.isArray(obj) ? {} : (obj.days || obj);
+        if (Array.isArray(obj)) obj.forEach(function (x) { if (x && x.date) days[x.date] = x; });
+        Object.keys(days).forEach(function (k) {
+          var key = parseMmdd(k);
+          if (!key) { out.errors.push(k); return; }
+          var v = days[k];
+          if (typeof v === 'string') v = { prayer: v };
+          out.days[key] = {
+            prayer: String(v.prayer || v.text || '').trim(),
+            verse: String(v.verse || v.word || '').trim(),
+            photo: v.photo || ''
+          };
+        });
+        return out;
+      } catch (e) { out.errors.push('JSON 형식을 읽지 못했어요: ' + e.message); return out; }
+    }
+
+    /* 2) 줄 단위:  MM.DD | 기도문 | 말씀 */
+    var lines = src.split(/\r?\n/);
+    var lineRe = /^\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\s*일?\s*(?:[|,\t]+\s*(.*))?$/;
+    var used = false;
+    lines.forEach(function (ln) {
+      var m = ln.match(lineRe);
+      if (!m) return;
+      var key = parseMmdd(m[1] + '.' + m[2]);
+      if (!key) return;
+      used = true;
+      var rest = (m[3] || '').trim();
+      var prayer = rest, verse = '';
+      if (rest.indexOf('|') >= 0) {
+        var parts = rest.split('|');
+        prayer = (parts[0] || '').trim();
+        verse = (parts[1] || '').trim();
+      } else if (rest.indexOf('\t') >= 0) {
+        var tp = rest.split('\t');
+        prayer = (tp[0] || '').trim(); verse = (tp[1] || '').trim();
+      }
+      out.days[key] = { prayer: prayer.replace(/\\n/g, '\n'), verse: verse, photo: '' };
+    });
+    if (used) return out;
+
+    /* 3) 책 한 장 붙여넣기:
+          ## 01.11
+          기도문 여러 줄…
+          말씀: "…" (시 23:1)                                    */
+    var curKey = null, buf = [];
+    function flush() {
+      if (!curKey) return;
+      var body = buf.join('\n').trim();
+      var verse = '';
+      var vm = body.match(/(?:^|\n)\s*(?:말씀|성경)\s*[:：]\s*([\s\S]+)$/);
+      if (vm) { verse = vm[1].trim(); body = body.slice(0, vm.index).trim(); }
+      else {
+        var q = body.match(/(?:^|\n)\s*(["“][\s\S]+["”]\s*\([^()]*\)\s*)$/);
+        if (q) { verse = q[1].trim(); body = body.slice(0, q.index).trim(); }
+      }
+      if (body || verse) out.days[curKey] = { prayer: body, verse: verse, photo: '' };
+      buf = [];
+    }
+    lines.forEach(function (ln) {
+      var hm = ln.match(/^\s*(?:#{1,3}\s*)?(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\s*(?:일)?\s*$/);
+      if (hm) {
+        flush();
+        curKey = parseMmdd(hm[1] + '.' + hm[2]);
+        return;
+      }
+      if (curKey) buf.push(ln);
+    });
+    flush();
+    return out;
+  }
+
+  function bulkSheet(b) {
+    var target = b || book();
+    var example = '01.11 | 오늘도 서로를 향한 마음을 지키게 하소서. | "사랑은 오래 참고…" (고전 13:4)\n01.12 | 말과 행동이 한결같게 하소서. | "…" (약 1:19)';
+    openSheet('여러 날 내용 채우기',
+      '<p class="sIntro"><b>' + esc(target.short || target.title) + '</b>에 날짜별 기도문을 넣습니다.<br>' +
+      '· 한 줄씩: <code>01.11 | 기도문 | 말씀</code><br>' +
+      '· 책 한 장: <code>## 01.11</code> 다음 줄부터 기도문, 마지막에 <code>말씀: …</code><br>' +
+      '· JSON: <code>{"days":{"01.11":{"prayer":"…","verse":"…"}}}</code><br>' +
+      '이미 있는 날짜는 새 내용으로 바뀝니다.</p>' +
+      '<div class="fld"><label for="bulkText">붙여넣기</label>' +
+      '<textarea id="bulkText" rows="9" placeholder="' + esc(example) + '"></textarea>' +
+      '<div class="hint" id="bulkHint">붙여넣은 뒤 [미리보기]로 날짜를 확인하세요.</div></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">취소</button>' +
+      '<button class="btn line" type="button" id="bulkPrev">미리보기</button>' +
+      '<button class="btn primary" type="button" id="bulkApply">넣기</button></div>',
+      function (body) {
+        var ta = $('#bulkText', body), hint = $('#bulkHint', body);
+        var preview = null;
+        $('#bulkPrev', body).addEventListener('click', function () {
+          preview = parseBulk(ta.value);
+          var keys = Object.keys(preview.days).sort();
+          if (!keys.length) { hint.textContent = '날짜를 찾지 못했어요. 형식을 확인해 주세요.'; return; }
+          hint.innerHTML = '<b>' + keys.length + '일</b>을 찾았어요: ' + esc(keys.join(', ')) +
+            (preview.errors.length ? ' · 확인 필요: ' + esc(preview.errors.slice(0, 5).join(', ')) : '');
+        });
+        $('#bulkApply', body).addEventListener('click', function () {
+          var res = preview || parseBulk(ta.value);
+          var keys = Object.keys(res.days);
+          if (!keys.length) { hint.textContent = '날짜를 찾지 못했어요. 형식을 확인해 주세요.'; return; }
+          keys.forEach(function (k) {
+            if (!target.days[k]) target.days[k] = { prayer: '', verse: '', photos: [] };
+            target.days[k].prayer = res.days[k].prayer;
+            target.days[k].verse = res.days[k].verse;
+            if (res.days[k].photo) target.days[k].photo = res.days[k].photo;
+          });
+          save(); closeSheet();
+          if (cur.view === 'read') renderRead(); else renderShelf();
+          toast(keys.length + '일 기도문을 넣었어요.');
+        });
+      });
+  }
+  $('#btnBulk').addEventListener('click', function () { bulkSheet(book()); });
+
+  /* ── 사진 모아보기 ─────────────────────────────────────────────── */
+  function albumSheet() {
+    var b = book();
+    var entries = [];
+    Object.keys(b.days).sort().forEach(function (k) {
+      var d = b.days[k];
+      if (d.photo) entries.push({ mm: k, src: d.photo, kind: '책자 원본' });
+      (d.photos || []).forEach(function (p) { entries.push({ mm: k, ref: p, kind: '내 사진' }); });
+    });
+    if (!entries.length) {
+      openSheet('사진 모아보기', '<p class="sIntro">아직 사진이 없어요. 날짜 페이지에서 [📷 사진 추가]를 눌러 책자 사진이나 가족 사진을 담아 보세요.</p>', null);
+      return;
+    }
+    var grid = entries.map(function (e, i) {
+      return '<a href="#read/' + e.mm + '" data-close="1" style="text-decoration:none;display:block;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff">' +
+        '<img data-i="' + i + '" alt="' + esc(e.mm) + ' ' + e.kind + '" style="display:block;width:100%;height:92px;object-fit:cover;background:#f3ece1">' +
+        '<span style="display:block;padding:4px 6px;font-size:10px;color:#8b7e76">' + esc(e.mm) + ' · ' + e.kind + '</span></a>';
+    }).join('');
+    openSheet('사진 모아보기',
+      '<p class="sIntro">사진을 누르면 그 날 기도 페이지로 갑니다. (모두 ' + entries.length + '장)</p>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + grid + '</div>',
+      function (body) {
+        var imgs = $$('img[data-i]', body);
+        imgs.forEach(function (img) {
+          var e = entries[+img.getAttribute('data-i')];
+          if (e.src) img.src = e.src;
+          else if (e.ref.pid) photoGet(e.ref.pid).then(function (rec) { if (rec) img.src = rec.dataUrl; });
+          else if (e.ref.data) img.src = e.ref.data;
+        });
+      });
+  }
+  $('#btnAlbum').addEventListener('click', albumSheet);
+
+  /* ── 백업 내보내기 / 불러오기 ─────────────────────────────────── */
+  function gatherPhotoIds() {
+    var ids = [];
+    state.books.forEach(function (b) {
+      Object.keys(b.days).forEach(function (k) {
+        (b.days[k].photos || []).forEach(function (p) { if (p.pid) ids.push(p.pid); });
+      });
+    });
+    return ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+  }
+
+  function exportBackup() {
+    var ids = gatherPhotoIds();
+    var jobs = ids.map(function (id) { return photoGet(id).then(function (r) { return r; }).catch(function () { return null; }); });
+    toast('백업 파일을 만드는 중…');
+    Promise.all(jobs).then(function (recs) {
+      var photos = recs.filter(Boolean).map(function (r) { return { id: r.id, dataUrl: r.dataUrl, name: r.name || '', at: r.at || 0 }; });
+      var payload = { app: EXPORT_APP, v: 2, exportedAt: new Date().toISOString(), state: state, photos: photos };
+      var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '부부기도365-백업-' + T.iso + '.json';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      toast('백업 파일을 내려받았어요.');
+    });
+  }
+  $('#btnExport').addEventListener('click', exportBackup);
+
+  $('#btnImport').addEventListener('click', function () { $('#importFile').click(); });
+  $('#importFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var obj;
+      try { obj = JSON.parse(reader.result); } catch (e) { toast('백업 파일을 읽지 못했어요.'); return; }
+      var st = obj && obj.state ? obj.state : obj;
+      st = normalize(st);
+      if (!st) { toast('부부기도 365 백업 파일이 아니에요.'); return; }
+      if (!confirm('지금 이 기기의 책자·읽음·나눔을 백업 파일의 내용으로 바꿀까요?\n(지금 자료는 사라집니다)')) return;
+      state = st;
+      var photos = Array.isArray(obj.photos) ? obj.photos : [];
+      var jobs = photos.map(function (p) {
+        return photoPut({ id: p.id, dataUrl: p.dataUrl, name: p.name || '', at: p.at || 0 }).catch(function () { });
+      });
+      Promise.all(jobs).then(function () {
+        save(); applySeed();
+        cur.mmdd = T.mmdd; cur.month = monthOf(T.mmdd);
+        go('read', { mmdd: T.mmdd });
+        toast('백업을 불러왔어요.');
+      });
+    };
+    reader.readAsText(f);
+  });
+
+  /* ── 알림 ──────────────────────────────────────────────────────── */
+  var toastEl = $('#toast'), toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600);
+  }
+
+  /* ── 시작 ──────────────────────────────────────────────────────── */
+  document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState !== 'loading') init();
+  var inited = false;
+  function init() {
+    if (inited) return;
+    inited = true;
+    if (!location.hash) {
+      try { history.replaceState(null, '', '#read/' + T.mmdd); } catch (e) { }
+    }
+    routeFromHash();
+    if (!cur.mmdd) cur.mmdd = T.mmdd;
+    renderRead();
+    renderCal();
+    renderShelf();
+    window.addEventListener('hashchange', routeFromHash);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      var now = seoulToday();
+      if (now.iso !== T.iso) {
+        T = now; cur.mmdd = now.mmdd; cur.month = now.month;
+        renderRead(); renderCal(); renderShelf();
+      }
+    });
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register('sw.js').catch(function () { });
+    }
+  }
+
+  /* 테스트용 (앱 동작에는 영향 없음) */
+  window.__prayer365 = {
+    get state() { return state; },
+    today: function () { return T; },
+    go: go,
+    parseBulk: parseBulk,
+    storageKey: LS
+  };
+})();

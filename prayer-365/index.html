@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover">
+<title>부부기도 365 · 하나님과 함께하는 부부기도</title>
+<meta name="description" content="하루 한 장씩 읽는 부부 기도 캘린더 — 기도문과 말씀, 달력으로 바로 찾기, 읽음 표시와 부부 묵상 나눔, 우리 책자 사진까지">
+<meta name="theme-color" content="#8d2a52">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="부부기도 365">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app" id="app" data-theme="plum" data-tab="read">
+
+  <!-- ══════════ 상단 ══════════ -->
+  <header class="topbar">
+    <a class="brand" href="#read" aria-label="부부기도 365 첫 화면">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 27.4c-4.6-3.1-7.2-5.6-7.2-8.6 0-2 1.6-3.6 3.6-3.6 1.5 0 2.8.9 3.6 2.2.8-1.3 2.1-2.2 3.6-2.2 2 0 3.6 1.6 3.6 3.6 0 3-2.6 5.5-7.2 8.6z" fill="currentColor"/></svg>
+      </span>
+      <span class="btext">
+        <b>부부기도 365</b>
+        <small>하나님과 함께하는 부부기도</small>
+      </span>
+    </a>
+    <button class="todayPill" id="btnToday" type="button" aria-label="오늘 기도로 바로가기">
+      <span class="tlabel">오늘</span>
+      <span class="tdate" id="todayLabel">12.08</span>
+    </button>
+  </header>
+
+  <!-- ══════════ 책 선택 · 진도 ══════════ -->
+  <div class="bookbar">
+    <button class="bookpick" id="bookPick" type="button" aria-label="책자 바꾸기 · 책장 열기">
+      <span class="swatch" id="bookSwatch" aria-hidden="true"></span>
+      <span class="binfo">
+        <b id="bookTitle">부부기도 365</b>
+        <small id="bookMeta">김민정 · 생명의말씀사</small>
+      </span>
+      <span class="chev" aria-hidden="true">책장 ▾</span>
+    </button>
+    <div class="prog">
+      <div class="bar" role="img" id="progBar" aria-label="읽기 진행률"><i id="progFill" style="width:0%"></i></div>
+      <div class="ptxt">
+        <span id="progText">0 / 365</span>
+        <span class="dot">·</span>
+        <span id="streakText">연속 0일</span>
+      </div>
+    </div>
+  </div>
+
+  <main id="main">
+
+    <!-- ══════════ 보기 1 · 오늘의 기도 (책 한 장) ══════════ -->
+    <section class="view" id="view-read" aria-label="오늘의 기도">
+
+      <div class="pagewrap">
+        <article class="page" id="pageCard">
+          <div class="rings" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="phead">
+            <div class="badge"><b id="pageDate">01.01</b></div>
+            <div class="pline" aria-hidden="true"></div>
+            <div class="pmonth" id="pageMonth">JANUARY</div>
+          </div>
+
+          <div class="pbody" id="pageBody">
+            <p class="prayer" id="pagePrayer"></p>
+            <p class="verse" id="pageVerse"></p>
+          </div>
+
+          <div class="pempty" id="pageEmpty" hidden>
+            <div class="emptyIcon" aria-hidden="true">🕊️</div>
+            <p class="emptyT" id="emptyTitle">이 날의 기도문이 아직 없어요</p>
+            <p class="emptyD" id="emptyDesc">책자 사진을 보고 기도문·말씀을 채워 넣거나,<br>지금은 지난 날의 기도를 먼저 읽어 보세요.</p>
+            <div class="emptyB">
+              <button class="btn primary sm" id="emptyEdit" type="button">✏️ 이 날 내용 입력</button>
+              <a class="btn ghost sm" href="#read/01.01" id="emptyFirst">01.01부터 읽기</a>
+            </div>
+          </div>
+
+          <div class="pfoot">
+            <button class="pbtn" id="btnEditDay" type="button">✏️ 내용 입력·수정</button>
+            <button class="pbtn" id="btnPhoto" type="button">📷 사진 추가</button>
+            <span class="pnum" id="pageNum">1 / 365</span>
+          </div>
+        </article>
+
+        <!-- book photo / attached photos -->
+        <div class="shots" id="shots" hidden></div>
+
+        <button class="readbtn" id="btnRead" type="button">
+          <span class="ricon" aria-hidden="true">🙏</span>
+          <span class="rtxt" id="readTxt">이 날 기도 읽음 표시</span>
+        </button>
+
+        <div class="pager">
+          <button class="pgnav" id="prevDay" type="button" aria-label="이전 날">
+            <span class="arrow" aria-hidden="true">‹</span><span class="pgd" id="prevDate">01.01</span>
+          </button>
+          <div class="pgmid">
+            <b id="pgLabel">1월 1일 (목)</b>
+            <small id="pgSub">2026년</small>
+          </div>
+          <button class="pgnav" id="nextDay" type="button" aria-label="다음 날">
+            <span class="pgd" id="nextDate">01.03</span><span class="arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 묵상 나눔 -->
+      <section class="cmts" aria-label="묵상 나눔">
+        <div class="cHead">
+          <h2>묵상 나눔 <span class="cnum" id="cCount">0</span></h2>
+          <span class="chint">남편·아내가 함께 남겨 보세요</span>
+        </div>
+        <div class="cList" id="cList"></div>
+        <div class="cForm">
+          <div class="cRow">
+            <label class="who" for="cWho">쓴 사람</label>
+            <input id="cWho" list="whoList" autocomplete="off" maxlength="12" value="나" aria-label="쓴 사람">
+            <datalist id="whoList">
+              <option value="남편"></option><option value="아내"></option><option value="나"></option><option value="가족"></option>
+            </datalist>
+          </div>
+          <textarea id="cText" rows="3" maxlength="1000" placeholder="오늘 기도를 드린 뒤의 마음을 적어 보세요." aria-label="묵상 나눔 내용"></textarea>
+          <div class="cAct">
+            <span class="cSaved" id="cSaved" aria-live="polite"></span>
+            <button class="btn primary sm" id="cSave" type="button">나눔 남기기</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ══════════ 보기 2 · 달력 ══════════ -->
+    <section class="view" id="view-cal" aria-label="달력" hidden>
+      <div class="calhead">
+        <button class="cNavBtn" id="calPrev" type="button" aria-label="이전 달">‹</button>
+        <div class="calTitle"><b id="calTitle">2026년 1월</b><small id="calSub">기도문 10일 · 읽음 0일</small></div>
+        <button class="cNavBtn" id="calNext" type="button" aria-label="다음 달">›</button>
+      </div>
+
+      <div class="months" id="monthChips" role="tablist" aria-label="월 선택"></div>
+
+      <div class="calwrap">
+        <div class="caldow" aria-hidden="true">
+          <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+        </div>
+        <div class="calgrid" id="calGrid"></div>
+      </div>
+
+      <div class="legend">
+        <span><i class="lg has"></i>기도문 있음</span>
+        <span><i class="lg empty"></i>미입력</span>
+        <span><i class="lg read">✓</i>읽음</span>
+        <span><i class="lg cm">💬</i>나눔</span>
+        <span><i class="lg lock">🔒</i>아직 오지 않은 날</span>
+      </div>
+
+      <button class="btn ghost wide" id="calToday" type="button">오늘 <span id="calTodayDate">12.08</span> 바로가기</button>
+    </section>
+
+    <!-- ══════════ 보기 3 · 책장 ══════════ -->
+    <section class="view" id="view-shelf" aria-label="책장" hidden>
+      <div class="shelfHead">
+        <h2>📚 우리 책장</h2>
+        <button class="btn primary sm" id="btnNewBook" type="button">+ 새 책자 추가</button>
+      </div>
+      <p class="shelfNote">책자를 골라 읽고, 날짜별 기도문과 사진을 채워 넣을 수 있어요.</p>
+
+      <div class="shelfList" id="shelfList"></div>
+
+      <div class="tools">
+        <h3>자료 넣고 빼기</h3>
+        <button class="tool" id="btnBulk" type="button"><span class="ti">📝</span><span class="tt"><b>여러 날 한꺼번에 입력</b><small>사진에서 옮긴 글·CSV·JSON 붙여넣기</small></span><span class="tarr">›</span></button>
+        <button class="tool" id="btnAlbum" type="button"><span class="ti">📷</span><span class="tt"><b>사진 모아보기</b><small id="albumSub">책자 사진과 내가 찍은 사진</small></span><span class="tarr">›</span></button>
+        <button class="tool" id="btnExport" type="button"><span class="ti">📤</span><span class="tt"><b>백업 내보내기 (.json)</b><small>책자·읽음·나눔·사진까지 한 파일로</small></span><span class="tarr">›</span></button>
+        <button class="tool" id="btnImport" type="button"><span class="ti">📥</span><span class="tt"><b>백업 불러오기</b><small>다른 기기·가족과 자료 나누기</small></span><span class="tarr">›</span></button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+
+      <p class="saveNote">이 기기에 자동 저장됩니다. 앱을 닫아도 남아 있고, 백업 파일로 다른 기기에서도 이어 볼 수 있어요.</p>
+    </section>
+  </main>
+
+  <!-- ══════════ 하단 탭 ══════════ -->
+  <nav class="tabbar" aria-label="화면 이동">
+    <a class="tab" href="#read" data-tab="read"><span class="ti" aria-hidden="true">📖</span><span>오늘의 기도</span></a>
+    <a class="tab" href="#cal" data-tab="cal"><span class="ti" aria-hidden="true">🗓</span><span>달력</span></a>
+    <a class="tab" href="#shelf" data-tab="shelf"><span class="ti" aria-hidden="true">📚</span><span>책장</span></a>
+  </nav>
+</div>
+
+<!-- ══════════ 공통 시트(모달) ══════════ -->
+<div class="sheetWrap" id="sheetWrap" hidden>
+  <div class="sheetBg" id="sheetBg"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sHead">
+      <h2 id="sheetTitle">제목</h2>
+      <button class="sClose" id="sheetClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sBody" id="sheetBody"></div>
+  </div>
+</div>
+
+<!-- 사진 크게 보기 -->
+<div class="viewer" id="viewer" hidden>
+  <button class="vClose" id="viewerClose" type="button" aria-label="사진 닫기">✕</button>
+  <img id="viewerImg" alt="기도 책자 사진">
+  <p class="vCap" id="viewerCap"></p>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/books.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
