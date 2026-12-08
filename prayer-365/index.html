@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover">
-<title>부부기도 365 · 하나님과 함께하는 부부기도</title>
-<meta name="description" content="하루 한 장씩 읽는 부부 기도 캘린더 — 기도문과 말씀, 달력으로 바로 찾기, 읽음 표시와 부부 묵상 나눔, 우리 책자 사진까지">
+<title>3040챌린지 · 하나님과 함께하는 기도 챌린지</title>
+<meta name="description" content="하루 한 장씩 읽는 3040 기도 챌린지 — 기도문과 말씀, 달력으로 바로 찾기, 읽음 표시와 묵상 나눔, 우리 책자 사진까지">
 <meta name="theme-color" content="#8d2a52">
 <meta name="color-scheme" content="light">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="부부기도 365">
+<meta name="apple-mobile-web-app-title" content="3040챌린지">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
@@ -23,13 +23,13 @@
 
   <!-- ══════════ 상단 ══════════ -->
   <header class="topbar">
-    <a class="brand" href="#read" aria-label="부부기도 365 첫 화면">
+    <a class="brand" href="#read" aria-label="3040챌린지 첫 화면">
       <span class="mark" aria-hidden="true">
         <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 27.4c-4.6-3.1-7.2-5.6-7.2-8.6 0-2 1.6-3.6 3.6-3.6 1.5 0 2.8.9 3.6 2.2.8-1.3 2.1-2.2 3.6-2.2 2 0 3.6 1.6 3.6 3.6 0 3-2.6 5.5-7.2 8.6z" fill="currentColor"/></svg>
       </span>
       <span class="btext">
-        <b>부부기도 365</b>
-        <small>하나님과 함께하는 부부기도</small>
+        <b>3040챌린지</b>
+        <small>하나님과 함께하는 기도 챌린지</small>
       </span>
     </a>
     <button class="bell" id="btnBell" type="button" aria-label="새로 온 묵상 나눔 보기">
@@ -51,7 +51,7 @@
     <button class="bookpick" id="bookPick" type="button" aria-label="책자 바꾸기 · 책장 열기">
       <span class="swatch" id="bookSwatch" aria-hidden="true"></span>
       <span class="binfo">
-        <b id="bookTitle">부부기도 365</b>
+        <b id="bookTitle">3040챌린지</b>
         <small id="bookMeta">김민정 · 생명의말씀사</small>
       </span>
       <span class="chev" aria-hidden="true">책장 ▾</span>
@@ -217,22 +217,18 @@
     <div class="amark" aria-hidden="true">
       <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 27.4c-4.6-3.1-7.2-5.6-7.2-8.6 0-2 1.6-3.6 3.6-3.6 1.5 0 2.8.9 3.6 2.2.8-1.3 2.1-2.2 3.6-2.2 2 0 3.6 1.6 3.6 3.6 0 3-2.6 5.5-7.2 8.6z" fill="currentColor"/></svg>
     </div>
-    <h1>부부기도 365</h1>
-    <p class="asub">하나님과 함께하는 부부 기도</p>
+    <h1>3040챌린지</h1>
+    <p class="asub">하나님과 함께하는 기도 챌린지</p>
     <form id="loginForm" autocomplete="on" novalidate>
       <label class="afld">
-        <span>이름 (아이디)</span>
-        <input id="loginName" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="이름을 적어 주세요" enterkeyhint="next">
-      </label>
-      <label class="afld">
-        <span>비밀번호</span>
-        <input id="loginPw" name="password" type="password" autocomplete="current-password" maxlength="40" placeholder="비밀번호" enterkeyhint="go">
+        <span>이름</span>
+        <input id="loginName" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="이름을 적어 주세요" enterkeyhint="go">
       </label>
       <p class="aerr" id="loginErr" role="alert" aria-live="polite"></p>
-      <button class="abtn" id="loginBtn" type="submit">로그인</button>
+      <button class="abtn" id="loginBtn" type="submit">들어가기</button>
     </form>
-    <p class="anote">아이디는 <b>이름</b>으로 만들어 드려요.<br>아직 아이디가 없으면 관리자에게 이름을 알려 주세요.</p>
-    <p class="anote2">처음 쓰는 기기라면 관리자가 자기 아이디로 들어가<br>[책장 → 👥 회원 · 아이디 관리]에서 가족 아이디를 만들 수 있어요.</p>
+    <p class="anote">비밀번호 없이 <b>이름</b>만 적으면 들어갑니다.<br>아직 이름이 없으면 관리자에게 이름을 알려 주세요.</p>
+    <p class="anote2">처음 쓰는 기기라면 관리자가 자기 이름으로 들어가<br>[책장 → 👥 회원 관리]에서 가족 이름을 만들 수 있어요.</p>
   </div>
 </div>
 

@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════════════════════════════
-   부부기도 365 — 구글 시트 암호화 동기화
+   3040챌린지 — 구글 시트 암호화 동기화
 
-   · 아이디(계정) · 책자 · 읽음 · 묵상 나눔 · 마지막 읽은 시각을 한 덩어리로
+   · 이름(계정) · 책자 · 읽음 · 묵상 나눔 · 마지막 읽은 시각을 한 덩어리로
      AES-GCM 으로 암호화해 Apps Script(prayer-365/apps-script/Code.gs)에 올립니다.
-   · 설정은 [책장 → ☁️ 동기화]에서 주소(…/exec)와 공유 암호를 넣으면 됩니다.
+   · 이미 배포된 웹 앱 주소가 기본으로 들어 있어, 따로 설정하지 않아도 연결됩니다.
    · 20초마다, 그리고 앱을 열거나 화면을 다시 볼 때 새 나눔을 받아 와
      카톡처럼 빨간 숫자 배지가 바로 뜹니다.
    · 사진은 용량이 커서 올리지 않습니다(각 기기에 그대로).
@@ -16,15 +16,31 @@
 
   var LSKEY = 'prayer365.sync';
   var POLL_MS = 20000;
+
+  /* ── 기본 연결 (이미 배포해 둔 구글 시트 웹 앱) ─────────────────
+     · 주소는 코드에 그대로 두고, 공유 암호는 그대로 적지 않고 한 번 섞어 둡니다.
+     · 기기에 저장된 설정이 비어 있으면 아래 값으로 자동으로 채워집니다. */
+  var DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxIXFgQ0pqidLnTjQfJk7qFGfV5RtwPhLqq0eL49_cCx1W8V0JYf3a0xbAZH-s2DMk1Yw/exec';
+  var DEFAULT_SYNC_KEY = (function () {
+    var mix = [0x7f, 0x7b, 0x7f, 0x7c, 0x21, 0x26, 0x3c, 0x24, 0x20, 0x2a, 0x2b];
+    return mix.reverse().map(function (c) { return String.fromCharCode(c ^ 0x4f); }).join('');
+  })();
+
   var cfg = load();
   var busy = false, timer = null, soonTimer = null;
 
   function load() {
     try { return JSON.parse(localStorage.getItem(LSKEY) || '{}') || {}; } catch (e) { return {}; }
   }
+  function useDefaultIfEmpty() {
+    if (cfg.off) return;                       /* 관리자가 [연결 해제]를 누른 기기 */
+    if (!cfg.url) cfg.url = DEFAULT_SYNC_URL;
+    if (!cfg.key) cfg.key = DEFAULT_SYNC_KEY;
+  }
   function saveCfg() {
     try { localStorage.setItem(LSKEY, JSON.stringify(cfg)); } catch (e) { }
   }
+  useDefaultIfEmpty();
   function configured() { return !!(cfg.url && cfg.key); }
   /* 운영은 https 만. 시험(이 컴퓨터)에서만 127.0.0.1 http 를 허용합니다. */
   function okUrl(u) {
@@ -91,9 +107,13 @@
       });
       return nb;
     });
+    /* 계정은 이름·역할만 올립니다(비밀번호를 쓰지 않습니다) */
+    var accts = (st.accounts || []).map(function (a) {
+      return { id: a.id, name: a.name, role: a.role, deleted: !!a.deleted, deletedAt: a.deletedAt || 0, createdAt: a.createdAt || 0, updatedAt: a.updatedAt || 0 };
+    });
     return {
-      v: 3,
-      accounts: clone(st.accounts || []),
+      v: 4,
+      accounts: accts,
       books: books,
       reads: clone(st.reads || {}),
       comments: clone(st.comments || {}),
@@ -325,6 +345,35 @@
     });
   }
 
+  /* 받기만 하기 — 로그인하기 전에도 시트에 등록된 이름 명단을 받아 옵니다 */
+  function pullNow() {
+    if (!configured() || !haveCrypto()) return Promise.resolve({ ok: false, changed: false });
+    if (busy) return Promise.resolve({ ok: false, busy: true });
+    busy = true;
+    return pull().then(function (res) {
+      if (!res || res.ok === false) throw new Error(res && res.message ? res.message : '서버가 응답하지 않습니다');
+      cfg.rev = Number(res.rev || 0);
+      cfg.status = 'ok'; cfg.lastSyncAt = Date.now(); cfg.lastError = '';
+      if (!res.data) { busy = false; saveCfg(); paintStatus(); return { ok: true, changed: false }; }
+      return decrypt(String(res.data), cfg.key).then(function (txt) {
+        var remote = null;
+        try { remote = JSON.parse(txt); } catch (e) { remote = null; }
+        var changed = remote ? merge(remote) : false;
+        if (changed) { S.save(); S.renderAll(); }
+        busy = false; saveCfg(); paintStatus();
+        return { ok: true, changed: changed };
+      }, function () {
+        busy = false;
+        throw new Error('공유 암호가 맞지 않습니다');
+      });
+    }, function (e) {
+      busy = false;
+      cfg.status = 'error'; cfg.lastError = String(e && e.message || e).slice(0, 60);
+      saveCfg(); paintStatus();
+      throw e;
+    });
+  }
+
   function soon(ms) {
     if (!configured()) return;
     clearTimeout(soonTimer);
@@ -347,26 +396,25 @@
   function openSettings() {
     if (!S.isAdmin()) { S.toast('관리자만 동기화를 설정할 수 있어요.'); return; }
     var html =
-      '<p class="sIntro">남편·아내의 기기와 <b>구글 시트 한 장</b>으로 아이디·책자·읽음·나눔을 맞춥니다. ' +
-      '올라가는 자료는 <b>공유 암호로 암호화</b>된 뒤 저장됩니다.</p>' +
+      '<p class="sIntro">가족의 기기와 <b>구글 시트 한 장</b>으로 이름·책자·읽음·나눔을 맞춥니다. ' +
+      '올라가는 자료는 <b>공유 암호로 암호화</b>된 뒤 저장됩니다.<br>이미 연결되어 있어 <b>따로 넣을 것이 없습니다</b>.</p>' +
       '<div class="syncStat" id="syncNowStat"><b>' + statusText() + '</b>' + (cfg.rev ? '\n마지막으로 받은 판: ' + cfg.rev : '') + '</div>' +
       '<div class="fld"><label for="syUrl">동기화 주소 (…/exec)</label>' +
       '<input type="text" id="syUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(cfg.url || '') + '"></div>' +
       '<div class="fld"><label for="syKey">공유 암호</label>' +
-      '<input type="password" id="syKey" autocomplete="off" placeholder="Apps Script 의 prayer-key 와 같은 값" value="' + esc(cfg.key || '') + '">' +
-      '<div class="hint">처음 연결할 때 정한 암호를 가족 기기에도 똑같이 넣으면 됩니다.</div></div>' +
+      '<input type="password" id="syKey" autocomplete="off" placeholder="가족과 같은 암호" value="' + esc(cfg.key || '') + '">' +
+      '<div class="hint">가족 기기 모두 같은 값이면 됩니다. 비워 두면 기본 연결로 채워집니다.</div></div>' +
       '<div class="sActions"><button class="btn ghost" type="button" id="syTest">연결 확인</button>' +
+      '<button class="btn ghost" type="button" id="syFill">기본 연결 넣기</button>' +
       '<button class="btn primary" type="button" id="sySave">저장하고 동기화</button></div>' +
       '<div id="syMsg" class="hint"></div>' +
       (cfg.url ? '<div class="sActions" style="margin-top:10px"><button class="btn danger" type="button" id="syOff">이 기기에서 연결 해제</button></div>' : '') +
       '<hr style="border:0;border-top:1px solid #ece2d3;margin:16px 0 12px">' +
-      '<p class="sIntro" style="margin-bottom:6px"><b>구글 시트 준비 (한 번만)</b></p>' +
+      '<p class="sIntro" style="margin-bottom:6px"><b>이미 연결되어 있습니다</b></p>' +
       '<p class="sIntro" style="font-size:10.8px">' +
-      '1) 새 구글 스프레드시트 → 확장 프로그램 → Apps Script<br>' +
-      '2) <b>prayer-365/apps-script/Code.gs</b> 내용을 붙여 넣고 저장<br>' +
-      '3) 프로젝트 설정 → 스크립트 속성 <b>prayer-key</b> = 원하는 공유 암호<br>' +
-      '4) 배포 → 새 배포 → 웹 앱 (실행: 나, 액세스: 모든 사용자)<br>' +
-      '5) 나온 <b>…/exec</b> 주소를 위 칸에 넣고 [저장하고 동기화]</p>';
+      '‘3040챌린지 동기화’ 구글 시트에 연결되어 있어, 가족은 따로 넣을 것이 없습니다.<br>' +
+      '연결이 안 되면 [기본 연결 넣기] → [연결 확인]을 눌러 주세요.<br>' +
+      '시트를 새로 만들 때는 <b>prayer-365/apps-script/Code.gs</b>·<b>README.md</b>를 보세요.</p>';
 
     S.openSheet('동기화 (구글 시트)', html, function (body) {
       var msg = body.querySelector('#syMsg');
@@ -383,12 +431,18 @@
           msg.textContent = '연결되지 않았습니다. 웹 앱 배포(모든 사용자)와 주소를 확인해 주세요.';
         });
       });
+      var fill = body.querySelector('#syFill');
+      if (fill) fill.addEventListener('click', function () {
+        body.querySelector('#syUrl').value = DEFAULT_SYNC_URL;
+        body.querySelector('#syKey').value = DEFAULT_SYNC_KEY;
+        msg.textContent = '기본 연결 값을 넣었어요. [연결 확인]을 눌러 보세요.';
+      });
       body.querySelector('#sySave').addEventListener('click', function () {
         var url = String(body.querySelector('#syUrl').value || '').trim();
         var key = String(body.querySelector('#syKey').value || '');
         if (!okUrl(url)) { msg.textContent = '동기화 주소(…/exec)를 넣어 주세요.'; return; }
         if (key.length < 4) { msg.textContent = '공유 암호를 4자 이상으로 넣어 주세요.'; return; }
-        cfg.url = url; cfg.key = key; cfg.status = ''; cfg.rev = cfg.rev || 0;
+        cfg.url = url; cfg.key = key; cfg.off = false; cfg.status = ''; cfg.rev = cfg.rev || 0;
         saveCfg();
         msg.textContent = '동기화하는 중…';
         startPolling();
@@ -401,8 +455,7 @@
       var off = body.querySelector('#syOff');
       if (off) off.addEventListener('click', function () {
         if (!confirm('이 기기에서만 동기화를 끊을까요?\n시트에 올라간 자료는 그대로 남습니다.')) return;
-        cfg = { }; keyCache = null; keyCacheFor = '';
-        localStorage.removeItem(LSKEY);
+        cfg = { off: true }; keyCache = null; keyCacheFor = '';
         saveCfg(); paintStatus(); clearInterval(timer);
         S.closeSheet();
         S.toast('이 기기에서 동기화를 끊었어요.');
@@ -425,6 +478,8 @@
 
   window.P365Sync = {
     soon: soon,
+    pullNow: pullNow,
+    defaultUrl: DEFAULT_SYNC_URL,
     syncNow: syncOnce,
     openSettings: openSettings,
     configured: configured,

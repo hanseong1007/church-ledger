@@ -1,37 +1,31 @@
 /**
  * ══════════════════════════════════════════════════════════════════════
- *  부부기도 365 — 구글 시트 암호화 동기화 (Google Apps Script)
+ *  3040챌린지 — 구글 시트 암호화 동기화 (Google Apps Script)
  *
  *  무엇을 하나요
- *   · 남편·아내의 기기가 아이디(계정) · 책자 · 읽음 · 묵상 나눔 · 마지막 읽은 시각을
+ *   · 가족의 기기가 이름(계정) · 책자 · 읽음 · 묵상 나눔 · 마지막 읽은 시각을
  *     한 덩어리로 올리고 받아 갑니다. 올라오는 자료는 앱에서 AES-GCM 으로
  *     암호화된 글자만 이 시트에 저장합니다(시트를 열어도 내용은 보이지 않습니다).
  *   · 사진은 올리지 않습니다(각 기기에 그대로).
  *
- *  준비 (한 번만)
- *   1) 구글 스프레드시트를 새로 만들고 [확장 프로그램 → Apps Script] 를 엽니다.
- *   2) 아래 코드를 통째로 붙여 넣고 저장합니다.
- *   3) [프로젝트 설정 → 스크립트 속성] 에  prayer-key  =  (원하는 공유 암호)  를 넣습니다.
- *      · 부부기도 365 앱 [책장 → ☁️ 동기화]의 '공유 암호'와 같은 값이어야 합니다.
- *      (또는 아래 KEY_TO_SET 을 원하는 값으로 고친 뒤 saveKey() 를 한 번 실행)
- *   4) [배포 → 새 배포 → 유형: 웹 앱]
- *      · 실행 계정: 나
- *      · 액세스 권한: 모든 사용자
- *   5) 나온 웹 앱 주소(…/exec)를 앱 [책장 → ☁️ 동기화]에 넣고 [저장하고 동기화].
+ *  이 파일은 이미 배포된 시트에 그대로 맞춰 둔 것입니다.
+ *   · 시트 ID : 아래 SHEET_ID (탭 이름 '동기화')
+ *   · 공유 암호: 아래 KEY_TO_SET (= 스크립트 속성 prayer-key)
+ *   · 웹 앱 주소(…/exec)는 앱(prayer-365/sync.js)에 기본값으로 들어 있습니다.
  *
- *  주의
- *   · 코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전] 으로 다시 배포해야 반영됩니다.
- *   · 공유 암호를 잊으면 앱에서 새 암호로 다시 올리면 됩니다(이전 자료는 읽지 못함).
+ *  코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전] 으로 다시 배포해야 반영됩니다.
+ *  공유 암호를 바꾸면 앱 [책장 → ☁️ 동기화]의 공유 암호도 같이 바꿔야 합니다.
  * ══════════════════════════════════════════════════════════════════════
  */
 
+var SHEET_ID = '1NEXJx8v-S4wVmKZxetoiWpMf9BW2D-072Xgswkqhl18';   // 3040챌린지 동기화
 var SHEET_NAME = '동기화';
 var CHUNK = 45000;                 // 시트 한 칸에 들어가는 글자 수 (한도 50,000)
 var PROP_KEY = 'prayer-key';
 var MAX_BYTES = 4500000;           // 암호문 최대 길이
 
 /* 편집기에서 saveKey() 를 한 번 실행하면 이 값이 스크립트 속성에 들어갑니다. */
-var KEY_TO_SET = '부부기도-공유암호';
+var KEY_TO_SET = 'deoksin3040';
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -107,12 +101,16 @@ function check() {
   return { rev: doc.rev, updatedAt: doc.updatedAt, bytes: doc.data ? doc.data.length : 0, keySet: !!prop_(PROP_KEY) };
 }
 
+function book_() {
+  return SpreadsheetApp.openById(SHEET_ID);
+}
+
 function sheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = book_();
   var sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME);
-    sh.getRange('A1').setValue('부부기도 365 동기화 (자동 관리 — 직접 고치지 마세요)');
+    sh.getRange('A1').setValue('3040챌린지 동기화 (자동 관리 — 직접 고치지 마세요)');
     sh.getRange('A1').setFontWeight('bold');
     sh.setColumnWidth(1, 900);
   }

@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════════
-   부부기도 365 — 앱 동작
+   3040챌린지 — 앱 동작
    · 책자(books) / 날짜별 본문(days) / 사진 / 읽음 표시 / 묵상 나눔
    · 저장: 기기(localStorage) + 사진은 IndexedDB, 백업은 .json 한 파일
    ══════════════════════════════════════════════════════════════════════ */
@@ -551,7 +551,7 @@
     $('#bookMeta').textContent = [bb.author, bb.publisher].filter(Boolean).join(' · ') || '나의 기도 책자';
     $('#bookSwatch').style.background = (THEMES[bb.theme] || THEMES.plum).accent;
     $('#todayLabel').textContent = T.mmdd;
-    document.title = '부부기도 365 · ' + (bb.short || bb.title);
+    document.title = '3040챌린지';
   }
 
   /* ── 안 읽은 나눔 배지 (상단 · 달력 탭 · 달력 칸 · 책장) ──────── */
@@ -584,10 +584,10 @@
     var sub = $('#membersSub');
     if (sub) {
       var n = (state.accounts || []).filter(function (a) { return !a.deleted; }).length;
-      sub.textContent = n + '명 · 엑셀로 아이디 일괄 만들기';
+      sub.textContent = n + '명 · 엑셀로 이름 한꺼번에 만들기';
     }
     var bb = book();
-    document.title = (total ? '(' + total + ') ' : '') + '부부기도 365 · ' + (bb.short || bb.title);
+    document.title = (total ? '(' + total + ') ' : '') + '3040챌린지';
   }
 
   /* ── 사진 줄 ───────────────────────────────────────────────────── */
@@ -1090,38 +1090,15 @@
     var u = me();
     if (!u) return;
     var admin = isAdmin();
-    var html = '<p class="sIntro"><b>' + esc(u.name) + '</b> 님으로 로그인되어 있어요.' + (admin ? ' (관리자)' : '') + '</p>' +
-      '<div class="fld"><label>아이디 (이름)</label><div class="rowline"><span class="whoChip me">' + esc(u.name) + '</span>' +
-      '<span class="cWhoHint">나눔에는 이 이름이 남습니다</span></div></div>' +
-      '<div class="fld"><label for="pwCur">비밀번호 바꾸기</label>' +
-      '<input type="password" id="pwCur" placeholder="지금 비밀번호" autocomplete="current-password">' +
-      '<div style="height:6px"></div>' +
-      '<input type="password" id="pwNew" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password">' +
-      '<div style="height:6px"></div>' +
-      '<input type="password" id="pwNew2" placeholder="새 비밀번호 한 번 더" autocomplete="new-password">' +
-      '<div class="hint" id="pwMsg"></div></div>' +
-      '<div class="sActions"><button class="btn line" type="button" id="pwSave">비밀번호 바꾸기</button>' +
-      '<button class="btn ghost" type="button" id="doLogout">로그아웃</button></div>' +
+    var html = '<p class="sIntro"><b>' + esc(u.name) + '</b> 님으로 들어와 있어요.' + (admin ? ' (관리자)' : '') + '</p>' +
+      '<div class="fld"><label>내 이름</label><div class="rowline"><span class="whoChip me">' + esc(u.name) + '</span>' +
+      '<span class="cWhoHint">나눔에는 이 이름이 남습니다</span></div>' +
+      '<div class="hint">이름은 관리자가 [회원 관리]에서 바꿀 수 있어요.</div></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" id="doLogout">로그아웃</button></div>' +
       (admin ? '<div class="tools" style="padding:14px 0 0"><h3>관리자</h3>' +
-        '<button class="tool" type="button" id="goMembers"><span class="ti">👥</span><span class="tt"><b>회원 · 아이디 관리</b><small>엑셀로 아이디 일괄 만들기</small></span><span class="tarr">›</span></button>' +
+        '<button class="tool" type="button" id="goMembers"><span class="ti">👥</span><span class="tt"><b>회원 관리</b><small>엑셀로 이름 한꺼번에 만들기</small></span><span class="tarr">›</span></button>' +
         '<button class="tool" type="button" id="goSync"><span class="ti">☁️</span><span class="tt"><b>동기화 (구글 시트)</b><small id="syncSub2">아직 연결하지 않았어요</small></span><span class="tarr">›</span></button></div>' : '');
     openSheet('내 정보', html, function (body) {
-      $('#pwSave', body).addEventListener('click', function () {
-        var msg = $('#pwMsg', body);
-        var cur = $('#pwCur', body).value, n1 = $('#pwNew', body).value, n2 = $('#pwNew2', body).value;
-        msg.textContent = '';
-        if (!cur) { msg.textContent = '지금 비밀번호를 적어 주세요.'; return; }
-        if (n1.length < 4) { msg.textContent = '새 비밀번호는 4자 이상으로 정해 주세요.'; return; }
-        if (n1 !== n2) { msg.textContent = '새 비밀번호가 서로 달라요.'; return; }
-        if (!window.P365Auth) return;
-        msg.textContent = '바꾸는 중…';
-        window.P365Auth.changePassword(cur, n1).then(function (r) {
-          if (!r.ok) { msg.textContent = r.message; return; }
-          $('#pwCur', body).value = ''; $('#pwNew', body).value = ''; $('#pwNew2', body).value = '';
-          msg.textContent = '바꿨어요 ✓';
-          toast('비밀번호를 바꿨어요.');
-        });
-      });
       $('#doLogout', body).addEventListener('click', function () {
         if (!confirm('로그아웃할까요?\n이 기기의 기도문과 나눔은 그대로 남습니다.')) return;
         closeSheet();
@@ -1211,7 +1188,7 @@
     openSheet(isNew ? '새 책자 추가' : '책 정보 고치기',
       '<p class="sIntro">' + (isNew ? '부부 기도책 말고도 다른 묵상 책자를 같은 방식으로 담을 수 있어요.' : '제목·지은이·책등 이름·색을 바꿉니다.') + '</p>' +
       '<div class="fld"><label for="bTitle">책 제목</label><input type="text" id="bTitle" maxlength="60" value="' + esc(b.title) + '" placeholder="예) 하나님과 함께하는 부부기도 365 캘린더"></div>' +
-      '<div class="fld"><label for="bShort">책등 이름 (짧게)</label><input type="text" id="bShort" maxlength="16" value="' + esc(b.short || '') + '" placeholder="예) 부부기도 365"></div>' +
+      '<div class="fld"><label for="bShort">책등 이름 (짧게)</label><input type="text" id="bShort" maxlength="16" value="' + esc(b.short || '') + '" placeholder="예) 3040챌린지"></div>' +
       '<div class="fld"><label for="bAuthor">지은이</label><input type="text" id="bAuthor" maxlength="30" value="' + esc(b.author || '') + '" placeholder="예) 김민정"></div>' +
       '<div class="fld"><label for="bPub">출판사</label><input type="text" id="bPub" maxlength="30" value="' + esc(b.publisher || '') + '" placeholder="예) 생명의말씀사"></div>' +
       '<div class="fld"><label>책 색</label><div class="themes">' + themes + '</div></div>' +
@@ -1428,7 +1405,7 @@
       var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = '부부기도365-백업-' + T.iso + '.json';
+      a.download = '3040챌린지-백업-' + T.iso + '.json';
       document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       toast('백업 파일을 내려받았어요.');
@@ -1447,7 +1424,7 @@
       try { obj = JSON.parse(reader.result); } catch (e) { toast('백업 파일을 읽지 못했어요.'); return; }
       var st = obj && obj.state ? obj.state : obj;
       st = normalize(st);
-      if (!st) { toast('부부기도 365 백업 파일이 아니에요.'); return; }
+      if (!st) { toast('3040챌린지 백업 파일이 아니에요.'); return; }
       if (!confirm('지금 이 기기의 책자·읽음·나눔을 백업 파일의 내용으로 바꿀까요?\n(지금 자료는 사라집니다)')) return;
       state = st;
       var photos = Array.isArray(obj.photos) ? obj.photos : [];
