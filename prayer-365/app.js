@@ -713,6 +713,237 @@
     });
   });
 
+  /* ══ 사진 여러 장 · 압축파일(.zip) 한꺼번에 넣기 ══════════════════
+     · 파일 이름에 0111 · 01.11 · 1월11일 · 2025-01-11 같은 날짜가 있으면 그 날로
+     · 없으면 고른 시작 날짜부터 하루씩 차례로 담습니다. */
+  function mmddFromName(name) {
+    var base = String(name == null ? '' : name).replace(/^.*[\\/]/, '').replace(/\.[A-Za-z0-9]+$/, '');
+    function make(m, d) {
+      m = +m; d = +d;
+      if (!(m >= 1 && m <= 12)) return null;
+      if (!(d >= 1 && d <= daysInMonth(T.y, m))) return null;
+      return pad2(m) + '.' + pad2(d);
+    }
+    var hit = null, out = null;
+    hit = base.match(/(20\d{2})(\d{2})(\d{2})/);                        /* 20250111 */
+    if (hit) { out = make(hit[2], hit[3]); if (out) return out; }
+    hit = base.match(/(20\d{2})\s*[-._년\/\s]\s*(\d{1,2})\s*[-._월\/\s]\s*(\d{1,2})/);  /* 2025-01-11 · 2025년1월11일 */
+    if (hit) { out = make(hit[2], hit[3]); if (out) return out; }
+    hit = base.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);                /* 1월 11일 */
+    if (hit) { out = make(hit[1], hit[2]); if (out) return out; }
+    hit = base.match(/(?:^|[^0-9])(\d{2})[.\-_](\d{2})(?:[^0-9]|$)/);   /* 01.11 · 01-11 */
+    if (hit) { out = make(hit[1], hit[2]); if (out) return out; }
+    hit = base.match(/(?:^|[^0-9])(\d{2})(\d{2})(?:[^0-9]|$)/);         /* 0111 */
+    if (hit) { out = make(hit[1], hit[2]); if (out) return out; }
+    hit = base.match(/(?:^|[^0-9])(\d{1,2})[.\-_](\d{1,2})(?:[^0-9]|$)/);  /* 1.11 */
+    if (hit) { out = make(hit[1], hit[2]); if (out) return out; }
+    return null;
+  }
+
+  /* 하루에 사진 하나 담기 (여러 장 넣기에서도 씁니다) */
+  function addPhotoToDay(mm, file, name) {
+    return shrinkImage(file, 1400, 0.8).then(function (out) {
+      var bid = book().id, b = null;
+      state.books.forEach(function (x) { if (x.id === bid) b = x; });
+      if (!b) return null;
+      if (!b.days[mm]) b.days[mm] = { prayer: '', verse: '', photos: [] };
+      if (!b.days[mm].photos) b.days[mm].photos = [];
+      b.days[mm].upd = Date.now();
+      var ref = { at: Date.now(), name: name || '' };
+      var id = newId();
+      if (idbBroken) {
+        ref.data = out.dataUrl;
+        b.days[mm].photos.push(ref);
+        return ref;
+      }
+      ref.pid = id;
+      b.days[mm].photos.push(ref);
+      return photoPut({ id: id, dataUrl: out.dataUrl, name: ref.name, at: ref.at, w: out.w, h: out.h })
+        .catch(function () { ref.pid = null; ref.data = out.dataUrl; })
+        .then(function () { return ref; });
+    });
+  }
+
+  var IMG_RE = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
+
+  function batchPhotosSheet() {
+    var items = [];              /* {name, file, mmdd} */
+    var firstMm = null;
+    var html =
+      '<p class="sIntro">사진 여러 장이나 <b>.zip 압축파일</b>을 한 번에 담습니다.<br>' +
+      '파일 이름에 <b>0111 · 01.11 · 1월11일</b> 같은 날짜가 있으면 그 날로, ' +
+      '없으면 <b>아래 시작 날짜부터 하루씩</b> 차례로 들어갑니다.</p>' +
+      '<div class="fld"><label for="bpStart">날짜가 없는 사진은 이 날부터</label>' +
+      '<input type="text" id="bpStart" inputmode="numeric" maxlength="5" value="' + esc(cur.mmdd || '01.01') + '" placeholder="01.01">' +
+      '<div class="hint">예) 01.01 → 1월 1일부터 1월 2일, 3일 … 차례대로</div></div>' +
+      '<div class="sActions"><button class="btn line" type="button" id="bpImg">🖼 사진 여러 장 고르기</button>' +
+      '<button class="btn line" type="button" id="bpZip">🗜 압축파일(.zip)</button></div>' +
+      '<div id="bpList" style="margin-top:10px"></div>' +
+      '<div id="bpMsg" class="hint" style="margin-top:8px"></div>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button>' +
+      '<button class="btn primary" type="button" id="bpGo" disabled>넣기</button></div>';
+
+    openSheet('사진 여러 장 · 압축파일 넣기', html, function (body) {
+      var startEl = body.querySelector('#bpStart');
+      var listEl = body.querySelector('#bpList');
+      var msgEl = body.querySelector('#bpMsg');
+      var goBtn = body.querySelector('#bpGo');
+      var busy = false;
+
+      function startMmdd() {
+        var v = String(startEl.value || '').trim().replace(/[-_/]/g, '.').replace(/\.+$/, '');
+        var m = v.match(/^(\d{1,2})\.(\d{1,2})$/);
+        if (!m) return null;
+        var mm = +m[1], dd = +m[2];
+        if (!(mm >= 1 && mm <= 12) || !(dd >= 1 && dd <= daysInMonth(T.y, mm))) return null;
+        return pad2(mm) + '.' + pad2(dd);
+      }
+
+      /* 이름의 날짜 → 없으면 시작 날짜부터 하루씩 */
+      function plan() {
+        var start = startMmdd();
+        var idx = start ? dayIndex(start) : -1;
+        return items.map(function (it) {
+          var mm = it.mmdd;
+          if (!mm) {
+            if (idx < 0 || idx > 364) { mm = ''; }
+            else { mm = mmddAt(idx); idx++; }
+          }
+          return { it: it, mm: mm };
+        });
+      }
+
+      function paint() {
+        var rows = plan();
+        var dated = 0, seq = 0, over = 0;
+        rows.forEach(function (r) { if (r.it.mmdd) dated++; else if (r.mm) seq++; else over++; });
+        firstMm = (rows.filter(function (r) { return !!r.mm; })[0] || {}).mm || null;
+        if (!items.length) {
+          listEl.innerHTML = '<p class="sIntro" style="margin:0">아직 고른 사진이 없습니다.</p>';
+          goBtn.disabled = true;
+          return;
+        }
+        var head = '<b>사진 ' + items.length + '장</b> · 이름의 날짜 ' + dated + '장 · 시작 날짜부터 ' + seq + '장' +
+          (over ? '<br><span style="color:#b4442c">12월 31일을 넘어 ' + over + '장은 빠집니다</span>' : '') +
+          (startMmdd() ? '' : '<br><span style="color:#b4442c">시작 날짜를 01.01 처럼 적어 주세요</span>');
+        var lines = rows.slice(0, 8).map(function (r) {
+          return '<div class="impRow"><span>' + esc(r.it.name) + '</span><b>' + (r.mm || '—') + '</b></div>';
+        }).join('');
+        listEl.innerHTML = '<div class="impList">' + head + '<div style="height:6px"></div>' + lines +
+          (rows.length > 8 ? '<div class="hint">…외 ' + (rows.length - 8) + '장</div>' : '') + '</div>';
+        goBtn.disabled = busy || !rows.some(function (r) { return !!r.mm; });
+      }
+
+      /* 고른 사진 더하기 */
+      function addImages(files) {
+        var list = Array.prototype.slice.call(files || []);
+        var skipped = 0;
+        list.forEach(function (f) {
+          var nm = f.name || '';
+          if (IMG_RE.test(nm) || /^image\//.test(f.type || '')) {
+            items.push({ name: nm, file: f, mmdd: mmddFromName(nm) });
+          } else { skipped++; }
+        });
+        msgEl.textContent = skipped ? '사진이 아닌 파일 ' + skipped + '개는 건너뛰었어요.' : '';
+        paint();
+      }
+
+      /* 압축파일 풀어서 사진만 더하기 */
+      function addZip(files) {
+        if (!window.JSZip) { msgEl.textContent = '압축을 풀 준비(JSZip)가 없어요. 사진을 그대로 골라 주세요.'; return; }
+        var list = Array.prototype.slice.call(files || []);
+        if (!list.length) return;
+        var bad = 0;
+        msgEl.textContent = '압축을 푸는 중…';
+        var chain = Promise.resolve();
+        list.forEach(function (z) {
+          chain = chain.then(function () {
+            return window.JSZip.loadAsync(z).then(function (zip) {
+              var names = Object.keys(zip.files).filter(function (n) {
+                var e = zip.files[n];
+                return e && !e.dir && IMG_RE.test(n) && !/(^|\/)__MACOSX\//.test(n);
+              });
+              var c2 = Promise.resolve();
+              names.forEach(function (n) {
+                c2 = c2.then(function () {
+                  return zip.files[n].async('blob').then(function (blob) {
+                    var short = n.split('/').pop();
+                    items.push({ name: short, file: blob, mmdd: mmddFromName(short) });
+                  }, function () { bad++; });
+                });
+              });
+              return c2;
+            }, function () { bad++; });
+          });
+        });
+        chain.then(function () {
+          msgEl.textContent = bad ? (bad + '개는 풀지 못했어요.') : '';
+          paint();
+        });
+      }
+
+      var imgIn = document.createElement('input');
+      imgIn.type = 'file'; imgIn.accept = 'image/*'; imgIn.multiple = true;
+      imgIn.style.position = 'fixed'; imgIn.style.left = '-9999px';
+      imgIn.addEventListener('change', function () {
+        var fs = Array.prototype.slice.call(imgIn.files || []);
+        imgIn.value = '';
+        addImages(fs);
+      });
+      body.appendChild(imgIn);
+
+      var zipIn = document.createElement('input');
+      zipIn.type = 'file'; zipIn.multiple = true;
+      zipIn.accept = '.zip,application/zip,application/x-zip-compressed,application/octet-stream';
+      zipIn.style.position = 'fixed'; zipIn.style.left = '-9999px';
+      zipIn.addEventListener('change', function () {
+        var fs = Array.prototype.slice.call(zipIn.files || []);
+        zipIn.value = '';
+        addZip(fs);
+      });
+      body.appendChild(zipIn);
+
+      body.querySelector('#bpImg').addEventListener('click', function () { if (!busy) imgIn.click(); });
+      body.querySelector('#bpZip').addEventListener('click', function () { if (!busy) zipIn.click(); });
+      startEl.addEventListener('input', paint);
+
+      goBtn.addEventListener('click', function () {
+        var rows = plan().filter(function (r) { return !!r.mm; });
+        if (!rows.length) return;
+        busy = true; paint();
+        goBtn.textContent = '넣는 중…';
+        var n = 0, fail = 0;
+        var chain = Promise.resolve();
+        rows.forEach(function (r, i) {
+          chain = chain.then(function () {
+            return addPhotoToDay(r.mm, r.it.file, r.it.name).then(function () {
+              n++;
+            }, function () {
+              fail++;
+            }).then(function () {
+              msgEl.textContent = (i + 1) + '/' + rows.length + '장 넣는 중…';
+              if ((i + 1) % 20 === 0) save();
+            });
+          });
+        });
+        chain.then(function () {
+          save();
+          busy = false;
+          goBtn.textContent = '넣기';
+          renderShelf();
+          if (cur.view === 'read') renderRead();
+          if (window.P365Sync) window.P365Sync.soon(300);
+          toast(n + '장을 담았어요' + (fail ? ' (담지 못한 사진 ' + fail + '장)' : ''));
+          closeSheet();
+          if (firstMm) { try { go('read', { mmdd: firstMm }); } catch (e) { } }
+          renderRead();
+        });
+      });
+
+      paint();
+    });
+  }
+
   /* ── 사진 크게 보기 ────────────────────────────────────────────── */
   var viewer = $('#viewer'), viewerImg = $('#viewerImg'), viewerCap = $('#viewerCap');
   function openViewer(src, cap) {
@@ -1383,6 +1614,8 @@
       });
   }
   $('#btnAlbum').addEventListener('click', albumSheet);
+  var btnBatch = $('#btnBatchPhotos');
+  if (btnBatch) btnBatch.addEventListener('click', batchPhotosSheet);
 
   /* ── 백업 내보내기 / 불러오기 ─────────────────────────────────── */
   function gatherPhotoIds() {
@@ -1466,6 +1699,8 @@
     renderAll: function () { renderRead(); renderCal(); renderShelf(); renderBadges(); },
     renderBadges: renderBadges,
     renderShelf: renderShelf,
+    batchPhotos: batchPhotosSheet,
+    mmddFromName: mmddFromName,
     markAllRead: markAllRead,
     today: function () { return T; },
     parseBulk: parseBulk,

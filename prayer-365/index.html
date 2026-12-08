@@ -188,6 +188,7 @@
         <h3>자료 넣고 빼기</h3>
         <button class="tool" id="btnBulk" type="button"><span class="ti">📝</span><span class="tt"><b>여러 날 한꺼번에 입력</b><small>사진에서 옮긴 글·CSV·JSON 붙여넣기</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnAlbum" type="button"><span class="ti">📷</span><span class="tt"><b>사진 모아보기</b><small id="albumSub">책자 사진과 내가 찍은 사진</small></span><span class="tarr">›</span></button>
+        <button class="tool" id="btnBatchPhotos" type="button"><span class="ti">🗂</span><span class="tt"><b>사진 여러 장 · 압축파일 넣기</b><small>파일 이름의 날짜로 자동으로 나눠 담기</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnExport" type="button"><span class="ti">📤</span><span class="tt"><b>백업 내보내기 (.json)</b><small>책자·읽음·나눔·사진까지 한 파일로</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnImport" type="button"><span class="ti">📥</span><span class="tt"><b>백업 불러오기</b><small>다른 기기·가족과 자료 나누기</small></span><span class="tarr">›</span></button>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -255,6 +256,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/xlsx.full.min.js" defer></script>
+<script src="vendor/jszip.min.js" defer></script>
 <script src="data/books.js" defer></script>
 <script src="app.js" defer></script>
 <script src="auth.js" defer></script>
