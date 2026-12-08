@@ -706,3 +706,39 @@ h1,h2,h3,p{margin:0}
   border-left:3px solid #e5372e;border-radius:8px;padding-left:8px;
 }
 .newTag{font-size:9px;font-weight:800;color:#fff;background:#e5372e;padding:2px 5px;border-radius:999px;letter-spacing:-.2px}
+
+/* ── 일반 사용자에게는 편집·자료 관리 화면을 감춥니다 ─────────────
+   관리자(role=admin)로 들어오면 data-admin="1" 이 되어 모두 보입니다.
+   숨김은 화면뿐 아니라 app.js 의 동작에서도 한 번 더 막습니다. */
+.app[data-admin="0"] .adminOnly{display:none !important}
+
+/* ── 매일 오늘의 기도 알림 설정 ─────────────────────────────── */
+.remBox{
+  margin-top:14px;text-align:left;background:#fffaf6;
+  border:1px solid var(--line);border-radius:14px;padding:0 12px;
+}
+.remBox > summary{
+  list-style:none;cursor:pointer;padding:11px 2px;font-size:12px;font-weight:800;color:#6f4a58;
+  display:flex;align-items:center;gap:7px;
+}
+.remBox > summary::-webkit-details-marker{display:none}
+.remBox > summary::after{
+  content:'▾';margin-left:auto;color:var(--faint);font-size:12px;transition:transform .18s;
+}
+.remBox[open] > summary::after{transform:rotate(180deg)}
+.remBody{padding:2px 0 13px;border-top:1px dashed var(--line)}
+.remSwitch{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:#4a3b35;padding:11px 2px 9px}
+.remSwitch input{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
+.remSwitch small{font-weight:600;color:var(--faint);font-size:10.5px}
+.remTime{display:flex;align-items:center;gap:10px;padding:0 2px}
+.remTime label{font-size:11.5px;font-weight:800;color:#6f6159}
+.remTime input{
+  flex:1;min-width:0;border:1px solid var(--line);border-radius:11px;padding:10px 12px;
+  font-family:inherit;font-size:15px;font-weight:700;color:var(--ink);background:#fff;
+  font-variant-numeric:tabular-nums;
+}
+.remTime input:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(141,42,82,.1)}
+.remHint{font-size:10.5px;color:var(--faint);line-height:1.65;margin:9px 2px 0}
+.remHint.warn{color:#b4463b}
+.remBody .btn{margin-top:11px;width:100%}
+.remOn{color:var(--accent);font-weight:800}

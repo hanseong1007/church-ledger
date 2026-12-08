@@ -90,14 +90,14 @@
             <p class="emptyT" id="emptyTitle">이 날의 기도문이 아직 없어요</p>
             <p class="emptyD" id="emptyDesc">책자 사진을 보고 기도문·말씀을 채워 넣거나,<br>지금은 지난 날의 기도를 먼저 읽어 보세요.</p>
             <div class="emptyB">
-              <button class="btn primary sm" id="emptyEdit" type="button">✏️ 이 날 내용 입력</button>
+              <button class="btn primary sm adminOnly" id="emptyEdit" type="button">✏️ 이 날 내용 입력</button>
               <a class="btn ghost sm" href="#read/01.01" id="emptyFirst">01.01부터 읽기</a>
             </div>
           </div>
 
           <div class="pfoot">
-            <button class="pbtn" id="btnEditDay" type="button">✏️ 내용 입력·수정</button>
-            <button class="pbtn" id="btnPhoto" type="button">📷 사진 추가</button>
+            <button class="pbtn adminOnly" id="btnEditDay" type="button">✏️ 내용 입력·수정</button>
+            <button class="pbtn adminOnly" id="btnPhoto" type="button">📷 사진 추가</button>
             <span class="pnum" id="pageNum">1 / 365</span>
           </div>
         </article>
@@ -178,13 +178,13 @@
     <section class="view" id="view-shelf" aria-label="책장" hidden>
       <div class="shelfHead">
         <h2>📚 우리 책장</h2>
-        <button class="btn primary sm" id="btnNewBook" type="button">+ 새 책자 추가</button>
+        <button class="btn primary sm adminOnly" id="btnNewBook" type="button">+ 새 책자 추가</button>
       </div>
       <p class="shelfNote">책자를 골라 읽고, 날짜별 기도문과 사진을 채워 넣을 수 있어요.</p>
 
       <div class="shelfList" id="shelfList"></div>
 
-      <div class="tools">
+      <div class="tools adminOnly">
         <h3>자료 넣고 빼기</h3>
         <button class="tool" id="btnBulk" type="button"><span class="ti">📝</span><span class="tt"><b>여러 날 한꺼번에 입력</b><small>사진에서 옮긴 글·CSV·JSON 붙여넣기</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnAlbum" type="button"><span class="ti">📷</span><span class="tt"><b>사진 모아보기</b><small id="albumSub">책자 사진과 내가 찍은 사진</small></span><span class="tarr">›</span></button>
@@ -194,7 +194,7 @@
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
 
-      <div class="tools" id="adminTools" hidden>
+      <div class="tools adminOnly" id="adminTools" hidden>
         <h3>관리자</h3>
         <button class="tool" id="btnMembers" type="button"><span class="ti">👥</span><span class="tt"><b>회원 관리</b><small id="membersSub">엑셀로 이름 한꺼번에 만들기</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnSync" type="button"><span class="ti">☁️</span><span class="tt"><b>동기화 (구글 시트)</b><small id="syncSub">아직 연결하지 않았어요</small></span><span class="tarr">›</span></button>
@@ -230,6 +230,22 @@
     </form>
     <p class="anote">비밀번호 없이 <b>이름</b>만 적으면 들어갑니다.<br>아직 이름이 없으면 관리자에게 이름을 알려 주세요.</p>
     <p class="anote2">처음 쓰는 기기라면 관리자가 자기 이름으로 들어가<br>[책장 → 👥 회원 관리]에서 가족 이름을 만들 수 있어요.</p>
+
+    <details class="remBox" id="remLoginBox">
+      <summary><span aria-hidden="true">⏰</span> 매일 오늘의 기도 알림</summary>
+      <div class="remBody">
+        <label class="remSwitch">
+          <input type="checkbox" id="remLoginOn">
+          <span>매일 정한 시각에 알림 받기</span>
+        </label>
+        <div class="remTime">
+          <label for="remLoginTime">알림 시간</label>
+          <input type="time" id="remLoginTime" value="07:00" step="60">
+        </div>
+        <p class="remHint" id="remLoginHint">알림은 3040챌린지 앱(APK)에서 울립니다.</p>
+        <button class="btn primary sm" id="remLoginSave" type="button">알림 설정 저장</button>
+      </div>
+    </details>
   </div>
 </div>
 
@@ -261,5 +277,6 @@
 <script src="app.js" defer></script>
 <script src="auth.js" defer></script>
 <script src="sync.js" defer></script>
+<script src="notify.js" defer></script>
 </body>
 </html>

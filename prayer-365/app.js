@@ -497,10 +497,16 @@
       } else {
         emptyTitle.textContent = '이 날의 기도문이 아직 없어요';
         var rng = filledRange();
-        emptyDesc.innerHTML = rng
-          ? '이 책자는 지금 <b>' + esc(rng) + '</b> 기도문이 들어 있어요.<br>사진을 보고 기도문·말씀을 채워 넣을 수 있습니다.'
-          : '책자 사진을 보고 기도문·말씀을 채워 넣어 보세요.';
-        emptyEdit.hidden = false;
+        if (isAdmin()) {
+          emptyDesc.innerHTML = rng
+            ? '이 책자는 지금 <b>' + esc(rng) + '</b> 기도문이 들어 있어요.<br>사진을 보고 기도문·말씀을 채워 넣을 수 있습니다.'
+            : '책자 사진을 보고 기도문·말씀을 채워 넣어 보세요.';
+        } else {
+          emptyDesc.innerHTML = rng
+            ? '이 책자는 지금 <b>' + esc(rng) + '</b> 기도문이 들어 있어요.<br>그 날 기도를 먼저 읽어 보세요.'
+            : '아직 이 날의 기도문이 등록되지 않았어요.<br>관리자가 기도문을 채우면 이 자리에서 보입니다.';
+        }
+        emptyEdit.hidden = !isAdmin();
         emptyFirst.textContent = '01.01부터 읽기';
         emptyFirst.setAttribute('href', '#read/01.01');
       }
@@ -569,6 +575,9 @@
   function renderBadges() {
     var u = me();
     var total = unreadTotal();
+    var admin = isAdmin();
+    /* 일반 사용자에게는 편집·자료 관리 화면을 감춥니다(관리자만 data-admin="1") */
+    app.setAttribute('data-admin', admin ? '1' : '0');
     setBadge(bellBadge, total);
     setBadge(calBadge, total);
     if (u) {
@@ -580,7 +589,7 @@
       userName.textContent = '로그인';
     }
     var tools = $('#adminTools');
-    if (tools) tools.hidden = !isAdmin();
+    if (tools) tools.hidden = !admin;
     var sub = $('#membersSub');
     if (sub) {
       var n = (state.accounts || []).filter(function (a) { return !a.deleted; }).length;
@@ -588,6 +597,18 @@
     }
     var bb = book();
     document.title = (total ? '(' + total + ') ' : '') + '3040챌린지';
+    /* 휴대폰 바탕화면 아이콘 숫자 배지 · 알림창 · (앱이면) 백그라운드 확인용 값 */
+    if (window.P365Notify) {
+      var summ = '';
+      if (total > 0) {
+        var nl = notifList();
+        var who = (nl[0] && nl[0].who) || '';
+        if (who && total > 1) summ = who + '님 외 새 묵상 나눔이 ' + total + '건 등록되었어요.';
+        else if (who) summ = who + '님의 새 묵상 나눔이 등록되었어요.';
+        else summ = '새 묵상 나눔이 ' + total + '건 등록되었어요.';
+      }
+      window.P365Notify.onUnread(total, u, summ);
+    }
   }
 
   /* ── 사진 줄 ───────────────────────────────────────────────────── */
@@ -643,16 +664,20 @@
         }
       });
     }
-    /* 사진 추가 타일 */
-    var add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'shot add';
-    add.innerHTML = '<span class="plus" aria-hidden="true">＋</span><span>사진 추가<br><small style="font-weight:600;opacity:.75">책자 사진·직접 촬영</small></span>';
-    add.addEventListener('click', pickPhotos);
-    shots.appendChild(add);
+    /* 사진 추가 타일 — 책자 사진·내용을 넣는 일은 관리자만 */
+    if (isAdmin()) {
+      var add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'shot add';
+      add.innerHTML = '<span class="plus" aria-hidden="true">＋</span><span>사진 추가<br><small style="font-weight:600;opacity:.75">책자 사진·직접 촬영</small></span>';
+      add.addEventListener('click', pickPhotos);
+      shots.appendChild(add);
+    }
+    if (!shots.children.length) shots.hidden = true;
   }
 
   function pickPhotos() {
+    if (!isAdmin()) { toast('책자 사진과 내용은 관리자만 넣을 수 있어요.'); return; }
     if (isFuture(cur.mmdd)) { toast('아직 오지 않은 날이에요.'); return; }
     fileInput.click();
   }
@@ -767,6 +792,7 @@
   var IMG_RE = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
 
   function batchPhotosSheet() {
+    if (!isAdmin()) { toast('사진은 관리자만 넣을 수 있어요.'); return; }
     var items = [];              /* {name, file, mmdd} */
     var firstMm = null;
     var html =
@@ -1192,6 +1218,7 @@
   /* ── 책장 ──────────────────────────────────────────────────────── */
   function renderShelf() {
     var list = $('#shelfList');
+    var admin = isAdmin();
     list.innerHTML = '';
     state.books.forEach(function (b) {
       var theme = THEMES[b.theme] || THEMES.plum;
@@ -1213,17 +1240,23 @@
         '<div class="bBar"><div class="bar"><i style="width:' + Math.min(100, pct) + '%"></i></div><small>' + n + '/365</small></div>' +
         '<div class="bAct">' +
         (b.id === state.currentBook ? '' : '<button type="button" data-pick="1">이 책 읽기</button>') +
-        '<button type="button" data-edit="1" class="' + (b.id === state.currentBook ? 'on' : '') + '">책 정보 고치기</button>' +
-        '<button type="button" data-bulk="1">내용 채우기</button>' +
-        (state.books.length > 1 ? '<button type="button" data-del="1" class="del">지우기</button>' : '') +
+        (admin ? '<button type="button" data-edit="1" class="' + (b.id === state.currentBook ? 'on' : '') + '">책 정보 고치기</button>' +
+          '<button type="button" data-bulk="1">내용 채우기</button>' : '') +
+        (admin && state.books.length > 1 ? '<button type="button" data-del="1" class="del">지우기</button>' : '') +
         '</div></div>';
       card.querySelector('[data-pick]') && card.querySelector('[data-pick]').addEventListener('click', function () {
         state.currentBook = b.id; save();
         toast('「' + (b.short || b.title) + '」로 바꿨어요.');
         go('read', { mmdd: T.mmdd }); renderShelf();
       });
-      card.querySelector('[data-edit]').addEventListener('click', function () { bookForm(b); });
-      card.querySelector('[data-bulk]').addEventListener('click', function () { bulkSheet(b); });
+      card.querySelector('[data-edit]') && card.querySelector('[data-edit]').addEventListener('click', function () {
+        if (!isAdmin()) { toast('책 정보는 관리자만 고칠 수 있어요.'); return; }
+        bookForm(b);
+      });
+      card.querySelector('[data-bulk]') && card.querySelector('[data-bulk]').addEventListener('click', function () {
+        if (!isAdmin()) { toast('내용 채우기는 관리자만 쓸 수 있어요.'); return; }
+        bulkSheet(b);
+      });
       var delBtn = card.querySelector('[data-del]');
       if (delBtn) delBtn.addEventListener('click', function () {
         if (!confirm('「' + b.title + '」을(를) 책장에서 지울까요?\n이 책자의 읽음 표시와 나눔도 함께 지워집니다.')) return;
@@ -1237,6 +1270,18 @@
     });
     var bb = book();
     $('#albumSub').textContent = '책자 사진 ' + bundledCount(bb) + '장 · 내가 담은 사진 ' + userPhotoCount(bb) + '장';
+    var note = $('.shelfNote');
+    if (note) {
+      note.textContent = admin
+        ? '책자를 골라 읽고, 날짜별 기도문과 사진을 채워 넣을 수 있어요.'
+        : '책자를 골라 오늘의 기도를 읽어 보세요.';
+    }
+    var saveNote = $('.saveNote');
+    if (saveNote) {
+      saveNote.textContent = admin
+        ? '이 기기에 자동 저장됩니다. 앱을 닫아도 남아 있고, 백업 파일로 다른 기기에서도 이어 볼 수 있어요.'
+        : '이 기기에 자동 저장됩니다. 앱을 닫아도 남아 있어요.';
+    }
     renderBadges();
   }
 
@@ -1283,9 +1328,18 @@
 
   function notifSheet() {
     var rows = notifList();
+    var remBtn = '<div class="sActions" style="margin-top:12px"><button class="btn line" type="button" id="notifRem">⏰ 매일 오늘의 기도 알림</button></div>';
+    function mountRem(body) {
+      var b = $('#notifRem', body);
+      if (b) b.addEventListener('click', function () {
+        closeSheet();
+        if (window.P365Notify) window.P365Notify.openSheet();
+      });
+    }
     if (!rows.length) {
       openSheet('새로 온 나눔',
-        '<p class="sIntro">지금은 새로 온 나눔이 없어요.<br>남편·아내가 나눔을 남기면 이 자리에 카톡처럼 숫자로 알려 드립니다.</p>', null);
+        '<p class="sIntro">지금은 새로 온 나눔이 없어요.<br>남편·아내가 나눔을 남기면 이 자리에 카톡처럼 숫자로 알려 드립니다.</p>' + remBtn,
+        mountRem);
       return;
     }
     var html = '<p class="sIntro">아직 읽지 않은 나눔 <b>' + unreadTotal() + '개</b>가 있어요. 날짜를 누르면 그 날 기도로 갑니다.</p>' +
@@ -1296,7 +1350,7 @@
           '<span class="ncount"><span class="nbadge">' + (r.n > 99 ? '99+' : r.n) + '</span></span></button>';
       }).join('') + '</div>' +
       '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button>' +
-      '<button class="btn primary" type="button" id="notifAll">모두 읽음</button></div>';
+      '<button class="btn primary" type="button" id="notifAll">모두 읽음</button></div>' + remBtn;
     openSheet('새로 온 나눔', html, function (body) {
       $$('.nrow', body).forEach(function (el) {
         el.addEventListener('click', function () {
@@ -1313,6 +1367,7 @@
         renderRead(); renderCal(); renderShelf();
         toast('모두 읽음으로 했어요.');
       });
+      mountRem(body);
     });
   }
 
@@ -1325,6 +1380,8 @@
       '<div class="fld"><label>내 이름</label><div class="rowline"><span class="whoChip me">' + esc(u.name) + '</span>' +
       '<span class="cWhoHint">나눔에는 이 이름이 남습니다</span></div>' +
       '<div class="hint">이름은 관리자가 [회원 관리]에서 바꿀 수 있어요.</div></div>' +
+      '<div class="tools" style="padding:12px 0 0"><h3>알림</h3>' +
+      '<button class="tool" type="button" id="goReminder"><span class="ti">⏰</span><span class="tt"><b>매일 오늘의 기도 알림</b><small id="remSub2">꺼짐</small></span><span class="tarr">›</span></button></div>' +
       '<div class="sActions"><button class="btn ghost" type="button" id="doLogout">로그아웃</button></div>' +
       (admin ? '<div class="tools" style="padding:14px 0 0"><h3>관리자</h3>' +
         '<button class="tool" type="button" id="goMembers"><span class="ti">👥</span><span class="tt"><b>회원 관리</b><small>엑셀로 이름 한꺼번에 만들기</small></span><span class="tarr">›</span></button>' +
@@ -1334,10 +1391,17 @@
         if (!confirm('로그아웃할까요?\n이 기기의 기도문과 나눔은 그대로 남습니다.')) return;
         closeSheet();
         setSession(null);
+        renderBadges();
         if (window.P365Auth) window.P365Auth.showLogin();
         toast('로그아웃했어요.');
       });
       var gm = $('#goMembers', body), gs = $('#goSync', body);
+      var gr = $('#goReminder', body);
+      if (window.P365Notify) {
+        var sub2 = $('#remSub2', body);
+        if (sub2) sub2.textContent = window.P365Notify.subText();
+      }
+      if (gr) gr.addEventListener('click', function () { closeSheet(); if (window.P365Notify) window.P365Notify.openSheet(); });
       if (gm) gm.addEventListener('click', function () { closeSheet(); window.P365Auth.openMembers(); });
       if (gs) gs.addEventListener('click', function () { closeSheet(); if (window.P365Sync) window.P365Sync.openSettings(); });
     });
@@ -1372,6 +1436,7 @@
 
   /* ── 날짜 내용 입력 ────────────────────────────────────────────── */
   function dayEditor() {
+    if (!isAdmin()) { toast('기도문·사진은 관리자만 넣을 수 있어요.'); return; }
     if (isFuture(cur.mmdd)) { toast('아직 오지 않은 날이에요.'); return; }
     var mm = cur.mmdd, d = dayData(mm) || { prayer: '', verse: '', photos: [] };
     openSheet(mm + ' 내용 입력',
@@ -1409,6 +1474,7 @@
 
   /* ── 책 정보 고치기 / 새 책자 ─────────────────────────────────── */
   function bookForm(b) {
+    if (!isAdmin()) { toast('책자는 관리자만 만들거나 고칠 수 있어요.'); return; }
     var isNew = !b;
     b = b || { id: '', title: '', short: '', author: '', publisher: '', theme: 'plum', desc: '' };
     var themes = Object.keys(THEMES).map(function (k) {
@@ -1454,7 +1520,10 @@
         });
       });
   }
-  $('#btnNewBook').addEventListener('click', function () { bookForm(null); });
+  $('#btnNewBook').addEventListener('click', function () {
+    if (!isAdmin()) { toast('새 책자는 관리자만 만들 수 있어요.'); return; }
+    bookForm(null);
+  });
 
   /* ── 여러 날 한꺼번에 입력 ─────────────────────────────────────── */
   function parseBulk(text) {
@@ -1539,6 +1608,7 @@
   }
 
   function bulkSheet(b) {
+    if (!isAdmin()) { toast('여러 날 내용 채우기는 관리자만 쓸 수 있어요.'); return; }
     var target = b || book();
     var example = '01.11 | 오늘도 서로를 향한 마음을 지키게 하소서. | "사랑은 오래 참고…" (고전 13:4)\n01.12 | 말과 행동이 한결같게 하소서. | "…" (약 1:19)';
     openSheet('여러 날 내용 채우기',

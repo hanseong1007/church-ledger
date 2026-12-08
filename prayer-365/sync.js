@@ -314,6 +314,7 @@
             cfg.rev = Number(pr.rev || serverRev + 1);
             cfg.status = 'ok'; cfg.lastSyncAt = Date.now(); cfg.lastError = '';
             saveCfg(); paintStatus();
+            if (window.P365Notify && window.P365Notify.setRev) window.P365Notify.setRev(cfg.rev);
             return { ok: true, rev: cfg.rev, changed: changed };
           }
           if (pr && pr.conflict && tries < 2) {
@@ -484,6 +485,7 @@
     openSettings: openSettings,
     configured: configured,
     status: statusText,
-    pollMs: POLL_MS
+    pollMs: POLL_MS,
+    meta: function () { return { url: cfg.url || '', key: cfg.key || '', rev: Number(cfg.rev || 0), off: !!cfg.off }; }
   };
 })();
