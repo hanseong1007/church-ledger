@@ -427,6 +427,7 @@
     renderShots(d, locked);
     renderComments(locked);
     renderProgress();
+    if (state.settings.lastDay !== mm) { state.settings.lastDay = mm; save(); }
   }
 
   function renderProgress() {
@@ -1193,7 +1194,12 @@
     if (inited) return;
     inited = true;
     if (!location.hash) {
-      try { history.replaceState(null, '', '#read/' + T.mmdd); } catch (e) { }
+      /* 마지막으로 보던 날이 있으면 그 자리에서 다시 펼칩니다 (없으면 오늘) */
+      var start = T.mmdd;
+      var last = state.settings.lastDay;
+      if (last && parseMmdd(last) && keyNum(last) <= keyNum(T.mmdd)) start = parseMmdd(last);
+      cur.mmdd = start;
+      try { history.replaceState(null, '', '#read/' + start); } catch (e) { }
     }
     routeFromHash();
     if (!cur.mmdd) cur.mmdd = T.mmdd;
