@@ -186,7 +186,12 @@
         boxHint.textContent = '알림 시간은 관리자가 정합니다. ' + timeText(r) + '에 오늘의 기도 알림이 울립니다.';
       }
     }
-    if (boxAllow) boxAllow.hidden = !(isApp() && !notificationsAllowed());
+    if (boxAllow) {
+      /* hidden 속성은 .btn 의 display 규칙에 밀리거나 엉키므로 style 과 속성을 함께 다룹니다 */
+      var showAllow = isApp() && !notificationsAllowed();
+      if (showAllow) boxAllow.removeAttribute('hidden');
+      boxAllow.style.display = showAllow ? '' : 'none';
+    }
   }
   if (boxAllow) {
     boxAllow.addEventListener('click', function () {
