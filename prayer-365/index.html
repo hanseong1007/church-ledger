@@ -234,16 +234,9 @@
     <details class="remBox" id="remLoginBox">
       <summary><span aria-hidden="true">⏰</span> 매일 오늘의 기도 알림</summary>
       <div class="remBody">
-        <label class="remSwitch">
-          <input type="checkbox" id="remLoginOn">
-          <span>매일 정한 시각에 알림 받기</span>
-        </label>
-        <div class="remTime">
-          <label for="remLoginTime">알림 시간</label>
-          <input type="time" id="remLoginTime" value="07:00" step="60">
-        </div>
-        <p class="remHint" id="remLoginHint">알림은 3040챌린지 앱(APK)에서 울립니다.</p>
-        <button class="btn primary sm" id="remLoginSave" type="button">알림 설정 저장</button>
+        <p class="remStat" id="remLoginState">관리자가 설정한 알림이 아직 없어요</p>
+        <p class="remHint" id="remLoginHint">알림 시간은 관리자가 정합니다.</p>
+        <button class="btn line sm" id="remLoginAllow" type="button" hidden>알림 허용</button>
       </div>
     </details>
   </div>

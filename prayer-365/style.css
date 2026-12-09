@@ -740,5 +740,10 @@ h1,h2,h3,p{margin:0}
 .remTime input:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(141,42,82,.1)}
 .remHint{font-size:10.5px;color:var(--faint);line-height:1.65;margin:9px 2px 0}
 .remHint.warn{color:#b4463b}
+.remStat{
+  margin:11px 0 0;padding:10px 12px;border-radius:11px;background:#fff;border:1px solid var(--line);
+  font-size:12px;font-weight:800;color:#6f4a58;line-height:1.5;
+}
+.remStat.off{color:var(--faint);font-weight:700}
 .remBody .btn{margin-top:11px;width:100%}
 .remOn{color:var(--accent);font-weight:800}

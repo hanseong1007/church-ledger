@@ -119,6 +119,18 @@
       comments: clone(st.comments || {}),
       cdel: clone(st.cdel || {}),
       lastReadAt: clone(st.lastReadAt || {}),
+      /* 관리자가 정한 매일 오늘의 기도 알림 — 이 값 하나로 가족 전체 기기에 등록됩니다 */
+      reminder: (function () {
+        var r = st.reminder || {};
+        var h = Number(r.h), m = Number(r.m);
+        return {
+          on: !!r.on,
+          h: (h >= 0 && h <= 23) ? Math.floor(h) : 7,
+          m: (m >= 0 && m <= 59) ? Math.floor(m) : 0,
+          updatedAt: Number(r.updatedAt || 0),
+          by: String(r.by || '')
+        };
+      })(),
       currentBook: st.currentBook,
       syncedAt: Date.now()
     };
@@ -128,6 +140,7 @@
   function merge(remote) {
     if (!remote || typeof remote !== 'object') return false;
     var st = S.state, changed = false;
+    var remChanged = false;
     var now = Date.now();
 
     /* 계정 — 같은 id 는 최근에 바뀐 쪽 */
@@ -228,6 +241,29 @@
         });
       });
     });
+
+    /* 매일 오늘의 기도 알림(관리자 설정) — 더 나중에 정한 쪽을 쓰고, 이 기기 알람을 바로 맞춥니다 */
+    if (remote.reminder && typeof remote.reminder === 'object') {
+      var rr = remote.reminder;
+      var lr = st.reminder || (st.reminder = { on: false, h: 7, m: 0, updatedAt: 0 });
+      var ru = Number(rr.updatedAt || 0);
+      if (ru > Number(lr.updatedAt || 0)) {
+        var rh = Number(rr.h), rmin = Number(rr.m);
+        st.reminder = {
+          on: !!rr.on,
+          h: (rh >= 0 && rh <= 23) ? Math.floor(rh) : 7,
+          m: (rmin >= 0 && rmin <= 59) ? Math.floor(rmin) : 0,
+          updatedAt: ru
+        };
+        if (rr.by) st.reminder.by = String(rr.by);
+        changed = true;
+        remChanged = true;
+      }
+    }
+    if (remChanged && window.P365Notify && window.P365Notify.applyGlobal) {
+      /* 받자마자 이 휴대폰 알람을 관리자가 정한 시각으로 다시 잡습니다 */
+      try { window.P365Notify.applyGlobal(); } catch (e) { }
+    }
 
     return changed;
   }

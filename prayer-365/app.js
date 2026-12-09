@@ -84,6 +84,8 @@
     return {
       v: 3, seed: 0, currentBook: books[0].id, books: books,
       reads: {}, comments: {}, cdel: {}, accounts: [], lastReadAt: {},
+      /* 매일 오늘의 기도 알림 — 관리자 한 사람이 정하고, 시트로 가족 전체에 함께 갑니다 */
+      reminder: { on: false, h: 7, m: 0, updatedAt: 0 },
       settings: { who: '나' }, updatedAt: Date.now()
     };
   }
@@ -119,6 +121,20 @@
     });
     st.settings = st.settings || {};
     if (!st.settings.who) st.settings.who = '나';
+    /* 매일 알림(관리자 설정) — 없거나 깨졌으면 '아직 정하지 않음'으로 */
+    var rm = st.reminder;
+    if (!rm || typeof rm !== 'object') {
+      st.reminder = { on: false, h: 7, m: 0, updatedAt: 0 };
+    } else {
+      var rh = Number(rm.h), rmin = Number(rm.m);
+      st.reminder = {
+        on: !!rm.on,
+        h: (rh >= 0 && rh <= 23) ? Math.floor(rh) : 7,
+        m: (rmin >= 0 && rmin <= 59) ? Math.floor(rmin) : 0,
+        updatedAt: Number(rm.updatedAt || 0)
+      };
+      if (rm.by) st.reminder.by = String(rm.by);
+    }
     if (!st.currentBook || !st.books.some(function (b) { return b.id === st.currentBook; })) st.currentBook = st.books[0].id;
     st.seed = st.seed || 0;
     st.v = 2;
@@ -1382,6 +1398,8 @@
       '<div class="hint">이름은 관리자가 [회원 관리]에서 바꿀 수 있어요.</div></div>' +
       '<div class="tools" style="padding:12px 0 0"><h3>알림</h3>' +
       '<button class="tool" type="button" id="goReminder"><span class="ti">⏰</span><span class="tt"><b>매일 오늘의 기도 알림</b><small id="remSub2">꺼짐</small></span><span class="tarr">›</span></button></div>' +
+      (admin ? '<p class="remHint" style="padding:0 2px 4px">여기서 정한 시간이 <b>가족 모두의 휴대폰</b>에 그대로 등록됩니다.</p>'
+        : '<p class="remHint" style="padding:0 2px 4px">알림 시간은 <b>관리자</b>가 정합니다.</p>') +
       '<div class="sActions"><button class="btn ghost" type="button" id="doLogout">로그아웃</button></div>' +
       (admin ? '<div class="tools" style="padding:14px 0 0"><h3>관리자</h3>' +
         '<button class="tool" type="button" id="goMembers"><span class="ti">👥</span><span class="tt"><b>회원 관리</b><small>엑셀로 이름 한꺼번에 만들기</small></span><span class="tarr">›</span></button>' +
