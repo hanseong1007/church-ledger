@@ -399,6 +399,7 @@
   var pageDate = $('#pageDate'), pageMonth = $('#pageMonth');
   var pageBody = $('#pageBody'), pagePrayer = $('#pagePrayer'), pageVerse = $('#pageVerse');
   var pageEmpty = $('#pageEmpty'), emptyTitle = $('#emptyTitle'), emptyDesc = $('#emptyDesc');
+  var photoHint = $('#photoHint');
   var emptyEdit = $('#emptyEdit'), emptyFirst = $('#emptyFirst');
   var pageNum = $('#pageNum');
   var shots = $('#shots');
@@ -500,6 +501,12 @@
       pageVerse.style.display = vRaw ? '' : 'none';
       pagePrayer.style.display = (d.prayer || '').trim() ? '' : 'none';
       pagePrayer.style.marginBottom = pageVerse.style.display === 'none' ? '0' : '';
+      /* 기도문·말씀이 없이 책자 사진만 있는 날 — 사진을 보며 읽도록 안내 */
+      if (photoHint) {
+        var soloPhoto = !!(d && d.photo && !(d.prayer || '').trim() && !vRaw);
+        photoHint.hidden = !soloPhoto;
+        if (soloPhoto) photoHint.textContent = '아래 책자 사진을 보며 오늘의 기도를 읽어 보세요.';
+      }
       pageEmpty.hidden = true;
     } else {
       pageBody.hidden = true;
@@ -632,6 +639,9 @@
     shots.innerHTML = '';
     if (locked) { shots.hidden = true; return; }
     shots.hidden = false; /* 사진이 없어도 '사진 추가' 타일은 보여 줍니다 */
+    /* 기도문·말씀 없이 책자 사진 한 장만 있는 날은 사진을 크게 보여 줍니다 */
+    var solo = !!(d && d.photo && !(d.prayer || '').trim() && !(d.verse || '').trim());
+    shots.classList.toggle('solo', solo);
 
     if (d && d.photo) {
       var t = document.createElement('div');
