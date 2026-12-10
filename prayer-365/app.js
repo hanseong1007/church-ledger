@@ -1166,7 +1166,7 @@
       unreadN += unreadOn(book().id, mm);
     }
     $('#calTitle').textContent = y + '년 ' + m + '월';
-    $('#calSub').textContent = '기도문 ' + contentN + '일 · 읽음 ' + readN + '일' + (unreadN ? ' · 새 나눔 ' + unreadN : '');
+    $('#calSub').textContent = '기도 ' + contentN + '일 · 읽음 ' + readN + '일' + (unreadN ? ' · 새 나눔 ' + unreadN : '');
     $('#calTodayDate').textContent = T.mmdd;
 
     /* 월 칩 */
@@ -1261,7 +1261,7 @@
         '<div class="bRow"><b>' + esc(b.title) + '</b>' + (b.id === state.currentBook ? '<span class="curTag">읽는 중</span>' : '') +
         (un ? '<span class="nbadge" title="안 읽은 나눔 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>' : '') + '</div>' +
         '<div class="bMeta">' + esc([b.author, b.publisher].filter(Boolean).join(' · ') || '지은이 미정') +
-        ' · 기도문 ' + filledCount(b) + '일' + photoTotal(b) + '</div>' +
+        ' · 기도 ' + filledCount(b) + '일' + photoTotal(b) + '</div>' +
         (b.desc ? '<div class="bDesc">' + esc(b.desc) + '</div>' : '') +
         '<div class="bBar"><div class="bar"><i style="width:' + Math.min(100, pct) + '%"></i></div><small>' + n + '/365</small></div>' +
         '<div class="bAct">' +
