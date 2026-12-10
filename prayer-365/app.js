@@ -180,8 +180,13 @@
         var s = sb.days[k];
         var t = target.days[k];
         if (!t) { target.days[k] = clone(s); changed = true; return; }
-        if (!t.prayer && s.prayer) { t.prayer = s.prayer; changed = true; }
-        if (!t.verse && s.verse) { t.verse = s.verse; changed = true; }
+        /* 사용자가 직접 쓴 기도문·말씀은 절대 건드리지 않고,
+           비어 있던 칸만 책자 글자로 채웁니다.
+           (사용자가 '비우기'로 일부러 지운 날은 seedOff 로 표시해 다시 채우지 않습니다) */
+        if (!t.seedOff) {
+          if (!String(t.prayer || '').trim() && s.prayer) { t.prayer = s.prayer; changed = true; }
+          if (!String(t.verse || '').trim() && s.verse) { t.verse = s.verse; changed = true; }
+        }
         if (!t.photo && s.photo) { t.photo = s.photo; changed = true; }
       });
     });
@@ -1485,6 +1490,7 @@
           b.days[mm].prayer = p;
           b.days[mm].verse = v;
           b.days[mm].upd = Date.now();
+          if (p || v) delete b.days[mm].seedOff;
           save(); closeSheet(); renderRead();
           toast('저장했어요.');
         });
@@ -1492,7 +1498,7 @@
         if (cl) cl.addEventListener('click', function () {
           if (!confirm('이 날 기도문과 말씀을 지울까요?\n(사진은 그대로 남습니다)')) return;
           var b = book();
-          if (b.days[mm]) { b.days[mm].prayer = ''; b.days[mm].verse = ''; b.days[mm].upd = Date.now(); }
+          if (b.days[mm]) { b.days[mm].prayer = ''; b.days[mm].verse = ''; b.days[mm].upd = Date.now(); b.days[mm].seedOff = true; }
           save(); closeSheet(); renderRead(); toast('비웠어요.');
         });
       });

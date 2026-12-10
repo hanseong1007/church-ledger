@@ -1,7 +1,7 @@
 /* 3040챌린지 서비스워커
    · 화면 파일은 '네트워크 먼저' — 새 기도문이 바로 보이게
    · 사진은 '저장된 것 먼저' — 한 번 본 사진은 오프라인에서도 */
-var CACHE = 'prayer365-v8';
+var CACHE = 'prayer365-v9';
 var CORE = [
   './', 'index.html', 'style.css', 'app.js', 'auth.js', 'sync.js', 'notify.js',
   'vendor/xlsx.full.min.js', 'vendor/jszip.min.js', 'data/books.js', 'manifest.json',

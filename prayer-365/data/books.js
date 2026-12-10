@@ -14,7 +14,7 @@
 
    ● 날짜 키는 'MM.DD' — 1년마다 같은 날짜를 다시 읽는 책이라 해와 상관없이 씁니다.
    ══════════════════════════════════════════════════════════════════════ */
-var SEED_VERSION = 2;
+var SEED_VERSION = 3;
 
 var SEED_BOOKS = [
   {
@@ -76,239 +76,1171 @@ var SEED_BOOKS = [
         verse: '"헛된 영광을 구하여 서로 노엽게 하거나 서로 투기하지 말지니라" (갈 5:26)',
         photo: 'data/photos/01-10.jpg'
       },
-      '01.11': { prayer: '', verse: '', photo: 'data/photos/01-11.jpg' },
-      '01.12': { prayer: '', verse: '', photo: 'data/photos/01-12.jpg' },
-      '01.13': { prayer: '', verse: '', photo: 'data/photos/01-13.jpg' },
-      '01.14': { prayer: '', verse: '', photo: 'data/photos/01-14.jpg' },
-      '01.15': { prayer: '', verse: '', photo: 'data/photos/01-15.jpg' },
-      '01.17': { prayer: '', verse: '', photo: 'data/photos/01-17.jpg' },
-      '01.18': { prayer: '', verse: '', photo: 'data/photos/01-18.jpg' },
-      '01.19': { prayer: '', verse: '', photo: 'data/photos/01-19.jpg' },
-      '01.20': { prayer: '', verse: '', photo: 'data/photos/01-20.jpg' },
-      '01.21': { prayer: '', verse: '', photo: 'data/photos/01-21.jpg' },
-      '01.24': { prayer: '', verse: '', photo: 'data/photos/01-24.jpg' },
-      '01.25': { prayer: '', verse: '', photo: 'data/photos/01-25.jpg' },
-      '01.26': { prayer: '', verse: '', photo: 'data/photos/01-26.jpg' },
-      '01.27': { prayer: '', verse: '', photo: 'data/photos/01-27.jpg' },
-      '01.28': { prayer: '', verse: '', photo: 'data/photos/01-28.jpg' },
-      '01.29': { prayer: '', verse: '', photo: 'data/photos/01-29.jpg' },
-      '01.31': { prayer: '', verse: '', photo: 'data/photos/01-31.jpg' },
-      '02.01': { prayer: '', verse: '', photo: 'data/photos/02-01.jpg' },
-      '02.02': { prayer: '', verse: '', photo: 'data/photos/02-02.jpg' },
-      '02.03': { prayer: '', verse: '', photo: 'data/photos/02-03.jpg' },
-      '02.04': { prayer: '', verse: '', photo: 'data/photos/02-04.jpg' },
-      '02.07': { prayer: '', verse: '', photo: 'data/photos/02-07.jpg' },
-      '02.08': { prayer: '', verse: '', photo: 'data/photos/02-08.jpg' },
-      '02.10': { prayer: '', verse: '', photo: 'data/photos/02-10.jpg' },
-      '02.11': { prayer: '', verse: '', photo: 'data/photos/02-11.jpg' },
-      '02.16': { prayer: '', verse: '', photo: 'data/photos/02-16.jpg' },
-      '02.17': { prayer: '', verse: '', photo: 'data/photos/02-17.jpg' },
-      '02.18': { prayer: '', verse: '', photo: 'data/photos/02-18.jpg' },
-      '02.19': { prayer: '', verse: '', photo: 'data/photos/02-19.jpg' },
-      '02.22': { prayer: '', verse: '', photo: 'data/photos/02-22.jpg' },
-      '02.23': { prayer: '', verse: '', photo: 'data/photos/02-23.jpg' },
-      '02.24': { prayer: '', verse: '', photo: 'data/photos/02-24.jpg' },
-      '03.03': { prayer: '', verse: '', photo: 'data/photos/03-03.jpg' },
-      '03.04': { prayer: '', verse: '', photo: 'data/photos/03-04.jpg' },
-      '03.05': { prayer: '', verse: '', photo: 'data/photos/03-05.jpg' },
-      '03.09': { prayer: '', verse: '', photo: 'data/photos/03-09.jpg' },
-      '03.10': { prayer: '', verse: '', photo: 'data/photos/03-10.jpg' },
-      '03.11': { prayer: '', verse: '', photo: 'data/photos/03-11.jpg' },
-      '03.12': { prayer: '', verse: '', photo: 'data/photos/03-12.jpg' },
-      '03.14': { prayer: '', verse: '', photo: 'data/photos/03-14.jpg' },
-      '03.15': { prayer: '', verse: '', photo: 'data/photos/03-15.jpg' },
-      '03.16': { prayer: '', verse: '', photo: 'data/photos/03-16.jpg' },
-      '03.17': { prayer: '', verse: '', photo: 'data/photos/03-17.jpg' },
-      '03.18': { prayer: '', verse: '', photo: 'data/photos/03-18.jpg' },
-      '03.19': { prayer: '', verse: '', photo: 'data/photos/03-19.jpg' },
-      '03.21': { prayer: '', verse: '', photo: 'data/photos/03-21.jpg' },
-      '03.22': { prayer: '', verse: '', photo: 'data/photos/03-22.jpg' },
-      '03.23': { prayer: '', verse: '', photo: 'data/photos/03-23.jpg' },
-      '03.24': { prayer: '', verse: '', photo: 'data/photos/03-24.jpg' },
-      '03.25': { prayer: '', verse: '', photo: 'data/photos/03-25.jpg' },
-      '03.26': { prayer: '', verse: '', photo: 'data/photos/03-26.jpg' },
-      '03.27': { prayer: '', verse: '', photo: 'data/photos/03-27.jpg' },
-      '03.28': { prayer: '', verse: '', photo: 'data/photos/03-28.jpg' },
-      '03.29': { prayer: '', verse: '', photo: 'data/photos/03-29.jpg' },
-      '03.30': { prayer: '', verse: '', photo: 'data/photos/03-30.jpg' },
-      '03.31': { prayer: '', verse: '', photo: 'data/photos/03-31.jpg' },
-      '04.04': { prayer: '', verse: '', photo: 'data/photos/04-04.jpg' },
-      '04.05': { prayer: '', verse: '', photo: 'data/photos/04-05.jpg' },
-      '04.06': { prayer: '', verse: '', photo: 'data/photos/04-06.jpg' },
-      '04.07': { prayer: '', verse: '', photo: 'data/photos/04-07.jpg' },
-      '04.11': { prayer: '', verse: '', photo: 'data/photos/04-11.jpg' },
-      '04.12': { prayer: '', verse: '', photo: 'data/photos/04-12.jpg' },
-      '04.13': { prayer: '', verse: '', photo: 'data/photos/04-13.jpg' },
-      '04.14': { prayer: '', verse: '', photo: 'data/photos/04-14.jpg' },
-      '04.15': { prayer: '', verse: '', photo: 'data/photos/04-15.jpg' },
-      '04.19': { prayer: '', verse: '', photo: 'data/photos/04-19.jpg' },
-      '04.20': { prayer: '', verse: '', photo: 'data/photos/04-20.jpg' },
-      '04.21': { prayer: '', verse: '', photo: 'data/photos/04-21.jpg' },
-      '04.22': { prayer: '', verse: '', photo: 'data/photos/04-22.jpg' },
-      '04.24': { prayer: '', verse: '', photo: 'data/photos/04-24.jpg' },
-      '04.25': { prayer: '', verse: '', photo: 'data/photos/04-25.jpg' },
-      '04.26': { prayer: '', verse: '', photo: 'data/photos/04-26.jpg' },
-      '04.27': { prayer: '', verse: '', photo: 'data/photos/04-27.jpg' },
-      '04.28': { prayer: '', verse: '', photo: 'data/photos/04-28.jpg' },
-      '04.29': { prayer: '', verse: '', photo: 'data/photos/04-29.jpg' },
-      '05.02': { prayer: '', verse: '', photo: 'data/photos/05-02.jpg' },
-      '05.03': { prayer: '', verse: '', photo: 'data/photos/05-03.jpg' },
-      '05.04': { prayer: '', verse: '', photo: 'data/photos/05-04.jpg' },
-      '05.05': { prayer: '', verse: '', photo: 'data/photos/05-05.jpg' },
-      '05.06': { prayer: '', verse: '', photo: 'data/photos/05-06.jpg' },
-      '05.07': { prayer: '', verse: '', photo: 'data/photos/05-07.jpg' },
-      '05.09': { prayer: '', verse: '', photo: 'data/photos/05-09.jpg' },
-      '05.10': { prayer: '', verse: '', photo: 'data/photos/05-10.jpg' },
-      '05.11': { prayer: '', verse: '', photo: 'data/photos/05-11.jpg' },
-      '05.12': { prayer: '', verse: '', photo: 'data/photos/05-12.jpg' },
-      '05.13': { prayer: '', verse: '', photo: 'data/photos/05-13.jpg' },
-      '05.14': { prayer: '', verse: '', photo: 'data/photos/05-14.jpg' },
-      '05.16': { prayer: '', verse: '', photo: 'data/photos/05-16.jpg' },
-      '05.17': { prayer: '', verse: '', photo: 'data/photos/05-17.jpg' },
-      '05.18': { prayer: '', verse: '', photo: 'data/photos/05-18.jpg' },
-      '05.19': { prayer: '', verse: '', photo: 'data/photos/05-19.jpg' },
-      '05.20': { prayer: '', verse: '', photo: 'data/photos/05-20.jpg' },
-      '05.21': { prayer: '', verse: '', photo: 'data/photos/05-21.jpg' },
-      '05.26': { prayer: '', verse: '', photo: 'data/photos/05-26.jpg' },
-      '05.27': { prayer: '', verse: '', photo: 'data/photos/05-27.jpg' },
-      '05.28': { prayer: '', verse: '', photo: 'data/photos/05-28.jpg' },
-      '05.30': { prayer: '', verse: '', photo: 'data/photos/05-30.jpg' },
-      '05.31': { prayer: '', verse: '', photo: 'data/photos/05-31.jpg' },
-      '06.01': { prayer: '', verse: '', photo: 'data/photos/06-01.jpg' },
-      '06.02': { prayer: '', verse: '', photo: 'data/photos/06-02.jpg' },
-      '06.03': { prayer: '', verse: '', photo: 'data/photos/06-03.jpg' },
-      '06.04': { prayer: '', verse: '', photo: 'data/photos/06-04.jpg' },
-      '06.06': { prayer: '', verse: '', photo: 'data/photos/06-06.jpg' },
-      '06.07': { prayer: '', verse: '', photo: 'data/photos/06-07.jpg' },
-      '06.08': { prayer: '', verse: '', photo: 'data/photos/06-08.jpg' },
-      '06.09': { prayer: '', verse: '', photo: 'data/photos/06-09.jpg' },
-      '06.10': { prayer: '', verse: '', photo: 'data/photos/06-10.jpg' },
-      '06.11': { prayer: '', verse: '', photo: 'data/photos/06-11.jpg' },
-      '06.13': { prayer: '', verse: '', photo: 'data/photos/06-13.jpg' },
-      '06.14': { prayer: '', verse: '', photo: 'data/photos/06-14.jpg' },
-      '06.15': { prayer: '', verse: '', photo: 'data/photos/06-15.jpg' },
-      '06.16': { prayer: '', verse: '', photo: 'data/photos/06-16.jpg' },
-      '06.17': { prayer: '', verse: '', photo: 'data/photos/06-17.jpg' },
-      '06.18': { prayer: '', verse: '', photo: 'data/photos/06-18.jpg' },
-      '06.20': { prayer: '', verse: '', photo: 'data/photos/06-20.jpg' },
-      '06.21': { prayer: '', verse: '', photo: 'data/photos/06-21.jpg' },
-      '06.22': { prayer: '', verse: '', photo: 'data/photos/06-22.jpg' },
-      '06.23': { prayer: '', verse: '', photo: 'data/photos/06-23.jpg' },
-      '06.26': { prayer: '', verse: '', photo: 'data/photos/06-26.jpg' },
-      '06.27': { prayer: '', verse: '', photo: 'data/photos/06-27.jpg' },
-      '06.28': { prayer: '', verse: '', photo: 'data/photos/06-28.jpg' },
-      '06.29': { prayer: '', verse: '', photo: 'data/photos/06-29.jpg' },
-      '06.30': { prayer: '', verse: '', photo: 'data/photos/06-30.jpg' },
-      '07.01': { prayer: '', verse: '', photo: 'data/photos/07-01.jpg' },
-      '07.02': { prayer: '', verse: '', photo: 'data/photos/07-02.jpg' },
-      '07.06': { prayer: '', verse: '', photo: 'data/photos/07-06.jpg' },
-      '07.07': { prayer: '', verse: '', photo: 'data/photos/07-07.jpg' },
-      '07.08': { prayer: '', verse: '', photo: 'data/photos/07-08.jpg' },
-      '07.09': { prayer: '', verse: '', photo: 'data/photos/07-09.jpg' },
-      '07.11': { prayer: '', verse: '', photo: 'data/photos/07-11.jpg' },
-      '07.12': { prayer: '', verse: '', photo: 'data/photos/07-12.jpg' },
-      '07.13': { prayer: '', verse: '', photo: 'data/photos/07-13.jpg' },
-      '07.14': { prayer: '', verse: '', photo: 'data/photos/07-14.jpg' },
-      '07.20': { prayer: '', verse: '', photo: 'data/photos/07-20.jpg' },
-      '07.21': { prayer: '', verse: '', photo: 'data/photos/07-21.jpg' },
-      '07.22': { prayer: '', verse: '', photo: 'data/photos/07-22.jpg' },
-      '07.25': { prayer: '', verse: '', photo: 'data/photos/07-25.jpg' },
-      '07.26': { prayer: '', verse: '', photo: 'data/photos/07-26.jpg' },
-      '07.27': { prayer: '', verse: '', photo: 'data/photos/07-27.jpg' },
-      '07.28': { prayer: '', verse: '', photo: 'data/photos/07-28.jpg' },
-      '07.29': { prayer: '', verse: '', photo: 'data/photos/07-29.jpg' },
-      '08.01': { prayer: '', verse: '', photo: 'data/photos/08-01.jpg' },
-      '08.02': { prayer: '', verse: '', photo: 'data/photos/08-02.jpg' },
-      '08.03': { prayer: '', verse: '', photo: 'data/photos/08-03.jpg' },
-      '08.04': { prayer: '', verse: '', photo: 'data/photos/08-04.jpg' },
-      '08.08': { prayer: '', verse: '', photo: 'data/photos/08-08.jpg' },
-      '08.09': { prayer: '', verse: '', photo: 'data/photos/08-09.jpg' },
-      '08.10': { prayer: '', verse: '', photo: 'data/photos/08-10.jpg' },
-      '08.11': { prayer: '', verse: '', photo: 'data/photos/08-11.jpg' },
-      '08.12': { prayer: '', verse: '', photo: 'data/photos/08-12.jpg' },
-      '08.13': { prayer: '', verse: '', photo: 'data/photos/08-13.jpg' },
-      '08.18': { prayer: '', verse: '', photo: 'data/photos/08-18.jpg' },
-      '08.19': { prayer: '', verse: '', photo: 'data/photos/08-19.jpg' },
-      '08.22': { prayer: '', verse: '', photo: 'data/photos/08-22.jpg' },
-      '08.23': { prayer: '', verse: '', photo: 'data/photos/08-23.jpg' },
-      '08.24': { prayer: '', verse: '', photo: 'data/photos/08-24.jpg' },
-      '08.25': { prayer: '', verse: '', photo: 'data/photos/08-25.jpg' },
-      '08.26': { prayer: '', verse: '', photo: 'data/photos/08-26.jpg' },
-      '08.29': { prayer: '', verse: '', photo: 'data/photos/08-29.jpg' },
-      '08.30': { prayer: '', verse: '', photo: 'data/photos/08-30.jpg' },
-      '08.31': { prayer: '', verse: '', photo: 'data/photos/08-31.jpg' },
-      '09.01': { prayer: '', verse: '', photo: 'data/photos/09-01.jpg' },
-      '09.02': { prayer: '', verse: '', photo: 'data/photos/09-02.jpg' },
-      '09.05': { prayer: '', verse: '', photo: 'data/photos/09-05.jpg' },
-      '09.06': { prayer: '', verse: '', photo: 'data/photos/09-06.jpg' },
-      '09.07': { prayer: '', verse: '', photo: 'data/photos/09-07.jpg' },
-      '09.08': { prayer: '', verse: '', photo: 'data/photos/09-08.jpg' },
-      '09.09': { prayer: '', verse: '', photo: 'data/photos/09-09.jpg' },
-      '09.10': { prayer: '', verse: '', photo: 'data/photos/09-10.jpg' },
-      '09.13': { prayer: '', verse: '', photo: 'data/photos/09-13.jpg' },
-      '09.14': { prayer: '', verse: '', photo: 'data/photos/09-14.jpg' },
-      '09.15': { prayer: '', verse: '', photo: 'data/photos/09-15.jpg' },
-      '09.16': { prayer: '', verse: '', photo: 'data/photos/09-16.jpg' },
-      '09.17': { prayer: '', verse: '', photo: 'data/photos/09-17.jpg' },
-      '09.18': { prayer: '', verse: '', photo: 'data/photos/09-18.jpg' },
-      '09.19': { prayer: '', verse: '', photo: 'data/photos/09-19.jpg' },
-      '09.20': { prayer: '', verse: '', photo: 'data/photos/09-20.jpg' },
-      '09.24': { prayer: '', verse: '', photo: 'data/photos/09-24.jpg' },
-      '09.25': { prayer: '', verse: '', photo: 'data/photos/09-25.jpg' },
-      '09.26': { prayer: '', verse: '', photo: 'data/photos/09-26.jpg' },
-      '09.27': { prayer: '', verse: '', photo: 'data/photos/09-27.jpg' },
-      '09.28': { prayer: '', verse: '', photo: 'data/photos/09-28.jpg' },
-      '09.29': { prayer: '', verse: '', photo: 'data/photos/09-29.jpg' },
-      '09.30': { prayer: '', verse: '', photo: 'data/photos/09-30.jpg' },
-      '10.01': { prayer: '', verse: '', photo: 'data/photos/10-01.jpg' },
-      '10.02': { prayer: '', verse: '', photo: 'data/photos/10-02.jpg' },
-      '10.03': { prayer: '', verse: '', photo: 'data/photos/10-03.jpg' },
-      '10.04': { prayer: '', verse: '', photo: 'data/photos/10-04.jpg' },
-      '10.05': { prayer: '', verse: '', photo: 'data/photos/10-05.jpg' },
-      '10.06': { prayer: '', verse: '', photo: 'data/photos/10-06.jpg' },
-      '10.07': { prayer: '', verse: '', photo: 'data/photos/10-07.jpg' },
-      '10.08': { prayer: '', verse: '', photo: 'data/photos/10-08.jpg' },
-      '10.09': { prayer: '', verse: '', photo: 'data/photos/10-09.jpg' },
-      '10.10': { prayer: '', verse: '', photo: 'data/photos/10-10.jpg' },
-      '10.13': { prayer: '', verse: '', photo: 'data/photos/10-13.jpg' },
-      '10.14': { prayer: '', verse: '', photo: 'data/photos/10-14.jpg' },
-      '10.19': { prayer: '', verse: '', photo: 'data/photos/10-19.jpg' },
-      '10.20': { prayer: '', verse: '', photo: 'data/photos/10-20.jpg' },
-      '10.21': { prayer: '', verse: '', photo: 'data/photos/10-21.jpg' },
-      '10.22': { prayer: '', verse: '', photo: 'data/photos/10-22.jpg' },
-      '10.24': { prayer: '', verse: '', photo: 'data/photos/10-24.jpg' },
-      '10.25': { prayer: '', verse: '', photo: 'data/photos/10-25.jpg' },
-      '10.26': { prayer: '', verse: '', photo: 'data/photos/10-26.jpg' },
-      '10.27': { prayer: '', verse: '', photo: 'data/photos/10-27.jpg' },
-      '10.28': { prayer: '', verse: '', photo: 'data/photos/10-28.jpg' },
-      '11.03': { prayer: '', verse: '', photo: 'data/photos/11-03.jpg' },
-      '11.04': { prayer: '', verse: '', photo: 'data/photos/11-04.jpg' },
-      '11.05': { prayer: '', verse: '', photo: 'data/photos/11-05.jpg' },
-      '11.07': { prayer: '', verse: '', photo: 'data/photos/11-07.jpg' },
-      '11.08': { prayer: '', verse: '', photo: 'data/photos/11-08.jpg' },
-      '11.09': { prayer: '', verse: '', photo: 'data/photos/11-09.jpg' },
-      '11.10': { prayer: '', verse: '', photo: 'data/photos/11-10.jpg' },
-      '11.11': { prayer: '', verse: '', photo: 'data/photos/11-11.jpg' },
-      '11.16': { prayer: '', verse: '', photo: 'data/photos/11-16.jpg' },
-      '11.17': { prayer: '', verse: '', photo: 'data/photos/11-17.jpg' },
-      '11.18': { prayer: '', verse: '', photo: 'data/photos/11-18.jpg' },
-      '11.19': { prayer: '', verse: '', photo: 'data/photos/11-19.jpg' },
-      '11.20': { prayer: '', verse: '', photo: 'data/photos/11-20.jpg' },
-      '11.21': { prayer: '', verse: '', photo: 'data/photos/11-21.jpg' },
-      '11.22': { prayer: '', verse: '', photo: 'data/photos/11-22.jpg' },
-      '11.23': { prayer: '', verse: '', photo: 'data/photos/11-23.jpg' },
-      '11.24': { prayer: '', verse: '', photo: 'data/photos/11-24.jpg' },
-      '11.25': { prayer: '', verse: '', photo: 'data/photos/11-25.jpg' },
-      '11.26': { prayer: '', verse: '', photo: 'data/photos/11-26.jpg' },
-      '11.28': { prayer: '', verse: '', photo: 'data/photos/11-28.jpg' },
-      '11.29': { prayer: '', verse: '', photo: 'data/photos/11-29.jpg' },
-      '11.30': { prayer: '', verse: '', photo: 'data/photos/11-30.jpg' },
-      '12.01': { prayer: '', verse: '', photo: 'data/photos/12-01.jpg' },
-      '12.02': { prayer: '', verse: '', photo: 'data/photos/12-02.jpg' },
-      '12.05': { prayer: '', verse: '', photo: 'data/photos/12-05.jpg' },
-      '12.06': { prayer: '', verse: '', photo: 'data/photos/12-06.jpg' },
-      '12.07': { prayer: '', verse: '', photo: 'data/photos/12-07.jpg' },
-      '12.08': { prayer: '', verse: '', photo: 'data/photos/12-08.jpg' }
+      '01.11': {
+        prayer: '이 세상 어떤 것도\n그냥 지켜지는 것은 없음을 기억하게 하소서.\n하나님의 은혜가 필요합니다.\n이 가정을, 이 사랑을 지키게 하소서.',
+        verse: '"우리의 눈이 여호와 우리 하나님을 바라보며 우리에게 은혜 베풀어 주시기를 기다리나이다…" (시 123:2)',
+        photo: 'data/photos/01-11.jpg'
+      },
+      '01.12': {
+        prayer: '하나님이 지켜 주지 않으신다면\n우리는 아무것도 아닌 존재임을 고백합니다.\n오늘도 주님의 보호하심을 구합니다.\n나와 나의 배우자와 가족을 위해\n아버지의 성벽을 둘러 주소서.',
+        verse: '"내가 너를 내 손바닥에 새겼고 너의 성벽이 항상 내 앞에 있나니" (사 49:16)',
+        photo: 'data/photos/01-12.jpg'
+      },
+      '01.13': {
+        prayer: '하나님의 손에 배우자를 올려 드립니다.\n그 사람의 건강과 지혜, 능력을 보호하소서.\n하나님이 주신 모든 것이\n주님이 지키셔야 온전할 줄 압니다.\n하나님의 자녀로서 악한 세력에 넘어지지 않게 하소서.',
+        verse: '"우리를 시험에 들게 하지 마시옵고 다만 악에서 구하시옵소서" (마 6:13)',
+        photo: 'data/photos/01-13.jpg'
+      },
+      '01.14': {
+        prayer: '하나님의 안전지대 안에서 평안을 누리기 원합니다.\n나만 누리는 것이 아니라,\n배우자와 함께 누리고 나눌 수 있게 하소서.\n서로가 서로를 향해 가장 아름다운 것을\n누리길 바라고 있음을 알게 하소서.',
+        verse: '"…너희에게 평강이 있을지어다 하시고" (요 20:26)',
+        photo: 'data/photos/01-14.jpg'
+      },
+      '01.15': {
+        prayer: '일평생 사랑할 사람을 허락하신 아버지, 감사합니다.\n이 모든 만남 가운데\n하나님의 뜻이 있음을 믿고 신뢰합니다.\n하나님이 허락하신 선물처럼\n이 사랑을 보듬고 키우게 하소서.',
+        verse: '"더러는 좋은 땅에 떨어지매 어떤 것은 백 배, 어떤 것은 육십 배, 어떤 것은 삼십 배의 결실을 하였느니라" (마 13:8)',
+        photo: 'data/photos/01-15.jpg'
+      },
+      '01.17': {
+        prayer: '배우자를 향하여 언제나 아름다운 말을 하게 하소서.\n나의 마음에 있는 가장 소중한 것을\n말로 잘 표현하게 하소서.\n마음에만 담아 두고 입술로는 생각의 말만 한다면\n누가 그 사랑을 알겠습니까.',
+        verse: '"사랑아 네가 어찌 그리 아름다운지, 어찌 그리 화창한지 즐겁게 하는구나" (아 7:6)',
+        photo: 'data/photos/01-17.jpg'
+      },
+      '01.18': {
+        prayer: '때로 나의 마음이 변화되어 무심해질 때\n오히려 더 아름다운 말을 하게 하소서.\n아름다운 말이 아름다운 사랑을 가져옴을 알고\n언어가 먼저 바뀌게 하소서.\n좋은 말들이 우리 가정에 넘치게 하소서.',
+        verse: '"…서로 대하든지 모든 사람을 대하든지 항상 선을 따르라" (살전 5:15)',
+        photo: 'data/photos/01-18.jpg'
+      },
+      '01.19': {
+        prayer: '언제나 나의 과거보다 미래를 기대하시는 아버지,\n나의 모든 잘못을 용서하시고,\n회개하는 자에게 기회를 주심에 감사합니다.\n내가 아버지께 용서받은 것처럼\n다른 사람을 용서하는 자 되게 하소서.',
+        verse: '"…주여 형제가 내게 죄를 범하면 몇 번이나 용서하여 주리이까…예수께서 이르시되 네게 이르노니 일곱 번뿐 아니라 일곱 번을 일흔 번까지라도 할지니라" (마 18:21-22)',
+        photo: 'data/photos/01-19.jpg'
+      },
+      '01.20': {
+        prayer: '사랑하기 때문에 더 아프고,\n사랑하기 때문에 더 잊을 수 없는 일이 있습니다.\n나를 위해 아픔의 기억을 떨쳐 버리게 하소서.\n나의 죄 됨을 사하신 예수 그리스도의 은혜를 기억하고\n나도 용서하게 하소서.',
+        verse: '"허물의 사함을 받고 자신의 죄가 가려진 자는 복이 있도다" (시 32:1)',
+        photo: 'data/photos/01-20.jpg'
+      },
+      '01.21': {
+        prayer: '내가 받는 용서는 아주 쉽게 즉각적으로 받으면서\n내가 해야 하는 용서는\n일평생을 쥐고 있는 악함을 회개합니다.\n마음속에 되뇌며 끊임없이 묵상하는\n배우자의 잘못을 떨쳐 버리게 하소서.',
+        verse: '"노하기를 더디 하는 것이 사람의 슬기요 허물을 용서하는 것이 자기의 영광이니라" (잠 19:11)',
+        photo: 'data/photos/01-21.jpg'
+      },
+      '01.24': {
+        prayer: '사랑하는 배우자가 역경과 힘든 일을 만났습니다.\n지금 하나밖에 없는 나의 배우자에게 필요한 것은\n따뜻한 품입니다.\n그 품이 내가 되게 하소서.\n그리고 괜찮다 다독이며 안전하다 말해 주게 하소서.',
+        verse: '"…여호와여 주는 나를 돕고 위로하시는 이시니이다" (시 86:17)',
+        photo: 'data/photos/01-24.jpg'
+      },
+      '01.25': {
+        prayer: '역경으로 화살을 맞은 배우자에게\n판단으로 다시 가슴에 화살을 꽂지 말게 하소서.\n가까이 있어서 내가 가장 잘 알고 있다는 것 때문에\n정확하게 아픈 곳을 찌르지 말게 하소서.',
+        verse: '"너희가 비판하는 그 비판으로 너희가 비판을 받을 것이요…" (마 7:2)',
+        photo: 'data/photos/01-25.jpg'
+      },
+      '01.26': {
+        prayer: '배우자의 역경은 곧 나의 역경이니\n함께 동지 되어 이겨 가게 하소서.\n이런 과정을 통해 다시 사랑이 견고해지게 하시고,\n자신감을 얻게 하소서.',
+        verse: '"우리는 하나님의 동역자들이요 너희는 하나님의 밭이요 하나님의 집이니라" (고전 3:9)',
+        photo: 'data/photos/01-26.jpg'
+      },
+      '01.27': {
+        prayer: '배우자의 어려움이 비난거리로 전략하지 않게 하소서.\n가장 어려울 때 가장 먼저 달려가는 사람이\n바로 내가 되게 하소서.\n안아 주고, 감싸 주고,\n괜찮다 말해 주는 동지 되게 하소서.',
+        verse: '"…너희가 헤아리는 그 헤아림으로 너희가 헤아림을 받을 것이니라" (마 7:2)',
+        photo: 'data/photos/01-27.jpg'
+      },
+      '01.28': {
+        prayer: '하나님이 허락하신 배우자를 위해 기도합니다.\n나의 기준을 가지고 판단하기보다,\n그 사람의 아름다움을 먼저 보게 하소서.\n판단보다 감사가 앞서는 부부 되게 하소서.',
+        verse: '"너희는 육체를 따라 판단하나 나는 아무도 판단하지 아니하노라" (요 8:15)',
+        photo: 'data/photos/01-28.jpg'
+      },
+      '01.29': {
+        prayer: '나도 치우친 사람이나 나의 판단이 옳을 리 없습니다.\n내 생각이 꼭 옳을 것이라는\n단정적인 믿음을 버리게 하소서.\n그리고 먼저 나의 배우자에게\n신뢰를 던질 수 있게 하소서.',
+        verse: '"사랑은…모든 것을 참으며 모든 것을 믿으며 모든 것을 바라며 모든 것을 견디느니라" (고전 13:4-7)',
+        photo: 'data/photos/01-29.jpg'
+      },
+      '01.31': {
+        prayer: '사랑하는 배우자가\n사회에서 사람들에게 신뢰받는 사람 되게 하소서.\n그 무엇보다 가정에서 그런 대우를 주고받게 하셔서\n서로를 자랑스럽게 여기기 원합니다.\n그 자신감으로 세상에서 승리하는 사람 되게 하소서.',
+        verse: '"무릇 하나님께로부터 난 자마다 세상을 이기느니라 세상을 이기는 승리는 이것이니 우리의 믿음이니라" (요일 5:4)',
+        photo: 'data/photos/01-31.jpg'
+      },
+      '02.01': {
+        prayer: '하나님은 언제나 나를 책임지시고, 사랑하시고,\n끝까지 인도하셨습니다.\n언제나 우리의 사랑을 갈망하시고,\n깊은 사랑의 관계를 원하십니다.\n우리 부부도 더욱 깊이 있는 사랑을 나누게 하소서.',
+        verse: '"남편들아 아내 사랑하기를 그리스도께서 교회를 사랑하시고 그 교회를 위하여 자신을 주심 같이 하라" (엡 5:25)',
+        photo: 'data/photos/02-01.jpg'
+      },
+      '02.02': {
+        prayer: '가정에서 제일 깊은 비밀을 공유하고,\n서로의 고민을 나누게 하소서.\n이 세상 누구보다 부부가\n가장 친한 친구가 되게 하시고 한 몸이 되게 하소서.',
+        verse: '"그런즉 이제 둘이 아니요 한 몸이니 그러므로 하나님이 짝지어 주신 것을 사람이 나누지 못할지니라 하시니" (마 19:6)',
+        photo: 'data/photos/02-02.jpg'
+      },
+      '02.03': {
+        prayer: '머리 따로, 몸 따로, 마음 따로 나누어\n가르는 일이 없게 하소서.\n누구보다 서로 불쌍히 여기고,\n누구보다 서로 편들어 주고,\n누구보다 서로 유쾌하게 하소서.',
+        verse: '"이와 같이 우리 많은 사람이 그리스도 안에서 한 몸이 되어 서로 지체가 되었느니라" (롬 12:5)',
+        photo: 'data/photos/02-03.jpg'
+      },
+      '02.04': {
+        prayer: '함께 생각을 나누고, 위로하고,\n누구보다 친하고 즐거운 부부가 되게 하소서.\n나부터 마음을 나누고 소중히 여기기 원합니다.\n기능만 바라보지 말고,\n배우자의 마음을 바라보게 하소서.',
+        verse: '"무화과나무에는 푸른 열매가 익었고 포도나무는 꽃을 피워 향기를 토하는구나 나의 사랑, 나의 어여쁜 자야 일어나서 함께 가자" (아 2:13)',
+        photo: 'data/photos/02-04.jpg'
+      },
+      '02.07': {
+        prayer: '배우자를 환상 속의 사람으로 만들려 하지 말게 하소서.\n포장된 TV 속의 누군가를 꿈꾸며\n답답하는 불행에서 벗어나게 하소서.\n나의 분깃에 기뻐하고 감사하며\n서로의 사랑을 누리게 하소서.',
+        verse: '"사랑은…시기하지 아니하며 사랑은 자랑하지 아니하며 교만하지 아니하며" (고전 13:4)',
+        photo: 'data/photos/02-07.jpg'
+      },
+      '02.08': {
+        prayer: '이 땅에 발을 디디고 현실을 바라보며\n한 걸음, 한 걸음 쌓아 가는 부부 되게 하소서.\n단 하나뿐인 나의 배우자를 예뻐하고 귀히 여기게 하소서.\n나의 가진 것을 소중히 여기며 값지게 대우하는 데서\n행복이 시작됨을 알게 하소서.',
+        verse: '"그는 사랑스러운 암사슴 같고 아름다운 암노루 같으니 너는 그의 품을 항상 족하게 여기며 그의 사랑을 항상 연모하라" (잠 5:19)',
+        photo: 'data/photos/02-08.jpg'
+      },
+      '02.10': {
+        prayer: '상처를 묵상하고 과거를 되새기며\n상대방의 잘못을 증명하기 위해 하루 종일을 보냅니다.\n상대방의 잘못을 증명해 내는 것이\n나의 승리인 양 고민에 빠져 있음을 용서하소서.\n나의 잘못을 증명하는 마음으로 회개하며 나아갑니다.',
+        verse: '"긍휼히 여기는 자는 복이 있나니 그들이 긍휼히 여김을 받을 것이요" (마 5:7)',
+        photo: 'data/photos/02-10.jpg'
+      },
+      '02.11': {
+        prayer: '상대의 잘못을 증명하려는 마음을 멈추고,\n우리 가정에 문제 있음을 인정하게 하소서.\n그리고 이 가정으로 하나님을 초대하게 하소서.\n하나님의 방법으로만\n사람이 고쳐질 수 있음을 고백합니다.',
+        verse: '"그가 그의 말씀을 보내어 그들을 고치시고 위험한 지경에서 건지시는도다" (시 107:20)',
+        photo: 'data/photos/02-11.jpg'
+      },
+      '02.16': {
+        prayer: '때리지 않는다고 아프게 하지 않는 것이 아닙니다.\n말로 낸 상처가 배우자의 생명력을 앗아 갈 수도 있습니다.\n일에 혹사시킴으로 그의 육체를 상하게 할 수 있습니다.\n양같음보다, 돈보다, 도리보다\n배우자가 더 중요함을 잊지 말게 하소서.',
+        verse: '"사랑은…성내지 아니하며 악한 것을 생각하지 아니하며" (고전 13:4-5)',
+        photo: 'data/photos/02-16.jpg'
+      },
+      '02.17': {
+        prayer: '배우자와 건강한 하나 됨을 이루게 하소서.\n구속하는 하나 됨이 아니라,\n자유하나 마음과 삶을 공유하는 하나 됨을 이루게 하소서.\n누군가에게 함몰되는 관계가 아니라,\n서로를 존중하고 바라보는 하나 됨 되길 원합니다.',
+        verse: '"몸 가운데서 분쟁이 없고 오직 여러 지체가 서로 같이 돌보게 하셨느니라" (고전 12:25)',
+        photo: 'data/photos/02-17.jpg'
+      },
+      '02.18': {
+        prayer: '성경적인 하나 됨은 똑같은 생각, 똑같은 행동,\n똑같은 지침을 말하는 것이 아닙니다.\n서로 다르지만 보완하게 하시고,\n서로 달라서 배울 것이 있게 하소서.',
+        verse: '"이제 지체는 많으나 몸은 하나라 눈이 손더러 내가 너를 쓸 데가 없다 하거나 또한 머리가 발더러 내가 너를 쓸 데가 없다 하지 못하리라" (고전 12:20-21)',
+        photo: 'data/photos/02-18.jpg'
+      },
+      '02.19': {
+        prayer: '다름은 하나님의 창조의 가장 첫 원리입니다.\n다르지만 화목하고, 달라서 도움을 받고,\n다르기 때문에 보완할 수 있음에 감사드립니다.\n달라서 사랑했던 것을 기억하게 하소서.',
+        verse: '"그에게서 온 몸이 각 마디를 통하여 도움을 받음으로 연결되고 결합되어 각 지체의 분량대로 역사하여 그 몸을 자라게 하며 사랑 안에서 스스로 세우느니라" (엡 4:16)',
+        photo: 'data/photos/02-19.jpg'
+      },
+      '02.22': {
+        prayer: '배우자를 존중하는 것은\n곧 나를 존중하는 것과 같습니다.\n식성이든, 취향이든, 의견이든, 일의 방식이든\n나무라지 말고 먼저 포용하게 하소서.',
+        verse: '"형제를 사랑하여 서로 우애하고 존경하기를 서로 먼저 하며" (롬 12:10)',
+        photo: 'data/photos/02-22.jpg'
+      },
+      '02.23': {
+        prayer: '주도권 싸움을 하나라 힘은 가졌으나\n사랑을 놓쳐 버리는\n어리석음을 버리게 하소서.\n서로에게 유익한 것, 다투지 않는 것,\n서로 상처받지 않는 선택을 하게 하소서.',
+        verse: '"사랑에는 거짓이 없나니 악을 미워하고 선에 속하라" (롬 12:9)',
+        photo: 'data/photos/02-23.jpg'
+      },
+      '02.24': {
+        prayer: '부부로 살다 보면\n다투고 싸울 일이 너무 많음을 고백합니다.\n그 다툼 속에서 나는 참 온전치 못했음을 회개합니다.\n때로는 상처 주는 게 목적이었던 것을 용서하소서.\n배우자의 잘못을 증명하려 싸웠던 것을 회개합니다.',
+        verse: '"무릇 더러운 말은 너희 입 밖에도 내지 말고…" (엡 4:29)',
+        photo: 'data/photos/02-24.jpg'
+      },
+      '03.03': {
+        prayer: '누가 먼저 들어 주고,\n누가 먼저 용납하느냐는\n누가 어른이나와 같습니다.\n어린아이의 일을 버리고,\n배우자를 향하여 진정 어른의 모습을 갖게 하소서.',
+        verse: '"너희 중에 지혜와 총명이 있는 자가 누구냐 그는 선행으로 말미암아 지혜의 온유함으로 그 행함을 보일지니라" (약 3:13)',
+        photo: 'data/photos/03-03.jpg'
+      },
+      '03.04': {
+        prayer: '배우자와 함께 경제 활동을 할 때에\n주님의 공급하심을 얻게 하소서.\n재물 얻는 능을 허락하여 주소서.\n나의 힘으로, 배우자의 힘으로만은\n불가능함을 고백합니다.',
+        verse: '"네 하나님이 여호와를 기억하라 그가 네게 재물 얻을 능력을 주셨음이라…" (신 8:18)',
+        photo: 'data/photos/03-04.jpg'
+      },
+      '03.05': {
+        prayer: '하나님이 주신 자원들을 관리할 때\n지혜를 주소서.\n이 재물이 나의 것이 아니라,\n하나님께로부터 왔음을 함께 고백하게 하소서.',
+        verse: '"주께서 밭고랑에 물을 넉넉히 대사 그 이랑을 평평하게 하시며 또 단비로 부드럽게 하시고 그 싹에 복을 주시나이다" (시 65:10)',
+        photo: 'data/photos/03-05.jpg'
+      },
+      '03.09': {
+        prayer: '상처를 하루 종일 묵상하고 기억하는 것을 멈추게 하소서.\n그 모든 부정적인 상상은 사실이 아니라,\n사탄의 유혹임을 인정합니다.\n내가 배우자를 얼마나 사랑하는지,\n나에게 얼마나 소중한 존재인지를 바라보게 하소서.',
+        verse: '"내 사랑아 너는 어여쁘고 어여쁘다 네 눈이 비둘기 같구나 나의 사랑하는 자야 너는 어여쁘고 화창하다…" (아 1:15-16)',
+        photo: 'data/photos/03-09.jpg'
+      },
+      '03.10': {
+        prayer: '상처받을 때에 상처를 묵상하지 말고,\n용서의 결단을 하게 하소서.\n내가 하나님께 받은 무한한 용서를 기억하며\n먼저 용서하게 하소서.\n나도 조건 없이 먼저 사랑하게 하소서.',
+        verse: '"그런즉 너희는 차라리 그를 용서하고 위로할 것이니 그가 너무 많은 근심에 잠길까 두려워하노라" (고후 2:7)',
+        photo: 'data/photos/03-10.jpg'
+      },
+      '03.11': {
+        prayer: '일평생의 동반자를\n가장 사랑스러운 마음으로 품어 안게 하소서.\n줄다리기하는 마음을 버리고\n달려가 안아 줄 수 있는 마음을 허락하소서.',
+        verse: '"너희 모든 일을 사랑으로 행하라" (고전 16:14)',
+        photo: 'data/photos/03-11.jpg'
+      },
+      '03.12': {
+        prayer: '하나님의 아름다운 가정을\n이루게 하시니 감사합니다.\n하나님이 주신 이 선물을 잘 가꾸고 다듬어\n소중히 여기게 하소서.',
+        verse: '"내게 줄로 재어 준 구역은 아름다운 곳에 있음이여 나의 기업이 실로 아름답도다" (시 16:6)',
+        photo: 'data/photos/03-12.jpg'
+      },
+      '03.14': {
+        prayer: '잘 안다는 것 때문에\n너무 많은 판단을 하지 않게 하소서.\n정확한 판단을 하기 때문에\n너무 많은 순간 정확한 상처를 주고 있습니다.\n나의 판단이 돕기 위한 도구가 되게 하소서.',
+        verse: '"구부러진 말을 네 입에서 버리며 비뚤어진 말을 네 입술에서 멀리 하라" (잠 4:24)',
+        photo: 'data/photos/03-14.jpg'
+      },
+      '03.15': {
+        prayer: '배우자를 알기 때문에\n그 사람이 상처받는 것을 막아 주는 사람 되기 원합니다.\n검사의 눈이 아니라\n변호사의 눈으로 언제나 바라보게 하소서.',
+        verse: '"내가 알거니와 여호와는 고난 당하는 자를 변호해 주시며 궁핍한 자에게 정의를 베푸시리이다" (시 140:12)',
+        photo: 'data/photos/03-15.jpg'
+      },
+      '03.16': {
+        prayer: '나에게 인생의 동반자를 주셔서\n나의 삶을 함께 나누게 하시니 감사합니다.\n서로를 바라볼 때에 주님의 눈으로 바라보게 하소서.\n서로의 눈 안에 계신 예수님의 형상을 보며\n감격하게 하소서.',
+        verse: '"너의 하나님 여호와가 너의 가운데에 계시니 그는 구원을 베풀실 전능자시라…" (습 3:17)',
+        photo: 'data/photos/03-16.jpg'
+      },
+      '03.17': {
+        prayer: '하나님이 짝 지어 주신 소중한 사람임을\n매일 고백하고 인정하게 하소서.\n나에게 이익이 되는지를 계산하지 않고,\n내가 도움이 되는 사람 되길 원합니다.',
+        verse: '"그 둘이 한 몸이 될지니라 이제 둘이 아니요 한 몸이니 그러므로 하나님이 짝지어 주신 것을 사람이 나누지 못할지니라 하시더라" (막 10:8-9)',
+        photo: 'data/photos/03-17.jpg'
+      },
+      '03.18': {
+        prayer: '나의 짐이 무겁듯이\n그 사람의 짐도 무거움을 볼 수 있게 하소서.\n선뜻 손 내밀어 함께 일어서게 하소서.\n각자의 지고 있는 짐들의 무게가\n서로 나눠 질 때 가벼워짐을 믿습니다.',
+        verse: '"수고하고 무거운 짐 진 자들아 다 내게로 오라 내가 너희를 쉬게 하리라" (마 11:28)',
+        photo: 'data/photos/03-18.jpg'
+      },
+      '03.19': {
+        prayer: '언제나 내가 가장 힘들다는 피해 의식을 버립니다.\n인간의 눈에 볼 수 없는 수많은 어려움들을\n추측하지 말고 나누게 하소서.\n말하고, 나누고, 안아 주고, 이해하고,\n함께하는 부부 되게 하소서.',
+        verse: '"너희가 짐을 서로 지라 그리하여 그리스도의 법을 성취하라" (갈 6:2)',
+        photo: 'data/photos/03-19.jpg'
+      },
+      '03.21': {
+        prayer: '함께 살면서 이상하리만치 분노하는 부부이 있다면,\n이해할 수 없어 상처받는 순간에,\n배우자의 그 마음을 주님께 올려 드립니다.\n그것이 그 사람의 가장 예민한 아픈 점,\n통점임을 깨닫게 하소서.',
+        verse: '"…내가 너의 상처로부터 새 살이 돋아나게 하여 너를 고쳐 주리라" (렘 30:17)',
+        photo: 'data/photos/03-21.jpg'
+      },
+      '03.22': {
+        prayer: '내가 알 수 없는 세월 동안 아파했던 부분을\n보호하게 하소서.\n일부러 상처받으라고 그 부분을 건드리는\n악한 마음을 버리게 하소서.',
+        verse: '"…오직 사랑으로 서로 종 노릇 하라" (갈 5:13)',
+        photo: 'data/photos/03-22.jpg'
+      },
+      '03.23': {
+        prayer: '나에게도 예민한 통점이 있음을 인정합니다.\n오랜 세월 반복된 상처 속에 쌓인\n이 통점들을 주님이 치유하소서.\n상처 위에 상처가 나지 않도록 내가 더 보호하게 하소서.\n그리고 어느 날 치유될 때 하나님을 찬양하게 하소서.',
+        verse: '"내 이름을 경외하는 너희에게는 공의로운 해가 떠올라서 치료하는 광선을 비추리니 너희가 나가서 외양간에서 나온 송아지 같이 뛰리라" (말 4:2)',
+        photo: 'data/photos/03-23.jpg'
+      },
+      '03.24': {
+        prayer: '모든 시간의 주인 되시는 하나님,\n배우자를 만나기 전 모든 과거의 순간에도\n함께하심을 감사드립니다.\n내가 선택한 이 사람의 현재만이 아니라,\n과거도 사랑할 수 있게 하소서.',
+        verse: '"평안의 매는 줄로 성령이 하나 되게 하신 것을 힘써 지키라" (엡 4:3)',
+        photo: 'data/photos/03-24.jpg'
+      },
+      '03.25': {
+        prayer: '나의 배우자의 지금만이 좋아서 결혼한 것이 아니라,\n모든 것이 좋게 하소서.\n지금의 이 사람은 과거의 모든 경험의 결과물입니다.\n때로 아프고, 때로 슬프고, 때로 실수했지만,\n그래서 오늘의 배우자가 존재합니다.',
+        verse: '"내 이름으로 불려지는 모든 자 곧 내가 내 영광을 위하여 창조한 자를 오게 하라 그를 내가 지었고 그를 내가 만들었느니라" (사 43:7)',
+        photo: 'data/photos/03-25.jpg'
+      },
+      '03.26': {
+        prayer: '지금의 위치와 경제력,\n지금의 외모와 실력만을 보지 말게 하소서.\n이 사람의 과거까지 사랑하고 품을 수 있는\n배우자로 서게 하소서.',
+        verse: '"허물을 덮어 주는 자는 사랑을 구하는 자요 그것을 거듭 말하는 자는 친한 벗을 이간하는 자니라" (잠 17:9)',
+        photo: 'data/photos/03-26.jpg'
+      },
+      '03.27': {
+        prayer: '하나님이 나의 모든 과거와 현재와\n앞으로의 죄를 용서하셨듯이\n나도 하나님을 닮아 배우자의 모든 것을\n품어 안을 수 있는 믿음을 허락하소서.\n나의 부족함을 보며 상대의 부족함을 이해하게 하소서.',
+        verse: '"여호와께서 말씀하시되 오라 우리가 서로 변론하자 너희의 죄가 주홍 같을지라도 눈과 같이 희어질 것이요 진홍 같이 붉을지라도 양털 같이 희게 되리라" (사 1:18)',
+        photo: 'data/photos/03-27.jpg'
+      },
+      '03.28': {
+        prayer: '언제나 나를 소중히 여겨 주셔서 구원하신\n주님의 사랑을 찬양합니다.\n모든 것이 전적으로 하나님의 사랑이었습니다.\n그 사랑을 오늘 나에게,\n오늘 배우자에게 허락하소서.',
+        verse: '"주의 얼굴을 주의 종에게 비추시고 주의 사랑하심으로 나를 구원하소서" (시 31:16)',
+        photo: 'data/photos/03-28.jpg'
+      },
+      '03.29': {
+        prayer: '내가 귀한 사람은 아니었지만,\n주님이 나를 귀히 여겨 주셨습니다.\n그 사랑을 힘입어 나의 배우자를 귀히 여기게 하소서.\n그래서 자신이 얼마나 소중한 사람인지를 알고\n그 자존감으로 살게 하소서.',
+        verse: '"…그가 너로 말미암아 기쁨을 이기지 못하시며 너를 잠잠히 사랑하시며 너로 말미암아 즐거이 부르며 기뻐하시리라 하리라" (습 3:17)',
+        photo: 'data/photos/03-29.jpg'
+      },
+      '03.30': {
+        prayer: '하나님이 우리에게 부여하신 신분과 축복은\n무엇으로도 갈음 수 없는 것입니다.\n그 사랑을 받은 사람으로서 내가 가장 사랑하고,\n사랑해야 할 사람을 대하게 하소서.',
+        verse: '"너희는 다시 무서워하는 종의 영을 받지 아니하고 양자의 영을 받았으므로 우리가 아빠 아버지라고 부르짖느니라" (롬 8:15)',
+        photo: 'data/photos/03-30.jpg'
+      },
+      '03.31': {
+        prayer: '나를 귀히 여겨 주신 대로\n나의 배우자를 귀히 여기겠습니다.\n나의 말이 그 사람을 흘대하지 않게 하소서.\n나의 행함이 그 사람을 무시하지 않게 하소서.',
+        verse: '"그리스도께서 너희를 사랑하신 것 같이 너희도 사랑 가운데서 행하라 그는 우리를 위하여 자신을 버리사 향기로운 제물과 희생제물로 하나님께 드리셨느니라" (엡 5:2)',
+        photo: 'data/photos/03-31.jpg'
+      },
+      '04.04': {
+        prayer: '무엇보다 물질을 공급하는 배우자를 향한\n감사의 마음을 갖기 원합니다.\n수고에 대한 감사와 함께 나누는 기쁨을 알게 하소서.\n어떤 것도 당연한 것이 없음을 인정하고 감사하게 하소서.\n하나님께 영광을 올리게 하소서.',
+        verse: '"여호와께서 집을 세우지 아니하시면 세우는 자의 수고가 헛되며…" (시 127:1)',
+        photo: 'data/photos/04-04.jpg'
+      },
+      '04.05': {
+        prayer: '서로의 가정이 연합하여 살아갈 때 벌어지는\n모든 관계를 돌보아 주소서.\n오해를 이해로 바꾸고,\n따뜻한 마음으로 교제를 나누게 하소서.\n부모님과 가족들과의 관계가 화목하게 하소서.',
+        verse: '"만군의 여호와의 말씀에 내가 만일 내 도를 행하며 내 계율을 지키면 내가 내 집을 다스릴 것이요 내 뜰을 지킬 것이며 내가 또 너로 여기 있는 자들 가운데에 왕래하게 하리라" (슥 3:7)',
+        photo: 'data/photos/04-05.jpg'
+      },
+      '04.06': {
+        prayer: '배우자가 맺고 있는 모든 인간관계 속에서\n힘을 얻게 하시고, 기쁨이 되게 하소서.\n만나서 진이 빠지고 의욕을 상실하는 관계가 아니라,\n다시 일어서게 하는 사이 되게 하소서.',
+        verse: '"철이 철을 날카롭게 하는 것 같이 사람이 그의 친구의 얼굴을 빛나게 하느니라" (잠 27:17)',
+        photo: 'data/photos/04-06.jpg'
+      },
+      '04.07': {
+        prayer: '관계의 문제를 잘 풀어 가는 지혜를 허락하소서.\n나의 배우자가 피스 메이커가 되기 원합니다.\n사람을 이해하고 감싸 주며,\n만남의 축복을 만들어 가는 사람 되게 하소서.',
+        verse: '"화평하게 하는 자는 복이 있나니 그들이 하나님의 아들이라 일컬음을 받을 것임이요" (마 5:9)',
+        photo: 'data/photos/04-07.jpg'
+      },
+      '04.11': {
+        prayer: '배우자가 나보다 더 하나님을 뜨겁게 사랑하기 원합니다.\n인생의 가장 큰 원칙에\n하나님을 가장 우선순위로 두는 사람 되게 하소서.\n그래서 이견이 있을 때에도\n하나님의 이름만으로 하나 되게 하소서.',
+        verse: '"너는 마음을 다하고 뜻을 다하고 힘을 다하여 네 하나님 여호와를 사랑하라" (신 6:5)',
+        photo: 'data/photos/04-11.jpg'
+      },
+      '04.12': {
+        prayer: '하나님이 최초로 만드신 공동체인 가정을 허락하신 아버지,\n아버지의 마음에 아름답고 기뻤던 그 가정을\n이루게 하시니 감사합니다.\n부부가 한 몸이 되게 하시고,\n온전히 독립된 가정이 되게 하소서.',
+        verse: '"하나님이 지으신 그 모든 것을 보시니 보시기에 심히 좋았더라…" (창 1:31)',
+        photo: 'data/photos/04-12.jpg'
+      },
+      '04.13': {
+        prayer: '나의 마음에 가정을 소중히 여기게 하시고,\n배우자도 그리하게 하소서.\n내 사랑의 근간이 가정임을 기억하게 하소서.\n가정을 지키는 것은\n하나님의 축복의 선물을 지키는 것임을 믿습니다.',
+        verse: '"누구든지 자기 친족 특히 자기 가족을 돌보지 아니하면 믿음을 배반한 자요 불신자보다 더 악한 자니라" (딤전 5:8)',
+        photo: 'data/photos/04-13.jpg'
+      },
+      '04.14': {
+        prayer: '하나님이 허락하신 배우자와 함께\n이 가정에 씨를 뿌리고 일구게 하소서.\n하나님이 원하시는 아름다운 그림을\n그려 나가게 하소서.',
+        verse: '"네가 네 손이 수고한 대로 먹을 것이라 네가 복되고 형통하리로다 네 집 안방에 있는 네 아내는 결실한 포도나무 같으며 네 식탁에 둘러 앉은 자식들은 어린 감람나무 같으리로다" (시 128:2-3)',
+        photo: 'data/photos/04-14.jpg'
+      },
+      '04.15': {
+        prayer: '나의 욕심으로 꿈꾸는 가정이 아니라,\n하나님의 비전으로 꿈꾸는\n가정 되게 하소서.\n가정의 공동 목표가 늘 하나님 안에 있게 하소서.',
+        verse: '"그 후에 내가 내 영을 만민에게 부어 주리니 너희 자녀들이 장래 일을 말할 것이며 너희 늙은이는 꿈을 꾸며 너희 젊은이는 이상을 볼 것이며" (욜 2:28)',
+        photo: 'data/photos/04-15.jpg'
+      },
+      '04.19': {
+        prayer: '하나님을 의지함으로\n일용할 양식을 주시는 그 은혜를 누리게 하소서.\n조급한 마음을 버리고 늘 주님께 나아가게 하소서.\n나의 마음에 믿음을 채워 넣고\n배우자에게 용기를 주는 자 되게 하소서.',
+        verse: '"여호와여 주의 이름을 아는 자는 주를 의지하오리니 이는 주를 찾는 자들을 버리지 아니하심이니이다" (시 9:10)',
+        photo: 'data/photos/04-19.jpg'
+      },
+      '04.20': {
+        prayer: '혹여 너무 많은 것을 원하느라\n일용할 양식 정도로는 성에 차지 않는지 돌아보게 하소서.\n어려운 순간에도\n차고 넘치는 것을 구하는 욕심을 내려놓고\n주님을 신뢰하게 하소서.',
+        verse: '"네 보물 있는 그 곳에는 네 마음도 있느니라" (마 6:21)',
+        photo: 'data/photos/04-20.jpg'
+      },
+      '04.21': {
+        prayer: '언제나 나의 모든 죄악을\n흰 눈보다 더 희게 하시는 은혜에 감사합니다.\n우리 부부가 하나님 앞에\n날마다 회개하는 자들 되기 원합니다.\n자신의 잘못을 돌아볼 줄 아는 가정 되게 하소서.',
+        verse: '"우슬초로 나를 정결하게 하소서 내게 정하리이다 나의 죄를 씻어 주소서 내가 눈보다 희리이다" (시 51:7)',
+        photo: 'data/photos/04-21.jpg'
+      },
+      '04.22': {
+        prayer: '먼저 서로에게 자신의 잘못을 인정할 줄 아는\n부부 되기 원합니다.\n나의 배우자도 하나님 앞에\n자신의 죄를 회개할 줄 알기 원합니다.',
+        verse: '"하나님께서 구하시는 제사는 상한 심령이라 하나님이여 상하고 통회하는 마음을 주께서 멸시하지 아니하시리이다" (시 51:17)',
+        photo: 'data/photos/04-22.jpg'
+      },
+      '04.24': {
+        prayer: '무엇보다 하나님 앞에서 문제를 해결하는\n부부 되기 원합니다.\n우리 부부를 강력하게 잇는 끈이 하나님이 되게 하소서.\n예수 그리스도의 이름으로\n언제나 하나 되는 부부 되게 하소서.',
+        verse: '"진실로 다시 너희에게 이르노니 너희 중의 두 사람이 땅에서 합심하여 무엇이든지 구하면 하늘에 계신 내 아버지께서 그들을 위하여 이루게 하시리라" (마 18:19)',
+        photo: 'data/photos/04-24.jpg'
+      },
+      '04.25': {
+        prayer: '언제나 우리를 위해 일하시는 아버지,\n하나님이 일하시는 그 마음을 닮아\n우리 부부도 성실하게 하소서.\n일하는 것의 소중함을 잘 알고 실천하기 원합니다.',
+        verse: '"좀더 자자, 좀더 졸자, 손을 모으고 좀더 누워 있자 하면 네 빈궁이 강도 같이 오며 네 곤핍이 군사 같이 이르리라" (잠 6:10-11)',
+        photo: 'data/photos/04-25.jpg'
+      },
+      '04.26': {
+        prayer: '배우자의 일을 위해 기도합니다.\n자신이 좋아하고 잘 감당할 수 있는\n직업과 터전을 허락하소서.\n나 자신보다 나를 더 잘 아시는 하나님이\n배우자의 모든 것을 아심을 믿습니다.',
+        verse: '"우리가 알거니와 하나님을 사랑하는 자 곧 그의 뜻대로 부르심을 입은 자들에게는 모든 것이 합력하여 선을 이루느니라" (롬 8:28)',
+        photo: 'data/photos/04-26.jpg'
+      },
+      '04.27': {
+        prayer: '주님께 배우자를 내어 맡겨 드립니다.\n그 사람의 가는 길을 주님이 인도하소서.\n사회에서 성장할 수 있는 기회를 허락하소서.\n그 모든 선택 가운데\n하나님이 주신 축복된 일을 잘 찾아가게 하소서.',
+        verse: '"인자와 진리가 네게서 떠나지 말게 하고 그것을 네 목에 매며 네 마음판에 새기라 그리하면 네가 하나님과 사람 앞에서 은총과 귀중히 여김을 받으리라" (잠 3:3-4)',
+        photo: 'data/photos/04-27.jpg'
+      },
+      '04.28': {
+        prayer: '일을 통해 보람을 느끼고\n선한 영향력을 발휘하게 하소서.\n하나님의 손안에서\n배우자가 참된 성공의 길을 찾게 하소서.',
+        verse: '"주의 백성을 구원하시며 주의 산업에 복을 주시고 또 그들의 목자가 되시어 영원토록 그들을 인도하소서" (시편 28:9)',
+        photo: 'data/photos/04-28.jpg'
+      },
+      '04.29': {
+        prayer: '나의 잘한 일도, 나의 못한 일도,\n나의 모든 것을 품어 주시니 감사합니다.\n언제나 이해받고, 언제나 사랑받는\n아버지의 자녀 됨에 감사드립니다.\n우리 부부도 서로 이해하기 위해 애쓰게 하소서.',
+        verse: '"그러므로 사랑을 받는 자녀 같이 너희는 하나님을 본받는 자가 되고" (엡 5:1)',
+        photo: 'data/photos/04-29.jpg'
+      },
+      '05.02': {
+        prayer: '사랑하는 배우자에게도 인내와 이해를 허락하소서.\n서로가 결혼 생활을 아름답게 세워 가기 위해\n서로 함께 손을 잡게 하소서.\n한쪽만 노력하는 것이 아니라,\n함께 노력하는 부부 되게 하소서.',
+        verse: '"시와 찬송과 신령한 노래들로 서로 화답하며 너희의 마음으로 주께 노래하며 찬송하며 범사에 우리 주 예수 그리스도의 이름으로 항상 아버지 하나님께 감사하며" (엡 5:19-20)',
+        photo: 'data/photos/05-02.jpg'
+      },
+      '05.03': {
+        prayer: '나를 사랑하시되 끝까지 사랑하시는 아버지,\n사랑해서, 사랑하려고 결혼을 결심했던\n배우자를 위해 기도합니다.\n먼저 내가 배우자를 사랑하되\n끝까지 사랑하게 하소서.',
+        verse: '"유월절 전에 예수께서 자기가 세상을 떠나 아버지께로 돌아가실 때가 이른 줄 아시고 세상에 있는 자기 사람들을 사랑하시되 끝까지 사랑하시니라" (요 13:1)',
+        photo: 'data/photos/05-03.jpg'
+      },
+      '05.04': {
+        prayer: '나에게 해 주는 것을 보고 사랑하는 것이 아니라,\n그냥 사랑하게 하소서.\n나의 배우자에게도 그런 사랑을 허락하소서.\n모든 순간 준 것과 받은 것을\n계산하지 않게 하소서.',
+        verse: '"내 계명은 곧 내가 너희를 사랑한 것 같이 너희도 서로 사랑하라 하는 이것이니라" (요 15:12)',
+        photo: 'data/photos/05-04.jpg'
+      },
+      '05.05': {
+        prayer: '나에게 잘해 주면 사랑하고,\n나에게 못하면 멈추는 사랑이 아니라,\n모든 순간 사랑할 수 있는\n지속적인 사랑을 허락하소서.',
+        verse: '"옛적에 여호와께서 나에게 나타나사 내가 영원한 사랑으로 너를 사랑하기에 인자함으로 너를 이끌었다 하였노라" (렘 31:3)',
+        photo: 'data/photos/05-05.jpg'
+      },
+      '05.06': {
+        prayer: '대접받으려고 결혼한 것이 아니라,\n함께 인생을 살기 위해 결혼한 것입니다.\n서로 도우며, 서로 격려하며,\n서로 믿어 주며, 손잡고 가게 하소서.',
+        verse: '"혹시 그들이 넘어지면 하나가 그 동무를 붙들어 일으키려니와 홀로 있어 넘어지고 붙들어 일으킬 자가 없는 자에게는 화가 있으리라" (전 4:10)',
+        photo: 'data/photos/05-06.jpg'
+      },
+      '05.07': {
+        prayer: '누구의 일방적인 희생을\n요구하지 않게 하소서.\n부부는 누가 업고 가는 것이 아니라,\n동등하게 함께 걸어가는 것임을 알게 하소서.',
+        verse: '"…사랑 안에서 가장 귀히 여기며 너희끼리 화목하라" (살전 5:13)',
+        photo: 'data/photos/05-07.jpg'
+      },
+      '05.09': {
+        prayer: '인생의 어려움을 피할 수는 없을지라도\n그 과정을 통해 아버지와 더 가까워지게 하소서.\n고난의 길을 마치고 나면\n더할 나위 없는 열매를 주실 것을 믿습니다.\n어려움을 지날 때에 이것이 힘이 되게 하소서.',
+        verse: '"다만 이뿐 아니라 우리가 환난 중에도 즐거워하나니 이는 환난은 인내를, 인내는 연단을, 연단은 소망을 이루는 줄 앎이로다" (롬 5:3-4)',
+        photo: 'data/photos/05-09.jpg'
+      },
+      '05.10': {
+        prayer: '보이는 것을 잃을 때에\n보이지 않는 더 소중한 것을 얻게 하소서.\n어려움이 부부 사이를 더욱 견고히 하게 하소서.\n더욱 사랑의 끈으로 묶이게 하소서.\n하나님의 손안에서 우리 부부를 견고하게 하소서.',
+        verse: '"내가 사망의 음침한 골짜기로 다닐지라도 해를 두려워하지 않을 것은 주께서 나와 함께하심이라 주의 지팡이와 막대기가 나를 안위하시나이다" (시 23:4)',
+        photo: 'data/photos/05-10.jpg'
+      },
+      '05.11': {
+        prayer: '예수 그리스도를 보내기까지 하신\n아버지의 사랑은 지극히 큰 것입니다.\n내가 배우자를 어떤 사랑으로 사랑해야 할지요.\n나의 배우자는 나를 어떤 사랑으로 사랑해 줄지요.\n아버지의 사랑을 배우게 하소서.',
+        verse: '"사랑은 오래 참고 사랑은 온유하며…" (고전 13:4)',
+        photo: 'data/photos/05-11.jpg'
+      },
+      '05.12': {
+        prayer: '내가 인내할 수 없을 때,\n배우자가 인내할 수 없을 때\n십자가를 기억하며\n하나님의 마음을 우리의 가슴에 품게 하소서.',
+        verse: '"하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라" (요 3:16)',
+        photo: 'data/photos/05-12.jpg'
+      },
+      '05.13': {
+        prayer: '누군가 우리 부부를 바라볼 때\n십자가의 사랑을 닮았다 말하게 하소서.\n서로를 위해 희생하기를 주저하지 말게 하소서.\n배우자가 잘되는 일에 최선을 다하게 하소서.\n서로 복종하고 서로 사랑하게 하소서.',
+        verse: '"너희 안에 이 마음을 품으라 곧 그리스도 예수의 마음이니…자기를 낮추시고 죽기까지 복종하셨으니 곧 십자가에 죽으심이라" (빌 2:5-8)',
+        photo: 'data/photos/05-13.jpg'
+      },
+      '05.14': {
+        prayer: '세상에 수많은 사람들 중에\n하나밖에 없는 배우자를 허락하시니 감사합니다.\n만나기 전에는 그리 갈망했는데,\n만나고 나서 마음이 느슨해지지 않았는지 돌아봅니다.\n고르고 골라 주신 소중한 사람임을 기억하게 하소서.',
+        verse: '"바위 틈 낭떠러지 은밀한 곳에 있는 나의 비둘기야 내가 네 얼굴을 보게 하라 네 소리를 듣게 하라 네 소리는 부드럽고 네 얼굴은 아름답구나" (아 2:14)',
+        photo: 'data/photos/05-14.jpg'
+      },
+      '05.16': {
+        prayer: '오랜 시간 성장해 오면서 가졌던\n나만의 경험과 표현들을 고집하지 말게 하소서.\n배우자의 마음을 읽고\n진정한 소통을 이루게 하소서.',
+        verse: '"적당한 말로 대답함은 입맞춤과 같으니라" (잠 24:26)',
+        photo: 'data/photos/05-16.jpg'
+      },
+      '05.17': {
+        prayer: '서툴지만 서로의 마음을 표현할 때\n기쁨으로 받아 주게 하소서.\n서로가 말할 때 존중하게 하시고,\n배우자의 말 뒤에 숨어 있는 마음을\n읽어 주게 하소서.',
+        verse: '"주 안에서 항상 기뻐하라 내가 다시 말하노니 기뻐하라" (빌 4:4)',
+        photo: 'data/photos/05-17.jpg'
+      },
+      '05.18': {
+        prayer: '이 세상에서 나를 제일 이해할 수 있는 사람으로\n소중히 여기게 하소서.\n배우자의 마음속에도 나를 이해하고 소통하려는\n애씀이 있게 하소서.',
+        verse: '"사람은 그 입의 대답으로 말미암아 기쁨을 얻나니 때에 맞는 말이 얼마나 아름다운고" (잠 15:23)',
+        photo: 'data/photos/05-18.jpg'
+      },
+      '05.19': {
+        prayer: '우리가 사는 모든 인생 가운데\n가장 선한 길로 인도하심을 감사드립니다.\n우리 부부의 사는 모든 길도\n주님의 손에 있음을 고백합니다.',
+        verse: '"그러나 내가 가는 길을 그가 아시나니 그가 나를 단련하신 후에는 내가 순금 같이 되어 나오리라" (욥 23:10)',
+        photo: 'data/photos/05-19.jpg'
+      },
+      '05.20': {
+        prayer: '사랑하는 배우자가 하나님의 지혜를 닮기 원합니다.\n재테크, 자녀 교육, 성공, 노후 준비보다\n하나님께로부터 온 지혜를 갖기 원합니다.\n이 세상을 살아갈 때 온전히 지혜롭게 하소서.',
+        verse: '"지혜가 제일이니 지혜를 얻으라 네가 얻은 모든 것을 가지고 명철을 얻을지니라 그를 높이라 그리하면 그가 너를 높이 들리라 만일 그를 품으면 그가 너를 영화롭게 하리라" (잠 4:7-8)',
+        photo: 'data/photos/05-20.jpg'
+      },
+      '05.21': {
+        prayer: '나와 배우자의 가는 모든 길을\n주께서 긴밀히 인도하여 주소서.\n세상의 지혜를 구하는 것보다\n더욱 주님의 지혜를 구하게 하소서.',
+        verse: '"지혜를 버리지 말라 그가 너를 보호하리라 그를 사랑하라 그가 너를 지키리라" (잠 4:6)',
+        photo: 'data/photos/05-21.jpg'
+      },
+      '05.26': {
+        prayer: '나의 흥미와 욕망보다\n하나님의 관심에 더 귀 기울이게 하소서.\n배우자의 귀가 언제나 하나님께 열려 있기를 구합니다.\n그 마음이 하나님을 갈망하게 하소서.\n하나님과 동행함이 우리 부부의 소망이 되게 하소서.',
+        verse: '"너희가 즐겨 순종하면 땅의 아름다운 소산을 먹을 것이요" (사 1:19)',
+        photo: 'data/photos/05-26.jpg'
+      },
+      '05.27': {
+        prayer: '하나님은 언제나 나를 믿어 주시고 기대하시는\n사랑의 아버지이십니다.\n나의 나 됨은 하나님의 사랑 때문임을 고백합니다.\n그 사랑을 힘입어 주님 앞에 자신 있게 나아갑니다.\n이 신뢰의 믿음이 우리 부부에게도 있게 하소서.',
+        verse: '"그러나 내가 나 된 것은 하나님의 은혜로 된 것이니…내가 한 것이 아니요 오직 나와 함께 하신 하나님의 은혜로라" (고전 15:10)',
+        photo: 'data/photos/05-27.jpg'
+      },
+      '05.28': {
+        prayer: '이 세상 누구도 믿어 주지 않을 때\n서로 믿을 수 있는 부부 되기 원합니다.\n모든 정황이 그리하다 하더라도\n먼저 믿어 주는 부부 되게 하소서.',
+        verse: '"또 두 사람이 함께 누우면 따뜻하거나니와 한 사람이면 어찌 따뜻하랴" (전 4:11)',
+        photo: 'data/photos/05-28.jpg'
+      },
+      '05.30': {
+        prayer: '가장 내 편이 되어 줄 수 있는 사람,\n가장 아픔을 먼저 말할 사람이 되게 하소서.\n배우자에게 그런 믿음이 있기를 기도합니다.\n그리고 내가 먼저\n그런 사람 되기 위해 애쓰겠습니다.',
+        verse: '"누구든지 자기의 유익을 구하지 말고 남의 유익을 구하라" (고전 10:24)',
+        photo: 'data/photos/05-30.jpg'
+      },
+      '05.31': {
+        prayer: '나의 죄악과 나의 악점과 나의 못남을 아시고도\n주님은 나를 사랑하셨습니다.\n내가 받은 용서만큼 사람을 용서하기 원합니다.\n내가 받은 사랑을 기억하며\n사람을 사랑하기 원합니다.',
+        verse: '"서로 용서하기를 하나님이 그리스도 안에서 너희를 용서하심과 같이 하라" (엡 4:32)',
+        photo: 'data/photos/05-31.jpg'
+      },
+      '06.01': {
+        prayer: '배우자를 만나고, 사랑하고, 살아가면서\n그 사람의 모습 그대로를 사랑하게 하소서.\n시간이 지나가면서\n많은 악점들이 발견될 것입니다.\n그 악점들이 나의 사랑을 막지 못하게 하소서.',
+        verse: '"그러므로 너희는 하나님이 택하사 거룩하고 사랑 받는 자처럼 긍휼과 자비와 겸손과 온유와 오래 참음을 옷 입고" (골 3:12)',
+        photo: 'data/photos/06-01.jpg'
+      },
+      '06.02': {
+        prayer: '배우자의 장점만이 아니라 악점도\n애뜻한 마음으로 품어 주고 사랑하게 하소서.\n지금의 모습 있는 그대로를 위하고\n좋아할 수 있게 도와주소서.',
+        verse: '"새 계명을 너희에게 주노니 서로 사랑하라 내가 너희를 사랑한 것 같이 너희도 서로 사랑하라" (요 13:34)',
+        photo: 'data/photos/06-02.jpg'
+      },
+      '06.03': {
+        prayer: '살면서 비교할 많은 사람들을 만나고,\n부러워할 것들을 만날 것입니다.\n나에게 주신 배우자와 다른 사람을\n비교하지 말게 하소서.\n배우자를 기뻐하며, 만족하며, 감사하며 살게 하소서.',
+        verse: '"기쁜 마음으로 섬기기를 주께 하듯 하고 사람들에게 하듯 하지 말라" (엡 6:7)',
+        photo: 'data/photos/06-03.jpg'
+      },
+      '06.04': {
+        prayer: '우리의 모든 생명과 건강을 주장하시는 아버지,\n하나님의 손안에\n모든 것의 회복이 있음을 믿고 신뢰합니다.\n나에게 선물로 허락하신 배우자의 모든 것\n건강하기를 소망합니다.',
+        verse: '"끝으로 너희가 주 안에서와 그 힘의 능력으로 강건하여지고" (엡 6:10)',
+        photo: 'data/photos/06-04.jpg'
+      },
+      '06.06': {
+        prayer: '배우자의 몸과 마음이,\n하나님을 향한 영혼이 건강하게 하소서.\n그래서 함께 하나님을 찬양하며 기뻐하며 살게 하소서.\n다른 사람을 사랑하기 위해\n나의 몸을 잘 돌볼 수 있는 건실함을 주소서.',
+        verse: '"그의 영광의 풍성함을 따라 그의 성령으로 말미암아 너희 속사람을 능력으로 강건하게 하시오며" (엡 3:16)',
+        photo: 'data/photos/06-06.jpg'
+      },
+      '06.07': {
+        prayer: '하나님이 주신 육체와 정신과 영혼을\n잘 돌보기 위해 노력하는 배우자 되게 하소서.\n그래서 이 주신 모든 시간 속에서\n하루하루를 힘차게 살아가게 하소서.',
+        verse: '"사랑하는 자여 네 영혼이 잘됨 같이 네가 범사에 잘되고 강건하기를 내가 간구하노라" (요삼 1:2)',
+        photo: 'data/photos/06-07.jpg'
+      },
+      '06.08': {
+        prayer: '언제나 우리의 곁에서 한결같이 함께하시는\n아버지의 사랑에 감사드립니다.\n하나님의 사랑은 내가 강할 때보다\n내가 약할 때 더 빛남을 믿습니다.\n우리 부부의 사랑도 이를 닮게 하소서.',
+        verse: '"예수 그리스도는 어제나 오늘이나 영원토록 동일하시니라" (히 13:8)',
+        photo: 'data/photos/06-08.jpg'
+      },
+      '06.09': {
+        prayer: '배우자의 모든 것을 사랑하게 하소서.\n배우자가 나를 필요로 할 때\n언제나 곁에 있을 수 있는 사람 되게 하소서.\n내가 힘들 때에 나의 곁에서 동행해 주는\n배우자 되게 하소서.',
+        verse: '"여호와께서 그들 앞에서 가시며…낮에는 구름 기둥, 밤에는 불 기둥이 백성 앞에서 떠나지 아니하니라" (출 13:21)',
+        photo: 'data/photos/06-09.jpg'
+      },
+      '06.10': {
+        prayer: '좋을 때는 사랑하고 곁에 있어 주면서,\n나쁠 때는 떠나는 사람 되지 말게 하소서.\n가장 어렵고 힘들 때,\n가장 약할 때\n곁에 있는 배우자 되게 하소서.',
+        verse: '"즐거워하는 자들과 함께 즐거워하고 우는 자들과 함께 울라" (롬 12:15)',
+        photo: 'data/photos/06-10.jpg'
+      },
+      '06.11': {
+        prayer: '승리할 때보다 패배할 때 함께하게 하소서.\n건강할 때보다 아플 때 함께하게 하소서.\n즐거울 때보다 슬플 때 함께하게 하소서.\n환영받을 때보다 외로울 때 함께하게 하소서.',
+        verse: '"나에게 이르시기를 내 은혜가 네게 족하다 이는 내 능력이 약한 데서 온전하여짐이라 하신지라…" (고후 12:9)',
+        photo: 'data/photos/06-11.jpg'
+      },
+      '06.13': {
+        prayer: '하나님이 원하시는 길이 있을 때\n배우자가 이에 동의할 수 있기를 원합니다.\n부부가 함께\n믿음의 길을 갈 수 있도록 지켜 주소서.',
+        verse: '"오직 내가 이것을 그들에게 명령하여 이르기를 너희는 내 목소리를 들으라 그리하면 나는 너희 하나님이 되겠고 너희는 내 백성이 되리라…" (렘 7:23)',
+        photo: 'data/photos/06-13.jpg'
+      },
+      '06.14': {
+        prayer: '배우자의 마음에 믿음을 허락하소서.\n하나님을 뜨겁게 사랑하여\n하나님의 뜻을 기뻐하는 사람 되게 하소서.\n나의 삶도 나의 이기심을 따라 사는 것을 멈추고\n주를 보기 원합니다.',
+        verse: '"모든 사람과 더불어 화평함과 거룩함을 따르라 이것이 없이는 아무도 주를 보지 못하리라" (히 12:14)',
+        photo: 'data/photos/06-14.jpg'
+      },
+      '06.15': {
+        prayer: '하나님의 뜻을 따라갈 때\n함께 손잡고 갈 수 있는 부부 되기 원합니다.\n부부가 함께 마음 모아\n아버지의 뜻을 위해 기도하게 하소서.\n진정한 영적 도전 앞에 일치하는 마음 허락하소서.',
+        verse: '"너희는 이 세대를 본받지 말고 오직 마음을 새롭게 함으로 변화를 받아 하나님의 선하시고 기뻐하시고 온전하신 뜻이 무엇인지 분별하도록 하라" (롬 12:2)',
+        photo: 'data/photos/06-15.jpg'
+      },
+      '06.16': {
+        prayer: '배우자는 나와 한 몸임을 고백합니다.\n함께 산다고 한 몸이고 한 마음이 아니라,\n진심으로 그리되게 하소서.\n그래서 항상 내가 가장 먼저 보호할 대상,\n사랑할 대상이 되게 하소서.',
+        verse: '"몸이 하나요 성령도 한 분이시니 이와 같이 너희가 부르심의 한 소망 안에서 부르심을 받았느니라" (엡 4:4)',
+        photo: 'data/photos/06-16.jpg'
+      },
+      '06.17': {
+        prayer: '뒤에서 배우자를 험담하지 않게 하소서.\n배우자가 뒤에서 나를 험담하지 않게 하소서.\n불만이 있다면,\n서로 앉아서 서로의 마음을 나눌 수 있게 하소서.\n열린 마음으로 들어 주기 원합니다.',
+        verse: '"미움을 감추는 자는 거짓된 입술을 가진 자요 중상하는 자는 미련한 자니라 말이 많으면 허물을 면하기 어려우나 그 입술을 제어하는 자는 지혜가 있느니라" (잠 10:18-19)',
+        photo: 'data/photos/06-17.jpg'
+      },
+      '06.18': {
+        prayer: '서로가 들어 주지 않으므로\n다른 사람을 찾아다니지 말게 하소서.\n배우자를 험담하는 것은\n누워서 침 뱉는 것과 동일함을 알게 하소서.',
+        verse: '"누구든지 스스로 경건하다 생각하며 자기 혀를 재갈 물리지 아니하고 자기 마음을 속이면 이 사람의 경건은 헛것이라" (약 1:26)',
+        photo: 'data/photos/06-18.jpg'
+      },
+      '06.20': {
+        prayer: '언제나 나의 부족함을 용납하시는 아버지, 감사합니다.\n사랑하고 감동해서 결혼했지만,\n그 감동이 사라질 때 용납의 마음을 주소서.\n시간이 지나며 일상을 살아갈 때 가슴 떨림은 없지만,\n존재로 감사하게 하소서.',
+        verse: '"그가 우리를 흑암의 권세에서 건져내사 그의 사랑의 아들의 나라로 옮기셨으니 그 아들 안에서 우리가 속량 곧 죄 사함을 얻었도다" (골 1:13-14)',
+        photo: 'data/photos/06-20.jpg'
+      },
+      '06.21': {
+        prayer: '배우자가 언제나 나의 곁에 있음을,\n언제나 나의 고민을 함께 나눔을 감사하게 하소서.\n배우자에게도 같은 마음을 주셔서\n감사를 나누게 하소서.',
+        verse: '"하나님께서 지으신 모든 것이 선하매 감사함으로 받으면 버릴 것이 없나니 하나님의 말씀과 기도로 거룩하여짐이라" (딤전 4:4-5)',
+        photo: 'data/photos/06-21.jpg'
+      },
+      '06.22': {
+        prayer: '우기고 다그쳐 논쟁에서 이기는 것이\n승리가 아님을 알게 하소서.\n들어 주고, 이해하려 노력하고, 받아주는 자가\n참된 승리자입니다.\n우리 부부가 모두 이런 승리자 되게 하소서.',
+        verse: '"오직 성령의 열매는 사랑과 희락과 화평과 오래 참음과 자비와 양선과 충성과 온유와 절제니 이같은 것을 금지할 법이 없느니라" (갈 5:22-23)',
+        photo: 'data/photos/06-22.jpg'
+      },
+      '06.23': {
+        prayer: '먼저 받아주기 위해 애쓰는 부부 되기 원합니다.\n듣리는 말이 다가 아니라,\n그 마음의 간절함을 듣게 하소서.\n그 마음을 바라보고 품어 안을 수 있는\n용납의 마음 허락하소서.',
+        verse: '"주의 종은 마땅히 다투지 아니하고 모든 사람에 대하여 온유하며 가르치기를 잘하며 참으며" (딤후 2:24)',
+        photo: 'data/photos/06-23.jpg'
+      },
+      '06.26': {
+        prayer: '사회에서 높아졌다고\n배우자의 위치가 높아지거나 낮아지지 않게 하소서.\n경제력을 가졌다고 목소리가 커지지 않게 하소서.\n명예와 약간의 권력을 가졌다고\n가정에서도 권력을 행사하지 말게 하소서.',
+        verse: '"너희 중에 누구든지 크고자 하는 자는 너희를 섬기는 자가 되고" (막 10:43)',
+        photo: 'data/photos/06-26.jpg'
+      },
+      '06.27': {
+        prayer: '높으신 하나님이 스스로 낮아져 사랑하심같이\n우리 부부도 높아질수록 섬기고 사랑하게 하소서.\n배우자를 세상의 능력으로\n재단하고 판단하는 것을 멈추게 하소서.\n예수님 따라 존재 자체를 사랑하는 부부 되게 하소서.',
+        verse: '"내가 주와 또는 선생이 되어 너희 발을 씻었으니 너희도 서로 발을 씻어 주는 것이 옳으니라 내가 너희에게 행한 것 같이 너희도 행하게 하려 하여 본을 보였노라" (요 13:14-15)',
+        photo: 'data/photos/06-27.jpg'
+      },
+      '06.28': {
+        prayer: '비록 타락하여 죄 가운데 있지만,\n우리 안에 있는 하나님의 형상을 믿습니다.\n무엇보다 배우자의 아름다움을 보기 원합니다.\n배우자의 눈 안에 있는 예수 그리스도를 보게 하소서.\n모든 순간 그를 궁휼히 여기는 마음을 허락하소서.',
+        verse: '"서로 친절하게 하며 불쌍히 여기며…" (엡 4:32)',
+        photo: 'data/photos/06-28.jpg'
+      },
+      '06.29': {
+        prayer: '만물 중에 가장 귀하고 아름다운 창조물이\n인간임에 감사드립니다.\n내 눈에 보이는 것은 배우자의 단점투성이리라도\n그 안에 내재된 하나님의 형상을\n볼 수 있는 눈을 허락하소서.',
+        verse: '"하나님이 자기 형상 곧 하나님의 형상대로 사람을 창조하시되 남자와 여자를 창조하시고" (창 1:27)',
+        photo: 'data/photos/06-29.jpg'
+      },
+      '06.30': {
+        prayer: '하나님이 아름답다 하시고,\n귀하다 하시는 배우자를\n나도 그리 보게 하소서.\n배우자의 눈에도 내가 그리 보이게 하소서.',
+        verse: '"나의 사랑 너는 어여쁘고 아무 흠이 없구나" (아 4:7)',
+        photo: 'data/photos/06-30.jpg'
+      },
+      '07.01': {
+        prayer: '서로가 서로를\n하나님이 만드신 작품을 바라보는 눈으로\n보게 하소서.\n우리 가정에 하나님이 나라가 임하게 하소서.',
+        verse: '"우리는 그가 만드신 바라 그리스도 예수 안에서 선한 일을 위하여 지으심을 받은 자니…" (엡 2:10)',
+        photo: 'data/photos/07-01.jpg'
+      },
+      '07.02': {
+        prayer: '지금은 평안하지만, 어느 날인가 우리 가정이\n광야의 길을 갈 수 있음을 인정합니다.\n그때에 배우자가 있음으로 힘이 되게 하소서.\n각자의 광야 길을 가야 할 때에\n서로의 든든한 버팀목이 되게 하소서.',
+        verse: '"그의 백성을 인도하여 광야를 통과하게 하신 이에게 감사하라 그 인자하심이 영원함이로다" (시 136:16)',
+        photo: 'data/photos/07-02.jpg'
+      },
+      '07.06': {
+        prayer: '모든 것을 주관하시는 하나님의 주권을 인정합니다.\n만물의 아버지께서\n우리 부부의 아버지이심에 감사를 드립니다.\n나의 사는 사명이 주님의 영광을 위한 것이듯,\n우리 가정이 그렇게 하소서.',
+        verse: '"이 백성은 내가 나를 위하여 지었나니 나를 찬송하게 하려 함이니라" (사 43:21)',
+        photo: 'data/photos/07-06.jpg'
+      },
+      '07.07': {
+        prayer: '배우자의 믿음을 주님 지켜 주소서.\n하나님을 뜨겁게 사랑하는 사람 되게 하소서.\n우리 부부의 사는 모습이 덕이 되기 원합니다.\n고난도 겪어 가고, 다툼도 있겠지만,\n그것을 해결하는 모습은 다르게 하소서.',
+        verse: '"나는 하나님의 집에 있는 푸른 감람나무 같음이여 하나님의 인자하심을 영원히 의지하리로다" (시 52:8)',
+        photo: 'data/photos/07-07.jpg'
+      },
+      '07.08': {
+        prayer: '서로 끌어 대고 남 탓하는 부부가 아니라,\n서로 감싸 주고 나를 돌아보는 부부 되게 하소서.\n자기가 잘났다고 윽박지르는 부부가 아니라,\n서로를 높여 주는 부부 되게 하소서.\n믿는 가정의 모범이 되게 하소서.',
+        verse: '"내가 기도하노라 너희 사랑을 지식과 모든 총명으로 점점 더 풍성하게 하사 너희로 지극히 선한 것을 분별하며 또 진실하여 허물 없이 그리스도의 날까지 이르고" (빌 1:9-10)',
+        photo: 'data/photos/07-08.jpg'
+      },
+      '07.09': {
+        prayer: '문제를 해결해 가는 방법이\n성경의 말씀대로이길 원합니다.\n하나님이 사랑하시는 방식으로\n서로를 품어 주고 사랑하기 원합니다.\n그래서 주님만이 드러나시는 가정 되게 하소서.',
+        verse: '"그런즉 너희가 먹든지 마시든지 무엇을 하든지 다 하나님의 영광을 위하여 하라" (고전 10:31)',
+        photo: 'data/photos/07-09.jpg'
+      },
+      '07.11': {
+        prayer: '능력의 아버지가 나의 아버지이시니\n나의 부족함은 하등 문제 되지 않습니다.\n배우자의 악점을 바라볼 때 넉넉한 마음 허락하소서.\n하나님의 능력이 우리 가정에 있는데\n부족할 것이 무엇이 있겠습니까.',
+        verse: '"그러나 이 모든 일에 우리를 사랑하시는 이로 말미암아 우리가 넉넉히 이기느니라" (롬 8:37)',
+        photo: 'data/photos/07-11.jpg'
+      },
+      '07.12': {
+        prayer: '배우자에게 보이는 악점이\n내가 볼 때만 악점일 수도 있음을 알게 하소서.\n누군가에게는 그 악점이\n장점으로 보일 수도 있음을 깨닫고 감사하게 하소서.\n배우자의 모든 것을 감사함으로 받게 하소서.',
+        verse: '"아무 일에든지 다툼이나 허영으로 하지 말고 오직 겸손한 마음으로 각각 자기보다 남을 낫게 여기고" (빌 2:3)',
+        photo: 'data/photos/07-12.jpg'
+      },
+      '07.13': {
+        prayer: '인간은 모두 자신이 가지지 못한 것에 대한\n부러움이 있음을 인정하게 하소서.\n단점이 많은 배우자도 누군가에게는\n이상형일 수 있음을 알고 감사하게 하소서.\n장점을 더 크게 보고 감사하는 마음을 허락하소서.',
+        verse: '"네 이웃의 집을 탐내지 말라 네 이웃의 아내나 그의 남종이나 그의 여종이나 그의 소나 그의 나귀 무엇이든지 네 이웃의 소유를 탐내지 말라" (출 20:17)',
+        photo: 'data/photos/07-13.jpg'
+      },
+      '07.14': {
+        prayer: '귀한 배우자를 허락해 주심에 감사드립니다.\n일평생 부부의 연을 맺고 살게 하셨으니\n귀히 여기고 섬기겠습니다.\n섬김을 받으려는 마음보다\n섬기려는 마음으로 서로를 대하게 하소서.',
+        verse: '"인자가 온 것은 섬김을 받으려 함이 아니라 도리어 섬기려 하고 자기 목숨을 많은 사람의 대속물로 주려 함이니라" (마 20:28)',
+        photo: 'data/photos/07-14.jpg'
+      },
+      '07.20': {
+        prayer: '부부가 서로를 향해 자신의 생각을 고집하기 전에\n기도하게 하소서.\n내 생각이 늘 맞을 것이란 전제 자체를 내려놓습니다.\n하나님의 뜻을 구하는 열린 마음으로\n대화하게 하소서.',
+        verse: '"소망 중에 즐거워하며 환난 중에 참으며 기도에 항상 힘쓰며" (롬 12:12)',
+        photo: 'data/photos/07-20.jpg'
+      },
+      '07.21': {
+        prayer: '무엇이 맞나를 고르는 일보다\n싸우고 있는 자신의 모습을 바라보게 하소서.\n고집은 언제나 다툼을 불러옴을 알고\n서로의 마음을 바라보는 궁휼의 마음을 주소서.',
+        verse: '"무엇보다도 뜨겁게 서로 사랑할지니 사랑은 허다한 죄를 덮느니라" (벧전 4:8)',
+        photo: 'data/photos/07-21.jpg'
+      },
+      '07.22': {
+        prayer: '우리의 삶의 모든 굴곡을 지켜보시고\n때마다 시마다 도우신 하나님 아버지,\n나의 배우자의 삶에도 그 모든 굴곡을 지키시고\n그 눈을 떼지 말아 주소서.',
+        verse: '"내게 능력 주시는 자 안에서 내가 모든 것을 할 수 있느니라" (빌 4:13)',
+        photo: 'data/photos/07-22.jpg'
+      },
+      '07.25': {
+        prayer: '우리 부부가 가벼이 흔날리는 겨와 같지 않고\n바위처럼, 나무처럼 지키는 사랑 되게 하소서.\n하나님이 힘 주소서.\n서로를 묶는 든든한 성령의 끈으로\n하나 되게 하소서.',
+        verse: '"주는 한결같으시고 주의 연대는 무궁하리이다 주의 종들의 자손은 항상 안전히 거주하고 그의 후손은 주 앞에 굳게 서리이다 하였도다" (시 102:27-28)',
+        photo: 'data/photos/07-25.jpg'
+      },
+      '07.26': {
+        prayer: '재 대신 화관을 씌우시고,\n슬픔 대신 기쁨을 주시는 아버지를 찬양합니다.\n우리의 환경을 넘어서는 기쁨을 허락하소서.\n서로에게 기쁨을 주는 사람 되기 원합니다.',
+        verse: '"무릇 시온에서 슬퍼하는 자에게 화관을 주어 그 재를 대신하며 기쁨의 기름으로 그 슬픔을 대신하며 찬송의 옷으로 그 근심을 대신하시고…" (사 61:3)',
+        photo: 'data/photos/07-26.jpg'
+      },
+      '07.27': {
+        prayer: '웃음을 잃은 배우자에게 그 손을 잡아\n아직 실망하지 않아도 된다 말하게 하소서.\n하나님이 계시니 기뻐해도 된다 말해 주게 하소서.\n나의 배우자가 하나님으로 인해\n기뻐할 수 있는 사람 되게 하소서.',
+        verse: '"끝으로 나의 형제들아 주 안에서 기뻐하라…" (빌 3:1)',
+        photo: 'data/photos/07-27.jpg'
+      },
+      '07.28': {
+        prayer: '서로가 만나 얼굴을 바라볼 때\n미소를 지어 줄 수 있는 부부 되게 하소서.\n지친 어깨를 다독여\n힘내게 하는 부부 되게 하소서.',
+        verse: '"그의 영광의 힘을 따라 모든 능력으로 능하게 하시며 기쁨으로 모든 견딤과 오래 참음에 이르게 하시고" (골 1:11)',
+        photo: 'data/photos/07-28.jpg'
+      },
+      '07.29': {
+        prayer: '누구랄 것도 없이 배우자를 향하여\n먼저 웃어 주는 부부 되게 하소서.\n서로의 한숨을 바꿔 미소로 만드는 배우자 되게 하소서.\n함께 있음으로 다시 일어설 수 있는\n우리가 되게 하소서.',
+        verse: '"주께서 나의 슬픔이 변하여 내게 춤이 되게 하시며 나의 베옷을 벗기고 기쁨으로 띠 띠우셨나이다" (시 30:11)',
+        photo: 'data/photos/07-29.jpg'
+      },
+      '08.01': {
+        prayer: '때로는 각자의 짐을 지고\n홀로 건듯이 버텨야 하는 순간이 옵니다.\n함께 짐을 저 줄 수 없는 상황이 될 때에\n포기하지 말게 하소서.',
+        verse: '"우리가 선을 행하되 낙심하지 말지니 포기하지 아니하면 때가 이르매 거두리라" (갈 6:9)',
+        photo: 'data/photos/08-01.jpg'
+      },
+      '08.02': {
+        prayer: '질병으로 배우자 중 한 사람이 누워 있을 때,\n혹 멀리 떨어져 지내야 하는 긴 시간이 있더라도,\n마음에 병이 들어 짐을 함께 질 수 없을 때라도\n홀로 건듯이 버틸 수 있는 힘을 주소서.',
+        verse: '"사랑은 언제까지나 떨어지지 아니하되…" (고전 13:8)',
+        photo: 'data/photos/08-02.jpg'
+      },
+      '08.03': {
+        prayer: '어느 때에는 내가, 어느 때에는 배우자가\n조금 더 짐을 질 수 있음을 인정합니다.\n서로가 그렇게 짐을 져 주면서\n면 인생길의 동반자가 되는 법을 배우게 하소서.',
+        verse: '"인내를 온전히 이루라 이는 너희로 온전하고 구비하여 조금도 부족함이 없게 하려 함이라" (약 1:4)',
+        photo: 'data/photos/08-03.jpg'
+      },
+      '08.04': {
+        prayer: '사랑하는 배우자를 주셔서\n혼자가 아니라 함께 걸어가게 하시니 감사합니다.\n나의 하나님 여호와께서 유일한 참 신이심을\n우리 부부가 함께 고백하게 하소서.\n우리 가정 모든 사람이 예수를 주로 고백하기 원합니다.',
+        verse: '"이르되 주 예수를 믿으라 그리하면 너와 네 집이 구원을 받으리라 하고" (행 16:31)',
+        photo: 'data/photos/08-04.jpg'
+      },
+      '08.08': {
+        prayer: '어제까지의 배우자로서 부족했던 나의 모습을 회개합니다.\n내가 알고 지었던 죄들도 있고,\n모르고 지었던 죄들도 있습니다.\n합당치 못했던 모든 죄악을\n예수 그리스도의 보혈로 씻어 주소서.',
+        verse: '"다시 우리를 불쌍히 여기셔서 우리의 죄악을 발로 밟으시고 우리의 모든 죄를 깊은 바다에 던지시리이다" (미 7:19)',
+        photo: 'data/photos/08-08.jpg'
+      },
+      '08.09': {
+        prayer: '배우자의 꿈을 존중하며, 나의 꿈을 실현해 가는\n건강한 부부 되기 원합니다.\n그러나 각자의 꿈만이 아니라,\n믿음으로 하나 된 공통의 꿈을 꾸기 원합니다.\n한 가정으로 아름다운 하나의 꿈을 갖게 하소서.',
+        verse: '"보라 형제가 연합하여 동거함이 어찌 그리 선하고 아름다운고…헐몬의 이슬이 시온의 산들에 내림 같도다 거기서 여호와께서 복을 명령하셨나니 곧 영생이로다" (시 133:1-3)',
+        photo: 'data/photos/08-09.jpg'
+      },
+      '08.10': {
+        prayer: '선한 영향력을 끼칠 수 있는\n아름다운 꿈을 만들게 하소서.\n하나님의 뜻 안에서 서로가 격려하며, 도우며,\n키워 가는 좋은 씨앗이 되기 원합니다.',
+        verse: '"여호와를 의뢰하고 선을 행하라 땅에 머무는 동안 그의 성실을 먹을거리로 삼을지어다" (시 37:3)',
+        photo: 'data/photos/08-10.jpg'
+      },
+      '08.11': {
+        prayer: '선한 것을 향한 마음을 허락하소서.\n다른 사람을 향한 돕는 마음을 허락하소서.\n하나님이 품게 하시는 꿈을 발견하고\n함께 기도하고 나아가는 부부 되게 하소서.',
+        verse: '"또 약속하신 이는 미쁘시니 우리가 믿는 도리의 소망을 움직이지 말며 굳게 잡고 서로 돌아보아 사랑과 선행을 격려하며" (히 10:23-24)',
+        photo: 'data/photos/08-11.jpg'
+      },
+      '08.12': {
+        prayer: '하나님이 사랑하시는 배우자의 영혼 가운데\n언제나 함께하심을 감사드립니다.\n내가 알지 못하는 순간에도\n하나님은 배우자를 지키고 계심을 믿습니다.\n하나님 앞에 신실한 믿음의 사람 되게 하여 주소서.',
+        verse: '"지존자여 십현금과 비파와 수금으로 여호와께 감사하며 주의 이름을 찬양하고 아침마다 주의 인자하심을 알리며 밤마다 주의 성실하심을 베풂이 좋으니이다" (시 92:1-3)',
+        photo: 'data/photos/08-12.jpg'
+      },
+      '08.13': {
+        prayer: '무엇보다 배우자의 믿음을 위해 기도합니다.\n여호수아와 갈렙처럼\n환경을 넘어서서는 하나님을 바라보는 믿음을 허락하소서.\n하나님을 향한 견고한 믿음으로\n눈에 보이는 것에 흔들리지 않게 하소서.',
+        verse: '"…그들은 우리의 먹이라 그들의 보호자는 그들에게서 떠났고 여호와는 우리와 함께하시느니라 그들을 두려워하지 말라 하나" (민 14:9)',
+        photo: 'data/photos/08-13.jpg'
+      },
+      '08.18': {
+        prayer: '귀한 배우자를 만나 함께하게 하시니 감사합니다.\n결혼 생활을 통해 하나님의 사랑을 배우게 하소서.\n배우자를 통해 나보다 더 넓은 사랑을\n경험하기를 원합니다.\n아버지의 마음을 닮아 가길 원합니다.',
+        verse: '"이제 인내와 위로의 하나님이 너희로 그리스도 예수를 본받아 서로 뜻이 같게 하여 주사" (롬 15:5)',
+        photo: 'data/photos/08-18.jpg'
+      },
+      '08.19': {
+        prayer: '결혼 생활이 환상만으로 유지될 수 없음을 압니다.\n환상을 꿈꾸며 기대하는 결혼 생활이 아니라,\n현실의 기쁨을 누리는 생활 되게 하소서.\n각자의 환상을 가지고 결혼했다 하더라도,\n서로의 필요를 바라보게 하소서.',
+        verse: '"한마음과 한 입으로 하나님 곧 우리 주 예수 그리스도의 아버지께 영광을 돌리게 하려 하노라" (롬 15:6)',
+        photo: 'data/photos/08-19.jpg'
+      },
+      '08.22': {
+        prayer: '신혼 시절의 설렘은 금방 끝나 버리고,\n무덤덤하게 매일을 맞고 있습니다.\n배우자에 대한 설렘이 사라진다 해도\n함께 하루를 시작한다는 설렘이 있게 하소서.\n배우자의 하루와 나의 하루를 기대하게 하소서.',
+        verse: '"소망의 하나님이 모든 기쁨과 평강을 믿음 안에서 너희에게 충만하게 하사 성령의 능력으로 소망이 넘치게 하시기를 원하노라" (롬 15:13)',
+        photo: 'data/photos/08-22.jpg'
+      },
+      '08.23': {
+        prayer: '축복의 말로, 상쾌한 인사의 말로\n하루를 시작하기 원합니다.\n나의 “굿모닝”이라는 인사말이\n배우자의 마음을 즐겁게 하게 하소서.\n배우자의 따뜻한 포옹이 하루를 살아갈 힘을 주게 하소서.',
+        verse: '"너희는 사랑의 입맞춤으로 서로 문안하라…" (벧전 5:14)',
+        photo: 'data/photos/08-23.jpg'
+      },
+      '08.24': {
+        prayer: '하루를 격려하며 시작하는 부부 되기 원합니다.\n나로부터 먼저 시작하여 이 가정이\n아침이면 모두가 웃으며 시작하는\n가정 되게 하소서.',
+        verse: '"우리 주 예수 그리스도의 은혜가 너희에게 있을지어다" (살전 5:28)',
+        photo: 'data/photos/08-24.jpg'
+      },
+      '08.25': {
+        prayer: '찌푸렸던 어제의 모든 근심을 내려놓고\n다시 시간을 주신 아버지 앞에 시작하게 하소서.\n아침마다 하나님의 시간으로 다시 들어가\n소망을 품는 부부 되게 하소서.',
+        verse: '"근심이 사람의 마음에 있으면 그것으로 번뇌하게 되나 선한 말은 그것을 즐겁게 하느니라" (잠 12:25)',
+        photo: 'data/photos/08-25.jpg'
+      },
+      '08.26': {
+        prayer: '인생을 살면서 좋은 일도 많지만,\n어려운 일도 많음을 고백합니다.\n피하고 싶은 일들을 피하지 못하여\n고난을 당할 때에 우리 부부를 돌아보소서.\n장애물에 걸려 넘어져 있을 때에 일으켜 세워 주소서.',
+        verse: '"의인은 고난이 많으나 여호와께서 그의 모든 고난에서 건지시는도다 그의 모든 뼈를 보호하심이여 그 중에서 하나도 꺾이지 아니하도다" (시 34:19-20)',
+        photo: 'data/photos/08-26.jpg'
+      },
+      '08.29': {
+        prayer: '일평생 지속되는 고통은 없습니다.\n고통은 끝이 있기 마련이며,\n주님과 견디는 이 시간은\n지나갈 것입니다.',
+        verse: '"사람이 감당할 시험 밖에는 너희가 당한 것이 없나니…시험 당할 즈음에 또한 피할 길을 내사 너희로 능히 감당하게 하시느니라" (고전 10:13)',
+        photo: 'data/photos/08-29.jpg'
+      },
+      '08.30': {
+        prayer: '어려움이 배우자를 더 성숙하게 만들 것을 믿습니다.\n고난의 길이 나를 더 견고하게 만들 줄 믿습니다.\n하나님의 손을 잡고 이 광야의 길을 지나가게 하소서.\n하나님과 셋이 지나는 이 길 안에서\n우리 부부가 더 단단해지게 하소서.',
+        verse: '"또 주께서 주의 구원하는 방패를 내게 주시며 주의 오른손이 나를 붙들고 주의 온유함이 나를 크게 하셨나이다 내 걸음을 넓게 하셨고 나를 실족하지 않게 하셨나이다" (시 18:35-36)',
+        photo: 'data/photos/08-30.jpg'
+      },
+      '08.31': {
+        prayer: '주님이 허락하신 시간을 아끼기 원합니다.\n주신 시간 안에 기뻐하고, 감사하고, 성실하고,\n가치 있는 일에 관심을 갖게 하소서.\n배우자와 싸우는 시간이\n얼마나 아까운 시간인지 알게 하소서.',
+        verse: '"세월을 아끼라 때가 악하니라" (엡 5:16)',
+        photo: 'data/photos/08-31.jpg'
+      },
+      '09.01': {
+        prayer: '미워하고, 나쁜 의도를 상상하고, 침묵하며\n불만을 토로하는 시간들을 없에게 하소서.\n바뀌지도 않을 일에 불평과 불만을 토하고,\n반복적으로 험담하는 일을 멈추게 하소서.\n사랑하기에도 모자라는 시간입니다.',
+        verse: '"두루 다니며 험담하는 자는 남의 비밀을 누설하나 마음이 신실한 자는 그런 것을 숨기느니라" (잠 11:13)',
+        photo: 'data/photos/09-01.jpg'
+      },
+      '09.02': {
+        prayer: '사랑하기까지가 너무 멀다면\n듣게 하시고,\n이해하게 하시고,\n공존하게 하소서.',
+        verse: '"그런즉 너희가 어떻게 행할지를 자세히 주의하여 지혜 없는 자 같이 하지 말고 오직 지혜 있는 자 같이 하여" (엡 5:15)',
+        photo: 'data/photos/09-02.jpg'
+      },
+      '09.05': {
+        prayer: '서로를 이용하려 하지 않고,\n서로를 위해 주게 하소서.\n더 사랑하고 덜 사랑함도 없이,\n서로에게 좋은 사람이 되게 하소서.',
+        verse: '"그러나 너희도 각각 자기의 아내 사랑하기를 자신 같이 하고 아내도 자기 남편을 존경하라" (엡 5:33)',
+        photo: 'data/photos/09-05.jpg'
+      },
+      '09.06': {
+        prayer: '서로 아껴다 여기지 않고 주게 하소서.\n배우자를 위하는 것이\n곧 나를 위하는 것임을\n서로가 알게 하소서.',
+        verse: '"그리스도를 경외함으로 피차 복종하라" (엡 5:21)',
+        photo: 'data/photos/09-06.jpg'
+      },
+      '09.07': {
+        prayer: '나는 위험한지도 모르고 지났던 많은 일들 속에\n하나님의 도우심이 있었음을 고백합니다.\n눈동자와 같이 나를 살피시고, 인도하시고,\n지키심에 감사와 찬양을 드립니다.\n하나님의 손을 붙들고 동행하는 부부 되게 하소서.',
+        verse: '"두려워하지 말라 내가 너와 함께 함이라 놀라지 말라 나는 네 하나님이 됨이라 내가 너를 굳세게 하리라 참으로 너를 도와 주리라 참으로 나의 의로운 오른손으로 너를 붙들리라" (사 41:10)',
+        photo: 'data/photos/09-07.jpg'
+      },
+      '09.08': {
+        prayer: '배우자의 하나님이 그 사람의 파수꾼 되어 주소서.\n그의 영적인 안전과\n육체적인, 정신적인 위험으로부터 지켜 주소서.\n그래서 하나님 앞에 든든히 서는 신앙인 되게 하소서.',
+        verse: '"여호와가 너를 항상 인도하여 메마른 곳에서도 네 영혼을 만족하게 하며 네 뼈를 견고하게 하리니 너는 물 댄 동산 같겠고 물이 끊어지지 아니하는 샘 같을 것이라" (사 58:11)',
+        photo: 'data/photos/09-08.jpg'
+      },
+      '09.09': {
+        prayer: '하나님만이 가장 든든한\n이 가정의 울타리가 되어 주심을 믿습니다.\n영적인 적들의 손에서 우리를 지켜 주소서.\n우리 부부가 깨어서 기도하길 원합니다.\n신앙이 나태해 울타리가 무너지는 일이 없게 하소서.',
+        verse: '"여호와는 나의 반석이시요 나의 요새시요 나를 건지시는 이시요 나의 하나님이시요…" (시 18:2)',
+        photo: 'data/photos/09-09.jpg'
+      },
+      '09.10': {
+        prayer: '이 세상의 모든 것을 창조하신 아버지,\n사랑하는 배우자를 만드셔서\n이렇게 동행하게 하시니 감사합니다.\n나의 배우자는\n하나님의 아름다운 작품임을 인정합니다.',
+        verse: '"그가 그 피조물 중에 우리로 한 첫 열매가 되게 하시려고 자기의 뜻을 따라 진리의 말씀으로 우리를 낳으셨느니라" (약 1:18)',
+        photo: 'data/photos/09-10.jpg'
+      },
+      '09.13': {
+        prayer: '서로가 달라서, 서로의 장단점이 때로는 반대여서\n보완하고 채워 갈 수 있습니다.\n하나님의 그 섭리를 이해하고 감사하게 하소서.\n왜 이렇게 다르냐고 불평하기보다,\n달라서 배울 수 있는 많은 것이 있음을 감사하게 하소서.',
+        verse: '"여호와께서 온갖 것을 그 쓰임에 적당하게 지으셨나니…" (잠 16:4)',
+        photo: 'data/photos/09-13.jpg'
+      },
+      '09.14': {
+        prayer: '우리의 건강하고 행복한 삶을 원하시는 아버지,\n하나님이 주신 인생을 값지고 건강하게,\n활력 있고 아름답게 살게 하소서.\n사랑하는 배우자와 함께 건강한 삶을 살기 원합니다.\n우리 부부에게 건강을 허락하여 주소서.',
+        verse: '"내 영혼아 여호와를 송축하며 그의 모든 은택을 잊지 말지어다 그가 네 모든 죄악을 사하시며 네 모든 병을 고치시며" (시 103:2-3)',
+        photo: 'data/photos/09-14.jpg'
+      },
+      '09.15': {
+        prayer: '배우자에게 건전한 취미와 운동이 일상이 되기 원합니다.\n서로 존중하고 함께 할 수 있는\n취미를 발견하게 하소서.\n이런 여가의 삶이 부부에게 꼭 필요하다는 것을\n배우자도 이해하게 하소서.',
+        verse: '"날마다 마음을 같이하여 성전에 모이기를 힘쓰고 집에서 떡을 떼며 기쁨과 순전한 마음으로 음식을 먹고 하나님을 찬미하며 또 온 백성에게 칭송을 받으니…" (행 2:46-47)',
+        photo: 'data/photos/09-15.jpg'
+      },
+      '09.16': {
+        prayer: '서로가 함께 격려하며 즐겁게 누릴 수 있는\n취미와 운동을 갖게 하소서.\n한 사람이 즐거하는 시간에\n한 사람은 고독한 시간을 보내지 않게 하소서.',
+        verse: '"형제들아 우리가 너희를 위하여 항상 하나님께 감사할지니 이것이 당연함은 너희의 믿음이 더욱 자라고 너희가 다 각기 서로 사랑함이 풍성함이니" (살후 1:3)',
+        photo: 'data/photos/09-16.jpg'
+      },
+      '09.17': {
+        prayer: '일상을 살면서 즐거운 대회를 나누기 원합니다.\n일에 대한 이야기만이 아니라,\n삶을 풍요롭게 누리는 이야기를 나누게 하소서.\n시간이 가면서 무덤덤해지지 않도록\n서로 노력하는 부부 되게 하소서.',
+        verse: '"그뿐 아니라 이제 우리로 화목하게 하신 우리 주 예수 그리스도로 말미암아 하나님 안에서 또한 즐거워하느니라" (롬 5:11)',
+        photo: 'data/photos/09-17.jpg'
+      },
+      '09.18': {
+        prayer: '우리를 창조하시고 생육하고 번성하라 하신 아버지,\n주님이 처음 만드신 공동체인\n부부 공동체를 이루게 하시니 감사합니다.\n한 몸이 되어 하나님의 뜻을 이루며\n아버지의 기뻐하시는 가정이 되게 하소서.',
+        verse: '"…생육하고 번성하여 땅에 충만하라, 땅을 정복하라, 바다의 물고기와 하늘의 새와 땅에 움직이는 모든 생물을 다스리라 하시니라" (창 1:28)',
+        photo: 'data/photos/09-18.jpg'
+      },
+      '09.19': {
+        prayer: '하나님의 크신 계획 안에\n우리 부부의 삶이 이루어지기를 원합니다.\n아버지께서 친히 우리 부부를 인도하여 주소서.\n하나님이 허락하신 자녀를 향한\n아름다운 소망도 함께 꿈꾸기 원합니다.',
+        verse: '"네 길을 여호와께 맡기라 그를 의지하면 그가 이루시고" (시 37:5)',
+        photo: 'data/photos/09-19.jpg'
+      },
+      '09.20': {
+        prayer: '배우자에게 자녀가 나의 소유가 아니며,\n하나님의 것임을 인정하게 하소서.\n하나님이 맡기신 귀한 선물임을 알게 하소서.\n자녀에 대한 다른 생각 때문에 다투지 않게 하소서.\n함께 상의하고, 무엇보다 함께 기도하기 원합니다.',
+        verse: '"보라 자식들은 여호와의 기업이요 태의 열매는 그의 상급이로다" (시 127:3)',
+        photo: 'data/photos/09-20.jpg'
+      },
+      '09.24': {
+        prayer: '서로가 신실하게 하소서.\n좋을 때 사랑하고, 싫을 때 미워하면\n절대로 신실할 수 없습니다.\n사랑할 만할 때 사랑하겠다고 하면\n우리의 사랑은 너무 짧을 것입니다.',
+        verse: '"아버지 하나님과 주 예수 그리스도로부터 평안과 믿음을 겸한 사랑이 형제들에게 있을지어다" (엡 6:23)',
+        photo: 'data/photos/09-24.jpg'
+      },
+      '09.25': {
+        prayer: '좋을 때에도, 싫을 때에도,\n도움이 될 때에도, 도움이 되지 않을 때에도\n나를 위해 줄 때에도,\n내가 더 위해 주어야 할 때에도\n사랑하게 하소서.',
+        verse: '"우리 주 예수 그리스도를 변함 없이 사랑하는 모든 자에게 은혜가 있을지어다" (엡 6:24)',
+        photo: 'data/photos/09-25.jpg'
+      },
+      '09.26': {
+        prayer: '배우자가 사회적으로 성공할 때에도,\n세상에서 실패할 때에도,\n힘들고 어려울 때,\n밉고 버겨울 때도 사랑하기 원합니다.',
+        verse: '"내 형제들아 너희가 여러 가지 시험을 당하거든 온전히 기쁘게 여기라 이는 너희 믿음의 시련이 인내를 만들어 내는 줄 너희가 앎이라" (약 1:2-3)',
+        photo: 'data/photos/09-26.jpg'
+      },
+      '09.27': {
+        prayer: '배우자에게 기대하기보다\n내가 먼저 사랑하게 하소서.\n하나님이 우리를 먼저 사랑하셨던 것처럼,\n나도 그렇게 신실하게 사랑하게 하소서.',
+        verse: '"이는 때때 하나님을 본 사람이 없으되 만일 우리가 서로 사랑하면 하나님이 우리 안에 거하시고 그의 사랑이 우리 안에 온전히 이루어지느니라" (요일 4:12)',
+        photo: 'data/photos/09-27.jpg'
+      },
+      '09.28': {
+        prayer: '때로 사랑하는 것에 실패하겠지만,\n그래도 포기하지 않고\n도전하는 부부 되게 하소서.',
+        verse: '"그는 넘어지나 아주 엎드러지지 아니함은 여호와께서 그의 손으로 붙드심이로다" (시 37:24)',
+        photo: 'data/photos/09-28.jpg'
+      },
+      '09.29': {
+        prayer: '하나님이 주시는 복만이\n우리의 삶을 진정으로 풍성하게 함을 믿습니다.\n사랑하는 배우자의 삶이\n아버지께서 주시는 복으로 가득하길 기도합니다.\n복의 근원이신 아버지께 복받는 존재가 되게 하소서.',
+        verse: '"이스라엘을 지키시는 이는 졸지도 아니하시고 주무시도 아니하시리로다…낮의 해가 너를 상하게 하지 아니하며 밤의 달도 너를 해치지 아니하리로다" (시 121:4-6)',
+        photo: 'data/photos/09-29.jpg'
+      },
+      '09.30': {
+        prayer: '배우자가 악한 자의 꾀임에 넘어가지 않게 하소서.\n하나님 앞에서 악한 것을 구별할 줄 알게 하소서.\n가지 말아야 할 자리에 가지 않게 하소서.\n보지 말아야 할 것을 보지 않게 하소서.\n하나님의 선한 것을 보고 행하게 하소서.',
+        verse: '"악은 어떤 모양이라도 버리라" (살전 5:22)',
+        photo: 'data/photos/09-30.jpg'
+      },
+      '10.01': {
+        prayer: '우리 부부 덕분에 많은 사람들이\n힘과 위로를 얻는 선함을 갖게 하소서.\n사람들이 우리 부부의 얼굴에서\n아버지의 사랑을 발견하게 하소서.\n하나님의 복 안에 기쁨으로 머무는 부부 되게 하소서.',
+        verse: '"복 있는 사람은 악인들의 꾀를 따르지 아니하며 죄인들의 길에 서지 아니하며 오만한 자들의 자리에 앉지 아니하고 오직 여호와의 율법을 즐거워하여 그의 율법을 주야로 묵상하는도다" (시 1:1-2)',
+        photo: 'data/photos/10-01.jpg'
+      },
+      '10.02': {
+        prayer: '서로 전혀 다른 삶을 살던 사람이 만나\n부부가 되게 하신 은혜 감사합니다.\n이렇게 다른 사람들이 만나서 부부가 되고\n가정이 됨이 기적임을 고백합니다.\n이 기적이 이루어질 때 평화로운 화합을 허락하소서.',
+        verse: '"오직 위로부터 난 지혜는 첫째 성결하고 다음에 화평하고 관용하고 양순하며 긍휼과 선한 열매가 가득하고 편견과 거짓이 없나니" (약 3:17)',
+        photo: 'data/photos/10-02.jpg'
+      },
+      '10.03': {
+        prayer: '배우자가 자라 온 가정의 배경과 문화를\n존중하기 원합니다.\n서로의 원가족을 존중하는 마음을 허락하소서.\n달라서 때로는 번거로운 일이 생기더라도\n서로가 찌증 내지 않고 흔쾌히 응하게 하소서.',
+        verse: '"화평하게 하는 자들은 화평으로 심어 의의 열매를 거두느니라" (약 3:18)',
+        photo: 'data/photos/10-03.jpg'
+      },
+      '10.04': {
+        prayer: '배우자의 오늘은\n배우자의 과거의 삶이 모여 이룬 것이니\n과거도 소중합니다.\n서로의 부모님과 가정을 존중함으로\n배우자에 대한 예의를 갖추게 하소서.',
+        verse: '"그러므로 무엇이든지 남에게 대접을 받고자 하는 대로 너희도 남을 대접하라 이것이 율법이요 선지자니라" (마 7:12)',
+        photo: 'data/photos/10-04.jpg'
+      },
+      '10.05': {
+        prayer: '어린 시절부터 지금까지 단 한순간도\n나를 놓치지 않고 보고 계심에 감사합니다.\n사랑하는 배우자의 삶도 하나님의 도우심으로\n여기까지 왔음에 감사를 드립니다.\n우리 부부의 삶이 이제 함께 성장하게 하소서.',
+        verse: '"온갖 좋은 은사와 온전한 선물이 다 위로부터 빛들의 아버지께로부터 내려오나니 그는 변함도 없으시고 회전하는 그림자도 없으시니라" (약 1:17)',
+        photo: 'data/photos/10-05.jpg'
+      },
+      '10.06': {
+        prayer: '부부로 살다 보면 한 사람은 끊임없이 성장하는데,\n한쪽이 그렇지 못할 때가 있습니다.\n함께 손을 잡고 뒤쳐져 있는 배우자를 도와\n성장의 길로 가게 하소서.\n부부는 한 몸이니 손을 놓지 말게 하소서.',
+        verse: '"나의 사랑하는 자가 내게 말하여 이르기를 나의 사랑, 내 어여쁜 자야 일어나서 함께 가자" (아 2:10)',
+        photo: 'data/photos/10-06.jpg'
+      },
+      '10.07': {
+        prayer: '이인삼각 경기를 하듯이\n다리를 묶고 함께 달리는 것이 부부의 삶입니다.\n한 사람이 넘어지면 결국 나도 넘어집니다.\n배우자를 돕는 것이 나를 돕는 것임을 알고\n사랑으로 안고 달리게 하소서.',
+        verse: '"한 사람이면 패하겠거니와 두 사람이면 맞설 수 있나니 세 겹 줄은 쉽게 끊어지지 아니하느니라" (전 4:12)',
+        photo: 'data/photos/10-07.jpg'
+      },
+      '10.08': {
+        prayer: '부부가 서로 좋은 의사소통의 방법을 갖도록\n노력하기 원합니다.\n상대를 배려한 방식의 소통을 하게 하소서.\n자신의 생각과 감정을\n명확하지만 따뜻하게 표현하는 능력을 주소서.',
+        verse: '"여호와여 내 입에 파수꾼을 세우시고 내 입술의 문을 지키소서" (시 141:3)',
+        photo: 'data/photos/10-08.jpg'
+      },
+      '10.09': {
+        prayer: '배우자의 언어를 주님이 붙들어 주소서.\n사람을 세우고 존중하며,\n선명하고 따뜻하게 말하는 사람 되게 하소서.\n마음과 감정을 잘 표현할 줄 아는 사람이 되게 하소서.\n부부의 언어가 일평생 아름답게 하소서.',
+        verse: '"선한 말은 꿀송이 같아서 마음에 달고 뼈에 양약이 되느니라" (잠 16:24)',
+        photo: 'data/photos/10-09.jpg'
+      },
+      '10.10': {
+        prayer: '배우자가 걱정과 스트레스로 고통스러워할 때에\n그것을 다스리는 힘을 주소서.\n미움과 분노의 풍랑이 몰아칠 때에\n주님 앞에 나아가는 법을 알게 하소서.',
+        verse: '"근신하라 깨어라 너희 대적 마귀가 우는 사자 같이 두루 다니며 삼킬 자를 찾나니 너희는 믿음을 굳건하게 하여 그를 대적하라…" (벧전 5:8-9)',
+        photo: 'data/photos/10-10.jpg'
+      },
+      '10.13': {
+        prayer: '배우자에게 올바른 결정을 내리는 지혜를 허락하소서.\n하나님의 지혜를 힘입어,\n아버지의 말씀을 기준 삼아 살게 하소서.\n그래서 자신의 경험에 근거한 지혜가 아니라,\n아버지의 지혜로 판단하게 하소서.',
+        verse: '"너희 중에 누구든지 지혜가 부족하거든 모든 사람에게 후히 주시고 꾸짖지 아니하시는 하나님께 구하라 그리하면 주시리라" (약 1:5)',
+        photo: 'data/photos/10-13.jpg'
+      },
+      '10.14': {
+        prayer: '위기의 때에 아버지, 도와주소서.\n미래를 보시는 하나님의 안목으로\n배우자의 결정을 도와주소서.\n어려운 선택을 앞두고 있을 때에 주님, 함께하소서.\n무엇이 하나님의 뜻에 맞는지를 살피게 하소서.',
+        verse: '"하나님이여 나를 살피사 내 마음을 아시며 나를 시험하사 내 뜻을 아옵소서" (시 139:23)',
+        photo: 'data/photos/10-14.jpg'
+      },
+      '10.19': {
+        prayer: '주님이 허락하신 배우자와 함께\n일평생 깊은 친밀감을 갖기 원합니다.\n서로가 하나 됨을 위해 일평생 노력하게 하소서.\n서로가 가장 강력한 한 팀이 되게 하소서.',
+        verse: '"여호와의 친밀하심이 그를 경외하는 자들에게 있음이여 그의 언약을 그들에게 보이시리로다" (시 25:14)',
+        photo: 'data/photos/10-19.jpg'
+      },
+      '10.20': {
+        prayer: '우리 부부를 한 팀으로, 동반자로 허락하셨으니\n잘 가꾸어 나가게 하소서.\n서로의 친밀감을 매일매일 깊이 쌓아 가게 하소서.\n누구보다 강한 결속력으로\n인생의 길을 함께 손잡고 헤쳐 나가게 하소서.',
+        verse: '"…내가 젊어서 취한 아내를 즐거워하리라 그는 사랑스러운 암사슴 같고 아름다운 암노루 같으니 너는 그의 품을 항상 족하게 여기며 그의 사랑을 항상 연모하라" (잠 5:18-19)',
+        photo: 'data/photos/10-20.jpg'
+      },
+      '10.21': {
+        prayer: '말씀에 기록된 대로 부모를 떠나\n배우자와 한 몸을 이루게 하소서.\n부부 모두 육체적으로, 정신적으로\n온전한 독립된 성인으로 서게 하소서.',
+        verse: '"이러므로 남자가 부모를 떠나 그의 아내와 합하여 둘이 한 몸을 이룰지로다" (창 2:24)',
+        photo: 'data/photos/10-21.jpg'
+      },
+      '10.22': {
+        prayer: '부부 관계로 인해 어려움이 없기를 기도합니다.\n일평생 배우자와만 육체적인 관계를 갖게 하소서.\n하나님이 주신 우물 이외의 것을 탐하지 말게 하소서.\n그러기 위해 서로의 기대를\n즐거운 마음으로 채울 수 있게 하소서.',
+        verse: '"너는 네 우물에서 물을 마시며 네 샘에서 흐르는 물을 마시라" (잠 5:15)',
+        photo: 'data/photos/10-22.jpg'
+      },
+      '10.24': {
+        prayer: '언제나 악한 자들을 돌아보시는 아버지, 감사합니다.\n하나님의 마음을 닮아 서로에게 너그럽기 원합니다.\n가난한 자, 악한 자에게만 너그러운 것이 아니라,\n배우자에게도 너그럽게 하소서.\n기꺼이 자신을 희생하는 마음으로 배려하게 하소서.',
+        verse: '"너희 관용을 모든 사람에게 알게 하라 주께서 가까우시니라" (빌 4:5)',
+        photo: 'data/photos/10-24.jpg'
+      },
+      '10.25': {
+        prayer: '가족에게서 이웃에게로,\n세상을 향하여 자비의 마음을 품기 원합니다.\n하나님의 사랑이 가득 차고 넘치르게 하소서.\n크신 아버지의 사랑으로 말미암아\n넉넉해지는 부부 되기 원합니다.',
+        verse: '"온 율법은 네 이웃 사랑하기를 네 자신 같이 하라 하신 한 말씀에서 이루어졌나니" (갈 5:14)',
+        photo: 'data/photos/10-25.jpg'
+      },
+      '10.26': {
+        prayer: '이 세상의 모든 유혹으로부터\n사랑하는 배우자를 보호하여 주소서.\n너무 달콤한 모습으로 다가올 때에\n하나님과 사탄의 것을 분별할 수 있게 하소서.',
+        verse: '"너희는 유혹의 욕심을 따라 썩어져 가는 구습을 따르는 옛 사람을 벗어 버리고 오직 너희의 심령이 새롭게 되어…새 사람을 입으라" (엡 4:22-24)',
+        photo: 'data/photos/10-26.jpg'
+      },
+      '10.27': {
+        prayer: '배우자를 예수 그리스도의 보혈로\n날마다 씻기시고 정결하게 하소서.\n하나님의 천군 천사가 둘러싸고\n모든 위험으로부터 보호하소서.\n죄와 싸우게 하시고, 예수의 이름으로 승리하게 하소서.',
+        verse: '"여호와여 주는 의인에게 복을 주시고 방패로 함 같이 은혜로 그를 호위하시리이다" (시 5:12)',
+        photo: 'data/photos/10-27.jpg'
+      },
+      '10.28': {
+        prayer: '서로가 배우자를 위해 날마다 기도하게 하소서.\n육체적 타락의 유혹, 물질을 숭배하는 유혹,\n악의 길로 빠지는 유혹에서 건지소서.\n주님을 버리고 우상을 섬기는 유혹과\n세상의 교훈을 최고로 두는 유혹을 이기게 하소서.',
+        verse: '"그러므로 땅에 있는 지체를 죽이라 곧 음란과 부정과 사욕과 악한 정욕과 탐심이니 탐심은 우상 숭배니라" (골 3:5)',
+        photo: 'data/photos/10-28.jpg'
+      },
+      '11.03': {
+        prayer: '자녀를 낳고 가족이 점점 커져 갈 때마다\n모든 관계를 사랑하는 배우자 되게 하소서.\n자신의 가족만이 아니라\n서로의 모든 가족 관계를 존중하게 하소서.',
+        verse: '"우리는 형제를 사랑함으로 사망에서 옮겨 생명으로 들어간 줄을 알거니와 사랑하지 아니하는 자는 사망에 머물러 있느니라" (요일 3:14)',
+        photo: 'data/photos/11-03.jpg'
+      },
+      '11.04': {
+        prayer: '나의 가족이 대접받기 원하는 마음으로\n배우자의 가족을 대하게 하소서.\n서로가 이기심을 내려놓고\n그 배경을 이해하고 감싸 주는 마음 허락하소서.\n양가의 넓은 친지 관계 속에서도 평안을 누리기 원합니다.',
+        verse: '"또 이르시되 너희가 무엇을 듣는가 스스로 삼가라 너희의 헤아리는 그 헤아림으로 너희가 헤아림을 받을 것이며 더 받으리니" (막 4:24)',
+        photo: 'data/photos/11-04.jpg'
+      },
+      '11.05': {
+        prayer: '나뭇잎 하나도 동일하지 않고 다르게 창조하신\n아버지의 섭리를 믿습니다.\n다름이 아버지의 뜻이라면, 부부가 다른 것도\n주님 안에서 아름다움임을 믿습니다.\n이 다름이 우리 부부에게도 감사거리가 되게 하소서.',
+        verse: '"그의 심자가의 피로 화평을 이루사 만물 곧 땅에 있는 것들이나 하늘에 있는 것들이 그로 말미암아 자기와 화목하게 되기를 기뻐하심이라" (골 1:20)',
+        photo: 'data/photos/11-05.jpg'
+      },
+      '11.07': {
+        prayer: '때로는 감정의 사랑으로,\n때로는 책임지는 이성의 사랑으로 사랑하게 하소서.\n어렵고 사랑하기 어려울 때는\n포기하지 않고 기다리는 믿음의 사랑 갖게 하소서.',
+        verse: '"사랑하는 자들아 너희는 너희의 지극히 거룩한 믿음 위에 자신을 세우며 성령으로 기도하며 하나님의 사랑 안에서 자신을 지키며…" (유 1:20-21)',
+        photo: 'data/photos/11-07.jpg'
+      },
+      '11.08': {
+        prayer: '사랑하는 배우자에게 회복력을 허락하소서.\n지치고 힘들 때에 자고 나면\n즐겁게 일어나는 회복의 힘을 주소서.\n어려움을 만날 때에 포기하고 싶은 마음을 털어 버리고\n금방 소망을 갖게 하소서.',
+        verse: '"아침에 주의 인자하심이 우리를 만족하게 하사 우리를 일생 동안 즐겁고 기쁘게 하소서" (시 90:14)',
+        photo: 'data/photos/11-08.jpg'
+      },
+      '11.09': {
+        prayer: '배우자가 마음에 상처를 받았을 때\n하나님 앞에 기도하면 곧 치유되게 하소서.\n영적으로 소진되었을 때\n주님 앞에 곧 회복되는 회복력을 주소서.',
+        verse: '"그리하면 네 빛이 새벽 같이 비칠 것이며 네 치유가 급속할 것이며 네 공의가 네 앞에 행하고 여호와의 영광이 네 뒤에 호위하리니" (사 58:8)',
+        photo: 'data/photos/11-09.jpg'
+      },
+      '11.10': {
+        prayer: '우리 부부가 좌절 앞에\n무너져 버리지 않게 하소서.\n함께 기도하고 주님 앞에 나아가며,\n날마다 찬양하고\n말씀으로 채우는 삶 되게 하소서.',
+        verse: '"여호와는 나의 힘이요 노래시며 나의 구원이시로다 그는 나의 하나님이시니 내가 그를 찬송할 것이요 내 아버지의 하나님이시니 내가 그를 높이리로다" (출 15:2)',
+        photo: 'data/photos/11-10.jpg'
+      },
+      '11.11': {
+        prayer: '실패를 두려워하지 않을 것은\n모든 회복이 주님 안에 있기 때문입니다.\n그 믿음이 우리 부부를\n언제나 생동감 있는 삶으로 인도하게 하소서.\n오늘도 주님의 품 안에서 쉼과 회복을 얻습니다.',
+        verse: '"그는 목자 같이 양 떼를 먹이시며 어린 양을 그 팔로 모아 품에 안으시며 젖먹이는 암컷들을 온순히 인도하시리로다" (사 40:11)',
+        photo: 'data/photos/11-11.jpg'
+      },
+      '11.16': {
+        prayer: '아버지께서 허락하신 배우자와 가정을 인해 감사합니다.\n하지만 때로 힘들고 버거워질 때가 있습니다.\n나의 부족함과 왜곡됨 때문에 오는 불화를 용서하소서.\n작은 일에 과하게 반응하여 일을 그르쳤다면\n다시 화해할 용기를 주소서.',
+        verse: '"공의와 인자를 따라 구하는 자는 생명과 공의와 영광을 얻느니라" (잠 21:21)',
+        photo: 'data/photos/11-16.jpg'
+      },
+      '11.17': {
+        prayer: '내 생각에, 내 기준에, 내 상식에\n맞지 않는 것을 볼 때 화가 납니다.\n그러나 그 모든 기준은 ‘나’라는 것임을 잊지 않게 하소서.\n하나님 보실 때가 아니라,\n내가 볼 때 화가 나는 것이라면 다시 돌아보게 하소서.',
+        verse: '"여호와여 주는 의로우시고 주의 판단은 옳으니이다" (시 119:137)',
+        photo: 'data/photos/11-17.jpg'
+      },
+      '11.18': {
+        prayer: '아무리 화가 나고 불만스럽다 하더라도\n배우자의 험담은 하나님께만 하게 하소서.\n하나님 앞에서 험담이 기도로 바뀌는 경험을 하게 하소서.\n하나님이 조정해 주시는 올바른 기준으로\n다시 사랑하는 눈을 갖게 하소서.',
+        verse: '"내 영혼이 살기에 곤비하니 내 불평을 토로하고 내 마음이 괴로운 대로 말하리라" (욥 10:1)',
+        photo: 'data/photos/11-18.jpg'
+      },
+      '11.19': {
+        prayer: '하나님의 일하심 안에는\n언제나 온전한 아름다움이 있음을 믿습니다.\n히물며 하나님이 만드신 이 부부의 관계에는\n얼마나 기쁨이 있겠습니까.\n이 결혼 생활의 기쁨과 행복을 온전히 누리게 하소서.',
+        verse: '"범사에 헤어려 좋은 것을 취하고" (살전 5:21)',
+        photo: 'data/photos/11-19.jpg'
+      },
+      '11.20': {
+        prayer: '결혼 생활에도 아름다움이 있다는 기대를\n버리지 말게 하소서.\n포도원을 망가뜨리는 것은 짐입자가 있어서만이 아닙니다.\n배우자를 방치하고, 관계를 방치하면서\n아름다운 포도원을 기대하지 말게 하소서.',
+        verse: '"우리를 위하여 여우 곧 포도원을 허는 작은 여우를 잡으라…" (아 2:15)',
+        photo: 'data/photos/11-20.jpg'
+      },
+      '11.21': {
+        prayer: '관계를 만들어 가고, 따뜻한 환경을 만들고,\n마음을 표현하며 다가가게 하소서.\n부부가 함께 결혼 생활의 기쁨을 만들어 가기 위해\n애쓰고 노력하게 하소서.\n함께 결혼 생활을 통해 성취감과 만족감을 얻게 하소서.',
+        verse: '"네 마음의 소원대로 허락하시고 네 모든 계획을 이루어 주시기를 원하노라" (시 20:4)',
+        photo: 'data/photos/11-21.jpg'
+      },
+      '11.22': {
+        prayer: '이 세상을 만드시고 우리로 세상 가운데\n빛과 소금이 되기를 원하심을 믿습니다.\n하나님이 만드신 세상에서\n온전한 역할을 감당하는 배우자 되게 하소서.\n건강한 인간관계를 잘 맺어 가기 원합니다.',
+        verse: '"너희는 세상의 빛이라 산 위에 있는 동네가 숨겨지지 못할 것이요 사람이 등불을 켜서 말 아래에 두지 아니하고 등경 위에 두나니 이러므로 집 안 모든 사람에게 비치느니라" (마 5:14-15)',
+        photo: 'data/photos/11-22.jpg'
+      },
+      '11.23': {
+        prayer: '배우자의 우정과 사회적 관계를 인정하는 마음을 주소서.\n그리고 그 관계들이 가정을 방해하지 않는\n건강한 관계가 되게 도와주소서.\n모든 것의 정도를 지키며\n삶을 풍요롭게 만드는 관계를 세워 가기 원합니다.',
+        verse: '"소금은 좋은 것이로되 만일 소금이 그 맛을 잃으면 무엇으로 이를 짜게 하리요 너희 속에 소금을 두고 서로 화목하라 하시니라" (막 9:50)',
+        photo: 'data/photos/11-23.jpg'
+      },
+      '11.24': {
+        prayer: '하나님의 손안에\n모든 평안이 있음을 믿고 감사드립니다.\n배우자를 위해 기도하며 모든 염려를 내려놓습니다.\n우리의 마음속에 있는 모든 불안을\n주님 앞에 내어놓습니다.',
+        verse: '"그러므로 염려하여 이르기를 무엇을 먹을까 무엇을 마실까 무엇을 입을까 하지 말라…너희 하늘 아버지께서 이 모든 것이 너희에게 있어야 할 줄을 아시느니라" (마 6:31-32)',
+        photo: 'data/photos/11-24.jpg'
+      },
+      '11.25': {
+        prayer: '미래의 불안함을 상상하며 얼마나 많은 염려를 하는지요.\n미래의 염려를 다 던져 버리게 하소서.\n그리고 주어진 오늘을 힘차게 살게 하소서.\n배우자의 하루가, 오늘이, 현재가\n풍성함으로 가득하길 기도합니다.',
+        verse: '"너희 중에 누가 염려함으로 그 키를 한 자라도 더할 수 있겠느냐…내일 일을 위하여 염려하지 말라 내일 일은 내일이 염려할 것이요 한 날의 괴로움은 그날로 족하니라" (마 6:27, 34)',
+        photo: 'data/photos/11-25.jpg'
+      },
+      '11.26': {
+        prayer: '우리 부부의 미래가 하나님의 손에 있음을 선포하고\n자유를 얻기 원합니다.\n하나님께 우리의 미래는 달려 있습니다.\n그래서 오늘 희망으로 가득 찰 수 있습니다.',
+        verse: '"그런즉 너희는 먼저 그의 나라와 그의 의를 구하라 그리하면 이 모든 것을 너희에게 더하시리라" (마 6:33)',
+        photo: 'data/photos/11-26.jpg'
+      },
+      '11.28': {
+        prayer: '아버지께서 선물로 주신 웃음을\n잃어버리지 않게 하소서.\n많이 웃고, 서로 웃어 주는\n즐거운 부부 되게 하소서.',
+        verse: '"그 때에 우리 입에는 웃음이 가득하고 우리 혀에는 찬양이 찼었도다…" (시 126:2)',
+        photo: 'data/photos/11-28.jpg'
+      },
+      '11.29': {
+        prayer: '기쁜 일을 뿐 듣 기뻐할 줄 알게 하소서.\n웃긴 일을 크게 웃을 수 있는 마음 허락하소서.\n행복함을 온몸으로 표현할 수 있는\n부부 되게 하소서.',
+        verse: '"여호와께서 우리를 위하여 큰 일을 행하셨으니 우리는 기쁘도다" (시 126:3)',
+        photo: 'data/photos/11-29.jpg'
+      },
+      '11.30': {
+        prayer: '서로의 대화에서\n좋은 의도를 발견할 수 있게 도와주소서.\n서로 신실하게 사랑하고 있음을 믿게 하소서.\n그래서 의견이 엇갈릴 때에도\n서로에게 상처를 주지 않게 하소서.',
+        verse: '"사랑은 이웃에게 악을 행하지 아니하나니 그러므로 사랑은 율법의 완성이니라" (롬 13:10)',
+        photo: 'data/photos/11-30.jpg'
+      },
+      '12.01': {
+        prayer: '칭찬하면 교만해지고,\n조언하면 열등감에 빠지는 반복에서\n벗어나게 하소서.\n칭찬하면 감사하고,\n조언하면 지혜로워지게 하소서.',
+        verse: '"훈계 받기를 싫어하는 자는 자기의 영혼을 경히 여김이라 견책을 달게 받는 자는 지식을 얻느니라" (잠 15:32)',
+        photo: 'data/photos/12-01.jpg'
+      },
+      '12.02': {
+        prayer: '우리 부부의 마음에 교만함이 아니라,\n높은 자존감이 자리 잡게 하소서.\n열등감이 아니라, 겸손함을 가지게 하소서.\n그래서 칭찬도, 충고도 몸에 좋은 양약처럼\n우리를 살리는 것이 되게 하소서.',
+        verse: '"스스로 지혜롭게 여기지 말지며 여호와를 경외하며 악을 떠날지며 이것이 네 몸에 양약이 되어 네 골수를 윤택하게 하리라" (잠 3:7-8)',
+        photo: 'data/photos/12-02.jpg'
+      },
+      '12.05': {
+        prayer: '이기적이지 않게 하소서.\n상대는 받지 않았는데\n나는 주었다 주장하지 않게 하소서.\n배우자의 기쁨이 무엇인지를 아주 작은 것이라도\n살펴보는 사랑을 갖게 하소서.',
+        verse: '"피차 사랑의 빚 외에는 아무에게든지 아무 빚도 지지 말라 남을 사랑하는 자는 율법을 다 이루었느니라" (롬 13:8)',
+        photo: 'data/photos/12-05.jpg'
+      },
+      '12.06': {
+        prayer: '나의 선택과 주장과 방식을 돌아봅니다.\n나를 중심으로 하였던 것들을 내려놓고,\n주님의 방식을 따라가기 원합니다.\n언제나 하나님의 사랑을 빗대어\n나의 사랑을 세워 가게 하소서.',
+        verse: '"주라 그리하면 너희에게 줄 것이니 곧 후히 되어 누르고 흔들어 넘치도록 하여 너희에게 안겨 주리라…" (눅 6:38)',
+        photo: 'data/photos/12-06.jpg'
+      },
+      '12.07': {
+        prayer: '주님을 닮아 사랑하고\n그 사랑을 실천하는 부부 되기 원합니다.\n성의 없는 고백이 아니라, 깊요한 질문이 아니라,\n“사랑해?” 묻고 “사랑해” 대답하는 방식을 벗어나\n진실된 마음을 전하게 하소서.',
+        verse: '"여호와여 주의 장막에 머무를 자 누구오며 주의 성산에 사는 자 누구오니이까…정직하게 행하며 공의를 실천하며 그의 마음은 진실을 말하며" (시 15:1-2)',
+        photo: 'data/photos/12-07.jpg'
+      },
+      '12.08': {
+        prayer: '누군가는 도움을 통해,\n누군가는 칭찬을 통해 사랑을 확인합니다.\n누군가는 따뜻한 포옹으로,\n누군가는 함께함으로 사랑을 확인합니다.\n배우자가 기대하는 방식으로 사랑을 표현하게 하소서.',
+        verse: '"우리가 이 계명을 주께 받았나니 하나님을 사랑하는 자는 또한 그 형제를 사랑할지니라" (요일 4:21)',
+        photo: 'data/photos/12-08.jpg'
+      }
     }
   }
 ];
