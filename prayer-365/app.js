@@ -1669,7 +1669,8 @@
       '<section class="wsec"><h4>⭕ 아직 안 읽은 사람 <span>' + nread.length + '</span></h4>' + chips(nread) + '</section>' +
       '<section class="wsec"><h4>🚪 그날 입장한 사람 <span>' + visit.length + '</span></h4>' + rows(visit) + '</section>' +
       '<section class="wsec"><h4>💤 아직 입장하지 않은 사람 <span>' + nvisit.length + '</span></h4>' + chips(nvisit) + '</section>' +
-      '<p class="wNote">입장은 앱을 열어 이 날(또는 오늘) 화면을 본 순간에 기록됩니다.</p>' +
+      '<p class="wNote">입장은 앱을 열어 이 날(또는 오늘) 화면을 본 순간에 기록됩니다.<br>' +
+      '사람별 읽음 기록은 이 기능이 들어온 뒤부터 쌓입니다 — 그 전의 읽음 표시는 달력의 ✓로만 남아 있습니다.</p>' +
       '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button>' +
       '<button class="btn line" type="button" id="whoRefresh">새로 고침</button></div>';
 
