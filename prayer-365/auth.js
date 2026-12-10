@@ -86,9 +86,12 @@
   function enter(acct) {
     S.setSession(acct);
     hideLogin();
+    /* 들어오면 올해(26년) 화면에서 시작합니다 — 지난번에 보던 해가 내년이어도 */
+    if (S.setYear) S.setYear(S.today().y, true);
     /* 이 이름이 마지막으로 보던 날로 — 다른 사람이 보던 날이 아니라 */
     var last = (S.state.settings.lastDayBy || {})[acct.id];
     try { S.go('read', { mmdd: last || S.today().mmdd }); } catch (e) { }
+    if (S.recordVisitToday) S.recordVisitToday();
     S.renderAll();
     if (window.P365Sync) window.P365Sync.soon(50);
     S.toast(acct.name + '님, 반갑습니다.');

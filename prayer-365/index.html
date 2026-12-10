@@ -66,6 +66,11 @@
     </div>
   </div>
 
+  <!-- ══════════ 연도 (26년 · 27년) ══════════ -->
+  <div class="yearbar" id="yearBar" role="tablist" aria-label="연도 선택">
+    <span class="ylab">연도</span>
+  </div>
+
   <main id="main">
 
     <!-- ══════════ 보기 1 · 오늘의 기도 (책 한 장) ══════════ -->
@@ -105,6 +110,14 @@
 
         <!-- book photo / attached photos -->
         <div class="shots" id="shots" hidden></div>
+
+        <!-- 그날 아직 안 읽은 사람 수 / 총 인원수 (카톡 노란 숫자) -->
+        <div class="unreadPeople" id="unreadPeople" hidden aria-live="polite">
+          <span class="upL">아직 안 읽음</span>
+          <span class="knum" id="upNum">0</span>
+          <span class="upM">/ 총 <b id="upTotal">0</b>명</span>
+          <button class="upWho adminOnly" id="btnWho" type="button">누가 읽었나 ›</button>
+        </div>
 
         <button class="readbtn" id="btnRead" type="button">
           <span class="ricon" aria-hidden="true">🙏</span>
@@ -169,6 +182,7 @@
         <span><i class="lg read">✓</i>읽음</span>
         <span><i class="lg cm">💬</i>나눔</span>
         <span><i class="lg unread">N</i>안 읽은 나눔</span>
+        <span><i class="lg ucount">6/10</i>아직 안 읽음 / 총 인원</span>
         <span><i class="lg lock">🔒</i>아직 오지 않은 날</span>
       </div>
 
@@ -197,6 +211,7 @@
 
       <div class="tools adminOnly" id="adminTools" hidden>
         <h3>관리자</h3>
+        <button class="tool" id="btnWhoToday" type="button"><span class="ti">👥</span><span class="tt"><b>읽음·입장 현황 (오늘)</b><small>누가 읽었고 누가 들어왔는지 한눈에</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnMembers" type="button"><span class="ti">👥</span><span class="tt"><b>회원 관리</b><small id="membersSub">엑셀로 이름 한꺼번에 만들기</small></span><span class="tarr">›</span></button>
         <button class="tool" id="btnSync" type="button"><span class="ti">☁️</span><span class="tt"><b>동기화 (구글 시트)</b><small id="syncSub">아직 연결하지 않았어요</small></span><span class="tarr">›</span></button>
       </div>

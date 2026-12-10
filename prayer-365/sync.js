@@ -48,6 +48,23 @@
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
+  /* ── 연도 키 맞추기 ───────────────────────────────────────────
+     새 판은 '2026-12-09' · '책id|2026-12-09' 를 씁니다.
+     아직 안 올린 옛 기기가 '12.09' 로 올려도 2026년으로 받아 줍니다. */
+  var LEGACY_YEAR = 2026;
+  function normIsoKey(k) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(k))) return String(k);
+    var m = String(k).match(/^(\d{1,2})\.(\d{1,2})$/);
+    if (!m) return '';
+    return LEGACY_YEAR + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
+  }
+  function normCmtKey(key) {
+    var i = key.indexOf('|');
+    if (i < 0) return '';
+    var iso = normIsoKey(key.slice(i + 1));
+    return iso ? key.slice(0, i) + '|' + iso : '';
+  }
+
   /* ── 암호화 (AES-GCM · PBKDF2) ───────────────────────────────── */
   function b64(buf) {
     var bytes = new Uint8Array(buf), s = '';
@@ -112,10 +129,13 @@
       return { id: a.id, name: a.name, role: a.role, deleted: !!a.deleted, deletedAt: a.deletedAt || 0, createdAt: a.createdAt || 0, updatedAt: a.updatedAt || 0 };
     });
     return {
-      v: 4,
+      v: 5,
       accounts: accts,
       books: books,
       reads: clone(st.reads || {}),
+      /* 연도·날짜별 읽은 사람 · 입장한 사람 */
+      readBy: clone(st.readBy || {}),
+      visits: clone(st.visits || {}),
       comments: clone(st.comments || {}),
       cdel: clone(st.cdel || {}),
       lastReadAt: clone(st.lastReadAt || {}),
@@ -190,19 +210,23 @@
       });
     });
 
-    /* 읽음 표시 — 둘 중 하나라도 읽었으면 읽음 */
+    /* 읽음 표시 — 둘 중 하나라도 읽었으면 읽음 (연도별 키 그대로) */
     Object.keys(remote.reads || {}).forEach(function (bid) {
       var lr = st.reads[bid] || {};
       var rr = remote.reads[bid] || {};
-      Object.keys(rr).forEach(function (k) {
-        if (rr[k] && !lr[k]) { lr[k] = rr[k]; changed = true; }
+      Object.keys(rr).forEach(function (k0) {
+        var k = normIsoKey(k0);
+        if (!k) return;
+        if (rr[k0] && !lr[k]) { lr[k] = rr[k0]; changed = true; }
       });
       st.reads[bid] = lr;
     });
 
     /* 나눔 — id 로 합치고, 최근에 고친 쪽을 남깁니다 */
-    Object.keys(remote.comments || {}).forEach(function (key) {
-      var rl = Array.isArray(remote.comments[key]) ? remote.comments[key] : [];
+    Object.keys(remote.comments || {}).forEach(function (key0) {
+      var key = normCmtKey(key0);
+      if (!key) return;
+      var rl = Array.isArray(remote.comments[key0]) ? remote.comments[key0] : [];
       if (!rl.length) return;
       if (!st.comments[key]) st.comments[key] = [];
       var map = {};
@@ -236,9 +260,51 @@
       Object.keys(rru).forEach(function (bid) {
         var lrb = lru[bid] || (lru[bid] = {});
         var rrb = rru[bid] || {};
-        Object.keys(rrb).forEach(function (k) {
-          if ((rrb[k] || 0) > (lrb[k] || 0)) { lrb[k] = rrb[k]; changed = true; }
+        Object.keys(rrb).forEach(function (k0) {
+          var k = normIsoKey(k0);
+          if (!k) return;
+          if ((rrb[k0] || 0) > (lrb[k] || 0)) { lrb[k] = rrb[k0]; changed = true; }
         });
+      });
+    });
+
+    /* 그 날을 읽은 사람 — 사람마다 더 나중 시각 */
+    Object.keys(remote.readBy || {}).forEach(function (bid) {
+      var lrb = st.readBy[bid] || (st.readBy[bid] = {});
+      var rrb = remote.readBy[bid] || {};
+      Object.keys(rrb).forEach(function (k0) {
+        var iso = normIsoKey(k0);
+        if (!iso) return;
+        var rmap = rrb[k0];
+        if (!rmap || typeof rmap !== 'object') return;
+        var lmap = lrb[iso] || (lrb[iso] = {});
+        Object.keys(rmap).forEach(function (uid) {
+          var t = Number(rmap[uid] || 0);
+          if (t > Number(lmap[uid] || 0)) { lmap[uid] = t; changed = true; }
+        });
+      });
+    });
+
+    /* 그 날 입장한 사람 — 처음은 이른 쪽, 마지막은 늦은 쪽, 횟수는 큰 쪽 */
+    Object.keys(remote.visits || {}).forEach(function (k0) {
+      var iso = normIsoKey(k0);
+      if (!iso) return;
+      var rv = remote.visits[k0];
+      if (!rv || typeof rv !== 'object') return;
+      var lv = st.visits[iso] || (st.visits[iso] = {});
+      Object.keys(rv).forEach(function (uid) {
+        var r = rv[uid] || {};
+        var f2 = Number(r.f || r.l || 0), l2 = Number(r.l || r.f || 0), n2 = Number(r.n || 1) || 1;
+        var l = lv[uid];
+        if (!l) { lv[uid] = { f: f2 || l2, l: l2 || f2, n: n2 }; changed = true; return; }
+        var f1 = Number(l.f || 0), l1 = Number(l.l || 0), n1 = Number(l.n || 1) || 1;
+        var nf = (f1 && f2) ? Math.min(f1, f2) : (f1 || f2);
+        var nl = Math.max(l1, l2);
+        var nn = Math.max(n1, n2);
+        if (nf !== f1 || nl !== l1 || nn !== n1) {
+          lv[uid] = { f: nf || nl, l: nl, n: nn };
+          changed = true;
+        }
       });
     });
 

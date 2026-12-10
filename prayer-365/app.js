@@ -34,6 +34,15 @@
     return { y: y, m: m, d: d, mmdd: pad2(m) + '.' + pad2(d), iso: iso, dow: dt.getUTCDay() };
   }
   var T = seoulToday();
+  /* 3040챌린지 자료는 2026년부터 시작했습니다 — 연도 없는 옛 키를 옮길 때 씁니다 */
+  var LEGACY_YEAR = 2026;
+
+  /* 선택한 연도 — 책자 본문(01.01~12.31)은 해마다 같지만 읽음·나눔·입장은 해마다 따로
+     · 앱을 열면 언제나 올해(26년)로 시작하고, 연도 칩으로 27년을 골라 봅니다 */
+  function activeYear() {
+    if (typeof cur !== 'undefined' && cur && cur.year) return cur.year;
+    return T.y;
+  }
 
   function parseMmdd(s) {
     if (!s) return null;
@@ -49,19 +58,20 @@
   function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
   function daysInMonth(y, m) { return [31, isLeap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]; }
   function dayIndex(mmdd) {
-    var m = monthOf(mmdd), d = dayOf(mmdd);
-    return Math.round((Date.UTC(T.y, m - 1, d) - Date.UTC(T.y, 0, 1)) / 86400000);
+    var m = monthOf(mmdd), d = dayOf(mmdd), y = activeYear();
+    return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000);
   }
   function mmddAt(idx) {
-    var dt = new Date(Date.UTC(T.y, 0, 1 + idx));
+    var dt = new Date(Date.UTC(activeYear(), 0, 1 + idx));
     return pad2(dt.getUTCMonth() + 1) + '.' + pad2(dt.getUTCDate());
   }
   function dowOf(mmdd) {
-    var dt = new Date(Date.UTC(T.y, monthOf(mmdd) - 1, dayOf(mmdd)));
+    var dt = new Date(Date.UTC(activeYear(), monthOf(mmdd) - 1, dayOf(mmdd)));
     return dt.getUTCDay();
   }
-  function isFuture(mmdd) { return keyNum(mmdd) > keyNum(T.mmdd); }
-  function readKey(mmdd) { return T.y + '-' + mmdd.replace('.', '-'); }
+  /* 그 날이 아직 오지 않았나 — 연도까지 따져 2026-12-10 과 2027-01-01 을 구분합니다 */
+  function readKey(mmdd, y) { return (y || activeYear()) + '-' + mmdd.replace('.', '-'); }
+  function isFuture(mmdd, y) { return readKey(mmdd, y) > T.iso; }
   function fmtWhen(ts) {
     var d = new Date(ts);
     return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
@@ -84,6 +94,8 @@
     return {
       v: 3, seed: 0, currentBook: books[0].id, books: books,
       reads: {}, comments: {}, cdel: {}, accounts: [], lastReadAt: {},
+      /* 연도·날짜별로 누가 읽었나(readBy) · 누가 앱에 들어왔나(visits) */
+      readBy: {}, visits: {},
       /* 매일 오늘의 기도 알림 — 관리자 한 사람이 정하고, 시트로 가족 전체에 함께 갑니다 */
       reminder: { on: false, h: 7, m: 0, updatedAt: 0 },
       settings: { who: '나' }, updatedAt: Date.now()
@@ -108,6 +120,52 @@
     st.reads = (st.reads && typeof st.reads === 'object') ? st.reads : {};
     st.comments = (st.comments && typeof st.comments === 'object') ? st.comments : {};
     st.cdel = (st.cdel && typeof st.cdel === 'object') ? st.cdel : {};
+    st.readBy = (st.readBy && typeof st.readBy === 'object') ? st.readBy : {};
+    st.visits = (st.visits && typeof st.visits === 'object') ? st.visits : {};
+
+    /* ── 연도별 키로 옮기기 (자료 유실 없이) ──────────────────────
+       · 읽음: 이미 '2026-12-09' 형태입니다. 혹 '12.09' 만 있으면 2026년으로
+       · 나눔: 옛 키 '책id|12.09' → 새 키 '책id|2026-12-09'
+       · 입장: '2026-12-09' 형태만 씁니다 */
+    Object.keys(st.reads).forEach(function (bid) {
+      var m = st.reads[bid];
+      if (!m || typeof m !== 'object') { delete st.reads[bid]; return; }
+      Object.keys(m).forEach(function (k) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+        var mm = parseMmdd(k);
+        if (mm && m[k]) m[LEGACY_YEAR + '-' + mm.replace('.', '-')] = m[k];
+        delete m[k];
+      });
+    });
+    Object.keys(st.readBy).forEach(function (bid) {
+      var m = st.readBy[bid];
+      if (!m || typeof m !== 'object') { delete st.readBy[bid]; return; }
+      Object.keys(m).forEach(function (k) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) { delete m[k]; return; }
+        if (!m[k] || typeof m[k] !== 'object') m[k] = {};
+      });
+    });
+    Object.keys(st.visits).forEach(function (k) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !st.visits[k] || typeof st.visits[k] !== 'object') { delete st.visits[k]; }
+    });
+    Object.keys(st.comments).forEach(function (key) {
+      var i = key.indexOf('|');
+      if (i < 0) { delete st.comments[key]; return; }
+      var rest = key.slice(i + 1);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rest)) return;
+      var mm = parseMmdd(rest);
+      var nk = key.slice(0, i) + '|' + LEGACY_YEAR + '-' + (mm ? mm.replace('.', '-') : '01-01');
+      if (!mm) { delete st.comments[key]; return; }
+      var arr = Array.isArray(st.comments[key]) ? st.comments[key] : [];
+      if (!Array.isArray(st.comments[nk])) st.comments[nk] = [];
+      arr.forEach(function (c) {
+        if (!c || !c.id) return;
+        var dup = false;
+        st.comments[nk].forEach(function (x) { if (x && x.id === c.id) dup = true; });
+        if (!dup) st.comments[nk].push(c);
+      });
+      delete st.comments[key];
+    });
     st.accounts = Array.isArray(st.accounts) ? st.accounts.filter(function (a) { return !!(a && a.id && a.name); }) : [];
     st.lastReadAt = (st.lastReadAt && typeof st.lastReadAt === 'object') ? st.lastReadAt : {};
     Object.keys(st.comments).forEach(function (k) {
@@ -149,8 +207,22 @@
   } catch (e) { state = null; }
   if (!state) state = defaultState();
 
+  /* 연도·날짜별 기록이 한없이 커지지 않게 — 400일 지난 기록은 정리합니다
+     (그 해·지난해 것은 그대로 남고, 읽음·나눔 자체는 건드리지 않습니다) */
+  function pruneHistory() {
+    var dt = new Date(Date.UTC(T.y, T.m - 1, T.d - 400));
+    var keepFrom = dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+    Object.keys(state.visits || {}).forEach(function (k) { if (k < keepFrom) delete state.visits[k]; });
+    Object.keys(state.readBy || {}).forEach(function (bid) {
+      var m = state.readBy[bid] || {};
+      Object.keys(m).forEach(function (k) { if (k < keepFrom) delete m[k]; });
+      if (!Object.keys(m).length) delete state.readBy[bid];
+    });
+  }
+
   function save() {
     state.updatedAt = Date.now();
+    pruneHistory();
     try {
       localStorage.setItem(LS, JSON.stringify(state));
     } catch (e) {
@@ -213,21 +285,52 @@
     if (keys.length === 1) return keys[0];
     return keys[0] + '~' + keys[keys.length - 1];
   }
-  function readMap() {
-    var bid = book().id;
+  function readMap(bid) {
+    bid = bid || book().id;
     if (!state.reads[bid]) state.reads[bid] = {};
     return state.reads[bid];
   }
-  function isRead(mmdd) { return !!readMap()[readKey(mmdd)]; }
-  function progressCount() {
+  /* 그 날을 '누가' 읽었나 — 연도·날짜(YYYY-MM-DD)별로 회원 아이디 · 읽은 시각 */
+  function readByMap(bid) {
+    bid = bid || book().id;
+    if (!state.readBy[bid]) state.readBy[bid] = {};
+    return state.readBy[bid];
+  }
+  function readersOn(mmdd, y, bid) {
+    var m = readByMap(bid)[readKey(mmdd, y)];
+    return (m && typeof m === 'object') ? m : {};
+  }
+  function isRead(mmdd, y) { return !!readMap()[readKey(mmdd, y)]; }
+  function didIRead(mmdd, y) {
+    var u = me();
+    if (!u) return false;
+    return !!readersOn(mmdd, y)[u.id];
+  }
+  /* 총 인원 = 지금 등록된 회원(지운 이름은 빼고) */
+  function memberCount() {
+    return (state.accounts || []).filter(function (a) { return a && !a.deleted; }).length;
+  }
+  /* 그 날을 읽은 회원 수 — 등록된 회원 중에서만 셉니다 */
+  function readCountOn(mmdd, y) {
+    var rb = readersOn(mmdd, y);
+    return (state.accounts || []).filter(function (a) { return a && !a.deleted && rb[a.id]; }).length;
+  }
+  /* 아직 안 읽은 사람 수 = 총 인원 - 그 날 읽은 회원 수 */
+  function unreadPeopleOn(mmdd, y) {
+    var total = memberCount();
+    if (!total) return 0;
+    return Math.max(0, total - readCountOn(mmdd, y));
+  }
+  function progressCount(y) {
     var r = state.reads[book().id] || {};
-    var pre = T.y + '-';
+    var pre = (y || activeYear()) + '-';
     var n = 0;
     Object.keys(r).forEach(function (k) { if (k.indexOf(pre) === 0 && r[k]) n++; });
     return n;
   }
   function streakCount() {
     var r = state.reads[book().id] || {};
+    if (activeYear() !== T.y) return 0;      /* 지난해·내년 진행은 연속일을 세지 않습니다 */
     var idx = dayIndex(T.mmdd);
     if (!r[readKey(T.mmdd)]) idx = idx - 1;
     var n = 0;
@@ -237,7 +340,16 @@
     }
     return n;
   }
-  function cmtKey(mmdd) { return book().id + '|' + mmdd; }
+  function cmtKeyOf(bid, mmdd, y) { return bid + '|' + readKey(mmdd, y); }
+  function cmtKey(mmdd) { return cmtKeyOf(book().id, mmdd); }
+  function parseCkey(key) {
+    var i = key.indexOf('|');
+    if (i < 0) return null;
+    var bid = key.slice(0, i), rest = key.slice(i + 1);
+    var m = rest.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return { bid: bid, y: +m[1], mmdd: m[2] + '.' + m[3], iso: rest };
+  }
   function commentsOf(mmdd) { return (state.comments[cmtKey(mmdd)] || []).filter(notDeleted); }
   function photoCountOf(d) {
     if (!d) return 0;
@@ -276,12 +388,12 @@
     if (!state.lastReadAt[uid][bid]) state.lastReadAt[uid][bid] = {};
     return state.lastReadAt[uid][bid];
   }
-  function unreadOn(bid, mmdd, uid) {
+  function unreadOn(bid, mmdd, uid, y) {
     uid = uid || (me() || {}).id;
     if (!uid) return 0;
     var map = (state.lastReadAt[uid] && state.lastReadAt[uid][bid]) || {};
-    var lr = map[readKey(mmdd)] || 0;
-    return (state.comments[bid + '|' + mmdd] || []).filter(function (c) {
+    var lr = map[readKey(mmdd, y)] || 0;
+    return (state.comments[cmtKeyOf(bid, mmdd, y)] || []).filter(function (c) {
       return notDeleted(c) && c.at > lr && c.uid !== uid;
     }).length;
   }
@@ -291,7 +403,9 @@
     var n = 0;
     Object.keys(state.comments).forEach(function (k) {
       if (k.indexOf(bid + '|') !== 0) return;
-      n += unreadOn(bid, k.slice(bid.length + 1), u.id);
+      var p = parseCkey(k);
+      if (!p) return;
+      n += unreadOn(bid, p.mmdd, u.id, p.y);
     });
     return n;
   }
@@ -302,18 +416,18 @@
     state.books.forEach(function (b) { n += unreadBook(b.id); });
     return n;
   }
-  function newestCommentAt(bid, mmdd) {
+  function newestCommentAt(bid, mmdd, y) {
     var n = 0;
-    (state.comments[bid + '|' + mmdd] || []).forEach(function (c) { if (notDeleted(c) && c.at > n) n = c.at; });
+    (state.comments[cmtKeyOf(bid, mmdd, y)] || []).forEach(function (c) { if (notDeleted(c) && c.at > n) n = c.at; });
     return n;
   }
   /* 그 날을 열어 본 순간 — 지금까지 달린 나눔까지만 '읽음'으로 */
-  function markReadNow(bid, mmdd) {
+  function markReadNow(bid, mmdd, y) {
     var u = me();
     if (!u) return false;
     var lr = lrFor(u.id, bid);
-    var k = readKey(mmdd);
-    var next = Math.max(lr[k] || 0, newestCommentAt(bid, mmdd) || Date.now());
+    var k = readKey(mmdd, y);
+    var next = Math.max(lr[k] || 0, newestCommentAt(bid, mmdd, y) || Date.now());
     if (next !== (lr[k] || 0)) { lr[k] = next; return true; }
     return false;
   }
@@ -322,11 +436,11 @@
     if (!u) return;
     var now = Date.now();
     Object.keys(state.comments).forEach(function (k) {
-      var i = k.indexOf('|');
-      if (i < 0) return;
-      var bid = k.slice(0, i), mm = k.slice(i + 1);
-      var lr = lrFor(u.id, bid);
-      lr[readKey(mm)] = Math.max(lr[readKey(mm)] || 0, newestCommentAt(bid, mm) || now, now);
+      var p = parseCkey(k);
+      if (!p) return;
+      var lr = lrFor(u.id, p.bid);
+      var rk = readKey(p.mmdd, p.y);
+      lr[rk] = Math.max(lr[rk] || 0, newestCommentAt(p.bid, p.mmdd, p.y) || now, now);
     });
     save();
   }
@@ -415,9 +529,41 @@
   var cList = $('#cList'), cCount = $('#cCount'), cWho = $('#cWho'), cText = $('#cText'), cSaved = $('#cSaved');
   var bellBadge = $('#bellBadge'), calBadge = $('#calBadge');
   var userAv = $('#userAv'), userName = $('#userName'), cMeChip = $('#cMeChip');
+  var yearBar = $('#yearBar'), unreadPeople = $('#unreadPeople');
+  var upNum = $('#upNum'), upTotal = $('#upTotal'), btnWho = $('#btnWho');
 
-  var cur = { view: 'read', mmdd: T.mmdd, month: T.m };
+  var cur = { view: 'read', mmdd: T.mmdd, month: T.m, year: T.y };
   var renderSeq = 0;
+
+  /* ── 연도 고르기 (26년 · 27년 …) ──────────────────────────────── */
+  function yearChoices() {
+    var out = [];
+    for (var y = T.y; y <= T.y + 1; y++) out.push(y);
+    return out;
+  }
+  function yearLabel(y) { return String(y).slice(2) + '년'; }
+  function renderYearBar() {
+    if (!yearBar) return;
+    var ys = yearChoices();
+    if (ys.indexOf(cur.year) < 0) ys.unshift(cur.year);
+    yearBar.innerHTML = '<span class="ylab">연도</span>' + ys.map(function (y) {
+      return '<button class="ychip' + (y === cur.year ? ' on' : '') + '" type="button" data-year="' + y + '" ' +
+        'role="tab" aria-selected="' + (y === cur.year ? 'true' : 'false') + '">' + yearLabel(y) + '</button>';
+    }).join('') + '<span class="yfull">읽음·나눔은 해마다 따로</span>';
+    $$('.ychip', yearBar).forEach(function (b) {
+      b.addEventListener('click', function () { setYear(+b.getAttribute('data-year')); });
+    });
+  }
+  function setYear(y, silent) {
+    y = +y;
+    if (!(y >= 2020 && y <= 2100)) return;
+    cur.year = y;
+    renderYearBar();
+    if (silent) return;
+    if (cur.view === 'cal') renderCal();
+    else if (cur.view === 'shelf') renderShelf();
+    else renderRead();
+  }
 
   /* ── 화면 전환 ─────────────────────────────────────────────────── */
   function show(view) {
@@ -432,6 +578,7 @@
 
   function go(view, opts) {
     opts = opts || {};
+    if (opts.year && +opts.year !== cur.year) setYear(+opts.year, true);
     if (view === 'read') {
       if (opts.mmdd && parseMmdd(opts.mmdd)) cur.mmdd = parseMmdd(opts.mmdd);
       show('read');
@@ -518,7 +665,7 @@
       pageEmpty.hidden = false;
       if (locked) {
         emptyTitle.textContent = '아직 오지 않은 날이에요';
-        emptyDesc.innerHTML = '이 날은 <b>' + (m) + '월 ' + dayOf(mm) + '일</b>에 열려요.<br>그 날이 오면 이 자리에서 기도를 드릴 수 있어요.';
+        emptyDesc.innerHTML = '이 날은 <b>' + cur.year + '년 ' + (m) + '월 ' + dayOf(mm) + '일</b>에 열려요.<br>그 날이 오면 이 자리에서 기도를 드릴 수 있어요.';
         emptyEdit.hidden = true;
         emptyFirst.textContent = '오늘(' + T.mmdd + ')로 돌아가기';
         emptyFirst.setAttribute('href', '#read/' + T.mmdd);
@@ -540,29 +687,33 @@
       }
     }
 
-    /* 읽음 버튼 */
+    /* 읽음 버튼 — 내가 그 날을 읽었는지로 표시 (연도별) */
     if (locked) {
       btnRead.hidden = true;
-    } else {
-      btnRead.hidden = false;
-      var on = isRead(mm);
+    } else {      btnRead.hidden = false;
+      var on = didIRead(mm);
       btnRead.classList.toggle('on', on);
       btnRead.setAttribute('aria-pressed', on ? 'true' : 'false');
       btnRead.querySelector('.ricon').textContent = on ? '✔' : '🙏';
-      readTxt.textContent = on ? '읽음 완료 · 다시 누르면 취소' : (mm === T.mmdd ? '오늘 기도 읽음 표시' : '이 날 기도 읽음 표시');
+      readTxt.textContent = on ? '읽음 완료 · 다시 누르면 취소' : (mm === T.mmdd && cur.year === T.y ? '오늘 기도 읽음 표시' : '이 날 기도 읽음 표시');
     }
 
-    /* 한 장 넘기기 */
+    /* 아직 오지 않은 날에는 관리자 입력·사진 버튼도 감춥니다 */
+    var footEdit = $('#btnEditDay'), footPhoto = $('#btnPhoto');
+    if (footEdit) footEdit.hidden = locked;
+    if (footPhoto) footPhoto.hidden = locked;
+
+    /* 한 장 넘기기 — 연도까지 따져 오늘 이후로는 넘어가지 않습니다 */
     var idx = dayIndex(mm);
-    var todayIdx = dayIndex(T.mmdd);
     var pIdx = idx - 1, nIdx = idx + 1;
     prevDay.disabled = pIdx < 0;
     prevDate.textContent = pIdx >= 0 ? mmddAt(pIdx) : '처음';
-    var canNext = nIdx <= todayIdx;
+    var canNext = false;
+    if (nIdx <= 365) canNext = !isFuture(mmddAt(nIdx));
     nextDay.disabled = !canNext;
     nextDate.textContent = canNext ? mmddAt(nIdx) : '오늘까지';
     pgLabel.textContent = m + '월 ' + dayOf(mm) + '일 (' + DOW[dowOf(mm)] + ')';
-    pgSub.textContent = T.y + '년' + (mm === T.mmdd ? ' · 오늘' : '');
+    pgSub.textContent = cur.year + '년' + (mm === T.mmdd && cur.year === T.y ? ' · 오늘' : '');
 
     renderShots(d, locked);
     renderComments(locked);
@@ -571,12 +722,15 @@
     if (!state.settings.lastDayBy) state.settings.lastDayBy = {};
     if (state.settings.lastDayBy[dayKey] !== mm) { state.settings.lastDayBy[dayKey] = mm; save(); }
     /* 이 날을 여는 순간 그때까지 달린 나눔은 읽은 것이 되어 빨간 숫자가 사라집니다 */
-    if (!locked && me() && markReadNow(book().id, mm)) save();
+    if (!locked && me() && markReadNow(book().id, mm, cur.year)) save();
+    /* 이 날 화면에 들어온 기록 — 관리자만 나중에 '누가 입장했나'로 봅니다 */
+    if (!locked && me() && recordVisit(readKey(mm))) save();
     renderBadges();
+    renderPeople();
   }
 
   function renderProgress() {
-    var n = progressCount(), pct = Math.round(n / 365 * 100);
+    var n = progressCount(cur.year), pct = Math.round(n / 365 * 100);
     $('#progFill').style.width = Math.min(100, pct) + '%';
     $('#progText').textContent = n + ' / 365';
     $('#streakText').textContent = '연속 ' + streakCount() + '일';
@@ -586,6 +740,37 @@
     $('#bookSwatch').style.background = (THEMES[bb.theme] || THEMES.plum).accent;
     $('#todayLabel').textContent = T.mmdd;
     document.title = '3040챌린지';
+  }
+
+  /* ── 그날 '아직 안 읽은 사람 수 / 총 인원수' — 카톡 노란 숫자처럼 ── */
+  function renderPeople() {
+    if (!unreadPeople) return;
+    var total = memberCount();
+    var locked = isFuture(cur.mmdd);
+    if (!total || locked) { unreadPeople.hidden = true; return; }
+    var unread = unreadPeopleOn(cur.mmdd);
+    upNum.textContent = String(unread);
+    upTotal.textContent = String(total);
+    unreadPeople.hidden = false;
+    unreadPeople.classList.toggle('allread', unread === 0);
+    unreadPeople.setAttribute('aria-label',
+      '이 날 아직 안 읽은 사람 ' + unread + '명 · 총 ' + total + '명');
+  }
+
+  /* ── 입장 기록 — 사람마다 날짜별 한 줄(처음·마지막 시각, 횟수) ────── */
+  function recordVisit(iso) {
+    var u = me();
+    if (!u || !iso) return false;
+    var day = state.visits[iso] || (state.visits[iso] = {});
+    var rec = day[u.id];
+    var now = Date.now();
+    if (!rec) { day[u.id] = { f: now, l: now, n: 1 }; return true; }
+    if (now - (rec.l || 0) > 60000) {
+      rec.l = now;
+      rec.n = Math.min(9999, (rec.n || 1) + 1);
+      return true;
+    }
+    return false;
   }
 
   /* ── 안 읽은 나눔 배지 (상단 · 달력 탭 · 달력 칸 · 책장) ──────── */
@@ -1018,13 +1203,24 @@
   $('#viewerClose').addEventListener('click', closeViewer);
   viewer.addEventListener('click', function (e) { if (e.target === viewer) closeViewer(); });
 
-  /* ── 읽음 표시 ─────────────────────────────────────────────────── */
+  /* ── 읽음 표시 (내 이름으로 한 줄 — 연도·날짜별) ──────────────────── */
   btnRead.addEventListener('click', function () {
     if (isFuture(cur.mmdd)) return;
-    var map = readMap();
-    var k = readKey(cur.mmdd);
-    if (map[k]) { delete map[k]; toast('읽음 표시를 풀었어요.'); }
-    else { map[k] = 1; toast('읽음으로 표시했어요. 수고했어요!'); }
+    var u = me();
+    if (!u) { toast('로그인한 뒤에 읽음 표시를 할 수 있어요.'); return; }
+    var bid = book().id, key = readKey(cur.mmdd);
+    var rb = readByMap(bid);
+    var map = rb[key] || (rb[key] = {});
+    if (map[u.id]) {
+      delete map[u.id];
+      if (!Object.keys(map).length) delete rb[key];
+      if (!Object.keys(readersOn(cur.mmdd)).length) delete readMap()[key];
+      toast('읽음 표시를 풀었어요.');
+    } else {
+      map[u.id] = Date.now();
+      readMap()[key] = 1;
+      toast('읽음으로 표시했어요. 수고했어요!');
+    }
     save();
     renderRead();
   });
@@ -1036,13 +1232,28 @@
   });
   nextDay.addEventListener('click', function () {
     var i = dayIndex(cur.mmdd) + 1;
-    if (i > dayIndex(T.mmdd)) { toast('아직 오지 않은 날이에요.'); return; }
+    if (i > 365) return;
+    if (isFuture(mmddAt(i))) { toast('아직 오지 않은 날이에요.'); return; }
     go('read', { mmdd: mmddAt(i) });
   });
-  $('#btnToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd }); });
+  $('#btnToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd, year: T.y }); });
   $('#bookPick').addEventListener('click', function () { go('shelf'); });
   $('#btnBell').addEventListener('click', notifSheet);
   $('#btnUser').addEventListener('click', userSheet);
+  if (btnWho) btnWho.addEventListener('click', function () { whoSheet(cur.mmdd); });
+  var btnWhoToday = $('#btnWhoToday');
+  if (btnWhoToday) btnWhoToday.addEventListener('click', function () {
+    if (cur.year !== T.y) setYear(T.y, true);
+    whoSheet(T.mmdd);
+  });
+  /* 빈 화면의 '오늘로/01.01부터' — 연도도 오늘 해로 돌아갑니다 */
+  emptyFirst.addEventListener('click', function (e) {
+    var mm = parseMmdd(String(emptyFirst.getAttribute('href') || '').replace('#read/', ''));
+    if (!mm) return;
+    e.preventDefault();
+    if (cur.year !== T.y) setYear(T.y, true);
+    go('read', { mmdd: mm });
+  });
   $('#btnMembers').addEventListener('click', function () {
     if (window.P365Auth) window.P365Auth.openMembers();
   });
@@ -1162,7 +1373,7 @@
   var calGrid = $('#calGrid'), monthChips = $('#monthChips');
 
   function renderCal() {
-    var y = T.y, m = cur.month;
+    var y = cur.year, m = cur.month;
     var contentN = 0, readN = 0, unreadN = 0;
     for (var d = 1; d <= daysInMonth(y, m); d++) {
       var mm = pad2(m) + '.' + pad2(d);
@@ -1208,6 +1419,8 @@
       var cn = commentsOf(mmdd).length;
       var pn = photoCountOf(dayData(mmdd));
       var un = locked ? 0 : unreadOn(book().id, mmdd);
+      var people = locked ? 0 : unreadPeopleOn(mmdd);
+      var total = memberCount();
 
       var el;
       if (locked) {
@@ -1222,15 +1435,19 @@
       el.setAttribute('data-mm', mmdd);
       el.setAttribute('aria-label',
         m + '월 ' + day + '일' + (locked ? ' (아직 오지 않은 날)' : has ? (read ? ' · 읽음' : ' · 기도문 있음') : ' · 기도문 없음') +
-        (un ? ' · 안 읽은 나눔 ' + un + '개' : ''));
+        (un ? ' · 안 읽은 나눔 ' + un + '개' : '') +
+        (!locked && total ? ' · 아직 안 읽은 사람 ' + people + '명 / 총 ' + total + '명' : ''));
 
       var marks = '';
       if (un) marks += '<span class="nbadge ncell" title="안 읽은 나눔 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>';
       if (read && !locked) marks += '<span class="mk-read" title="읽음">✓</span>';
       if (cn && !un) marks += '<span class="mk-cm" title="나눔 ' + cn + '">💬' + (cn > 1 ? cn : '') + '</span>';
       if (pn) marks += '<span class="mk-ph" title="사진 ' + pn + '">📷</span>';
+      var ucount = (!locked && total)
+        ? '<span class="ucount' + (people === 0 ? ' done' : '') + '" title="아직 안 읽은 사람 ' + people + '명 / 총 ' + total + '명">' + people + '/' + total + '</span>'
+        : '';
       el.innerHTML = '<span class="dnum">' + day + '</span>' + (locked ? '<span class="lk" aria-hidden="true">🔒</span>' : '') +
-        '<span class="marks">' + marks + '</span>';
+        '<span class="marks">' + marks + '</span>' + ucount;
 
       if (locked) {
         el.addEventListener('click', function (mm2, d2) {
@@ -1244,7 +1461,7 @@
 
   $('#calPrev').addEventListener('click', function () { if (cur.month > 1) { cur.month--; renderCal(); } });
   $('#calNext').addEventListener('click', function () { if (cur.month < 12) { cur.month++; renderCal(); } });
-  $('#calToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd }); });
+  $('#calToday').addEventListener('click', function () { go('read', { mmdd: T.mmdd, year: T.y }); });
 
   /* ── 책장 ──────────────────────────────────────────────────────── */
   function renderShelf() {
@@ -1253,7 +1470,7 @@
     list.innerHTML = '';
     state.books.forEach(function (b) {
       var theme = THEMES[b.theme] || THEMES.plum;
-      var n = progressCountOf(b);
+      var n = progressCountOf(b, cur.year);
       var pct = Math.round(n / 365 * 100);
       var card = document.createElement('article');
       card.className = 'book' + (b.id === state.currentBook ? ' cur' : '');
@@ -1293,6 +1510,7 @@
         if (!confirm('「' + b.title + '」을(를) 책장에서 지울까요?\n이 책자의 읽음 표시와 나눔도 함께 지워집니다.')) return;
         state.books = state.books.filter(function (x) { return x.id !== b.id; });
         delete state.reads[b.id];
+        delete state.readBy[b.id];
         Object.keys(state.comments).forEach(function (k) { if (k.indexOf(b.id + '|') === 0) delete state.comments[k]; });
         if (state.currentBook === b.id) state.currentBook = state.books[0].id;
         save(); renderShelf(); toast('책자를 지웠어요.');
@@ -1316,9 +1534,9 @@
     renderBadges();
   }
 
-  function progressCountOf(b) {
+  function progressCountOf(b, y) {
     var r = state.reads[b.id] || {};
-    var pre = T.y + '-', n = 0;
+    var pre = (y || activeYear()) + '-', n = 0;
     Object.keys(r).forEach(function (k) { if (k.indexOf(pre) === 0 && r[k]) n++; });
     return n;
   }
@@ -1343,14 +1561,16 @@
       var dates = {};
       Object.keys(state.comments).forEach(function (k) {
         if (k.indexOf(b.id + '|') !== 0) return;
-        var mm = k.slice(b.id.length + 1);
-        var n = unreadOn(b.id, mm, u.id);
-        if (n > 0) dates[mm] = n;
+        var p = parseCkey(k);
+        if (!p) return;
+        var n = unreadOn(b.id, p.mmdd, u.id, p.y);
+        if (n > 0) dates[p.iso] = { mm: p.mmdd, y: p.y, n: n };
       });
-      Object.keys(dates).sort().reverse().forEach(function (mm) {
-        var list = (state.comments[b.id + '|' + mm] || []).filter(notDeleted);
+      Object.keys(dates).sort().reverse().forEach(function (iso) {
+        var d = dates[iso];
+        var list = (state.comments[b.id + '|' + iso] || []).filter(notDeleted);
         var last = list[list.length - 1] || {};
-        out.push({ bid: b.id, book: b.short || b.title, mm: mm, n: dates[mm], who: last.who || '', text: last.text || '', at: last.at || 0 });
+        out.push({ bid: b.id, book: b.short || b.title, mm: d.mm, y: d.y, n: d.n, who: last.who || '', text: last.text || '', at: last.at || 0 });
       });
     });
     out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
@@ -1375,7 +1595,7 @@
     }
     var html = '<p class="sIntro">아직 읽지 않은 나눔 <b>' + unreadTotal() + '개</b>가 있어요. 날짜를 누르면 그 날 기도로 갑니다.</p>' +
       '<div class="nlist">' + rows.map(function (r) {
-        return '<button class="nrow" type="button" data-bid="' + esc(r.bid) + '" data-mm="' + esc(r.mm) + '">' +
+        return '<button class="nrow" type="button" data-bid="' + esc(r.bid) + '" data-mm="' + esc(r.mm) + '" data-y="' + r.y + '">' +
           '<span class="nd">' + esc(r.mm) + '</span>' +
           '<span class="nb"><b>' + esc(r.who || '가족') + ' · ' + esc(r.book) + '</b><small>' + esc((r.text || '').slice(0, 40)) + '</small></span>' +
           '<span class="ncount"><span class="nbadge">' + (r.n > 99 ? '99+' : r.n) + '</span></span></button>';
@@ -1385,10 +1605,10 @@
     openSheet('새로 온 나눔', html, function (body) {
       $$('.nrow', body).forEach(function (el) {
         el.addEventListener('click', function () {
-          var bid = el.getAttribute('data-bid'), mm = el.getAttribute('data-mm');
+          var bid = el.getAttribute('data-bid'), mm = el.getAttribute('data-mm'), yy = +el.getAttribute('data-y');
           if (bid !== state.currentBook) { state.currentBook = bid; save(); }
           closeSheet();
-          go('read', { mmdd: mm });
+          go('read', { mmdd: mm, year: yy || T.y });
           renderShelf();
         });
       });
@@ -1399,6 +1619,63 @@
         toast('모두 읽음으로 했어요.');
       });
       mountRem(body);
+    });
+  }
+
+  /* ── 관리자 전용: 그날 누가 읽었나 · 누가 입장했나 ──────────────── */
+  function fmtStamp(ts) {
+    if (!ts) return '';
+    return fmtWhen(ts).replace(/^\d{4}\./, '');
+  }
+  function whoSheet(mmdd) {
+    if (!isAdmin()) { toast('관리자만 볼 수 있어요.'); return; }
+    mmdd = parseMmdd(mmdd) || cur.mmdd;
+    var y = cur.year;
+    var key = readKey(mmdd, y);
+    var members = (state.accounts || []).filter(function (a) { return a && !a.deleted; })
+      .sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+    var rb = readersOn(mmdd, y);
+    var vs = state.visits[key] || {};
+    var read = [], nread = [], visit = [], nvisit = [];
+    members.forEach(function (a) {
+      var t = rb[a.id] || 0;
+      if (t) read.push({ name: a.name, at: t }); else nread.push(a.name);
+      var v = vs[a.id];
+      if (v) visit.push({ name: a.name, f: v.f || 0, l: v.l || 0, n: v.n || 0 });
+      else nvisit.push(a.name);
+    });
+    read.sort(function (a, b) { return a.at - b.at; });
+    visit.sort(function (a, b) { return (b.l || 0) - (a.l || 0); });
+
+    function chips(list, cls) {
+      if (!list.length) return '<p class="wempty">없어요.</p>';
+      return '<div class="wchips">' + list.map(function (n) {
+        return '<span class="wchip' + (cls ? ' ' + cls : '') + '">' + esc(n) + '</span>';
+      }).join('') + '</div>';
+    }
+    function rows(list) {
+      if (!list.length) return '<p class="wempty">없어요.</p>';
+      return '<div class="wlist">' + list.map(function (r) {
+        return '<div class="wrow"><span class="wav">' + esc(String(r.name).slice(0, 1)) + '</span>' +
+          '<b>' + esc(r.name) + '</b>' +
+          '<span class="wTime">' + (r.at != null ? fmtStamp(r.at) : fmtStamp(r.f) + (r.l && r.l - r.f > 60000 ? ' → ' + fmtStamp(r.l) : '') + (r.n > 1 ? ' · ' + r.n + '번' : '')) + '</span></div>';
+      }).join('') + '</div>';
+    }
+
+    var html = '<p class="sIntro"><b>' + y + '년 ' + monthOf(mmdd) + '월 ' + dayOf(mmdd) + '일</b> · 총 <b>' + members.length + '명</b><br>' +
+      '읽음 <b>' + read.length + '</b>명 · 안 읽음 <b>' + nread.length + '</b>명 · ' +
+      '입장 <b>' + visit.length + '</b>명 · 미입장 <b>' + nvisit.length + '</b>명</p>' +
+      '<section class="wsec"><h4>✅ 읽은 사람 <span>' + read.length + '</span></h4>' + rows(read) + '</section>' +
+      '<section class="wsec"><h4>⭕ 아직 안 읽은 사람 <span>' + nread.length + '</span></h4>' + chips(nread) + '</section>' +
+      '<section class="wsec"><h4>🚪 그날 입장한 사람 <span>' + visit.length + '</span></h4>' + rows(visit) + '</section>' +
+      '<section class="wsec"><h4>💤 아직 입장하지 않은 사람 <span>' + nvisit.length + '</span></h4>' + chips(nvisit) + '</section>' +
+      '<p class="wNote">입장은 앱을 열어 이 날(또는 오늘) 화면을 본 순간에 기록됩니다.</p>' +
+      '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button>' +
+      '<button class="btn line" type="button" id="whoRefresh">새로 고침</button></div>';
+
+    openSheet('읽음 · 입장 현황', html, function (body) {
+      var rf = $('#whoRefresh', body);
+      if (rf) rf.addEventListener('click', function () { whoSheet(mmdd); });
     });
   }
 
@@ -1504,6 +1781,8 @@
       });
   }
   $('#btnEditDay').addEventListener('click', dayEditor);
+  var btnPhotoTop = $('#btnPhoto');
+  if (btnPhotoTop) btnPhotoTop.addEventListener('click', pickPhotos);
   emptyEdit.addEventListener('click', dayEditor);
 
   /* ── 책 정보 고치기 / 새 책자 ─────────────────────────────────── */
@@ -1800,9 +2079,18 @@
     isAdmin: isAdmin,
     setSession: setSession,
     session: session,
-    renderAll: function () { renderRead(); renderCal(); renderShelf(); renderBadges(); },
+    renderAll: function () { renderRead(); renderCal(); renderShelf(); renderBadges(); renderPeople(); },
     renderBadges: renderBadges,
     renderShelf: renderShelf,
+    /* 연도 · 읽음/입장 집계 · 관리자 현황 */
+    setYear: setYear,
+    year: function () { return cur.year; },
+    recordVisit: recordVisit,
+    recordVisitToday: function () { if (me() && recordVisit(readKey(T.mmdd, T.y))) save(); },
+    whoSheet: whoSheet,
+    memberCount: memberCount,
+    readCountOn: function (mmdd, y) { return readCountOn(mmdd || cur.mmdd, y || cur.year); },
+    unreadPeopleOn: function (mmdd, y) { return unreadPeopleOn(mmdd || cur.mmdd, y || cur.year); },
     batchPhotos: batchPhotosSheet,
     mmddFromName: mmddFromName,
     markAllRead: markAllRead,
@@ -1842,16 +2130,20 @@
     }
     routeFromHash();
     if (!cur.mmdd) cur.mmdd = T.mmdd;
+    renderYearBar();
     renderRead();
     renderCal();
     renderShelf();
     renderBadges();
+    /* 앱을 열었으면 오늘 날짜에도 입장 기록을 남깁니다 */
+    if (me() && recordVisit(readKey(T.mmdd, T.y))) save();
     window.addEventListener('hashchange', routeFromHash);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       var now = seoulToday();
       if (now.iso !== T.iso) {
-        T = now; cur.mmdd = now.mmdd; cur.month = now.month;
+        T = now; cur.mmdd = now.mmdd; cur.month = now.month; cur.year = now.y;
+        renderYearBar();
         renderRead(); renderCal(); renderShelf();
       }
       if (window.P365Sync && window.P365Sync.soon) window.P365Sync.soon(300);
@@ -1872,6 +2164,11 @@
     parseBulk: parseBulk,
     me: me,
     unreadTotal: unreadTotal,
+    year: function () { return cur.year; },
+    setYear: setYear,
+    memberCount: memberCount,
+    readCountOn: function (mmdd, y) { return readCountOn(mmdd || cur.mmdd, y || cur.year); },
+    unreadPeopleOn: function (mmdd, y) { return unreadPeopleOn(mmdd || cur.mmdd, y || cur.year); },
     storageKey: LS,
     sessionKey: SESSION_KEY
   };

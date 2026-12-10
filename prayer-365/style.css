@@ -24,6 +24,7 @@
   --book-h:60px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}   /* hidden 속성이 display:flex 같은 규칙에 묻히지 않게 */
 html{-webkit-text-size-adjust:100%}
 html,body{margin:0;padding:0}
 body{
@@ -111,6 +112,41 @@ h1,h2,h3,p{margin:0}
 .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .35s ease}
 .ptxt{font-size:10.5px;color:var(--muted);white-space:nowrap;display:flex;gap:4px;align-items:center}
 .ptxt .dot{opacity:.5}
+
+/* ── 연도 고르기 (26년 · 27년) ─────────────────────────────────────── */
+.yearbar{display:flex;align-items:center;gap:5px;padding:8px 14px 2px;overflow-x:auto;scrollbar-width:none}
+.yearbar::-webkit-scrollbar{display:none}
+.yearbar .ylab{font-size:10px;font-weight:800;color:var(--faint);letter-spacing:.4px;flex:none;margin-right:1px}
+.ychip{
+  flex:none;border:1px solid var(--line);background:#fff;color:#7c6c63;
+  border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;
+  font-variant-numeric:tabular-nums;transition:background .15s,color .15s;
+}
+.ychip.on{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 14px -10px rgba(141,42,82,.9)}
+.yearbar .yfull{margin-left:auto;font-size:10px;color:var(--faint);flex:none;font-variant-numeric:tabular-nums}
+
+/* ── 아직 안 읽은 사람 수 / 총 인원수 (카톡 노란 숫자) ───────────────── */
+.unreadPeople{
+  display:flex;align-items:center;gap:6px;margin:10px 14px 0;
+  padding:9px 11px;border-radius:14px;
+  background:rgba(255,248,224,.96);border:1px solid #f0e2b4;
+  box-shadow:var(--shadow-sm);
+}
+.unreadPeople[hidden]{display:none}
+.unreadPeople .upL{font-size:11.5px;font-weight:800;color:#7a6535;letter-spacing:-.2px}
+.unreadPeople .knum{
+  font-size:17px;font-weight:900;line-height:1;color:#f2c200;
+  font-variant-numeric:tabular-nums;letter-spacing:-.3px;
+  text-shadow:0 1px 0 rgba(120,90,0,.18);
+}
+.unreadPeople .upM{font-size:11.5px;color:#8a7648;font-variant-numeric:tabular-nums}
+.unreadPeople .upM b{font-size:12.5px;color:#5f4f24}
+.unreadPeople .upWho{
+  margin-left:auto;flex:none;border:1px solid rgba(141,42,82,.35);background:#fff;
+  color:var(--accent);border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:800;
+}
+.unreadPeople.allread{background:rgba(240,247,236,.97);border-color:#d6e5cd}
+.unreadPeople.allread .knum{color:var(--ok);text-shadow:none}
 
 /* ── 보기 전환 ─────────────────────────────────────────────────────── */
 .view{padding-bottom:8px}
@@ -392,6 +428,13 @@ h1,h2,h3,p{margin:0}
 .cell .mk-cm{color:var(--accent2);font-weight:700}
 .cell .mk-ph{opacity:.75}
 .cell .lk{font-size:9.5px;position:absolute;right:4px;top:4px;opacity:.72;filter:grayscale(.5)}
+/* 그 날 아직 안 읽은 사람 수 / 총 인원수 (노란 칩) */
+.cell .ucount{
+  margin-top:2px;font-size:7px;line-height:1.1;font-weight:800;
+  color:#7a6410;background:#ffe66b;border-radius:999px;padding:1px 4px;
+  font-variant-numeric:tabular-nums;letter-spacing:-.1px;white-space:nowrap;
+}
+.cell .ucount.done{background:#e4efe0;color:#4b7a58}
 .legend{display:flex;flex-wrap:wrap;gap:9px 12px;padding:6px 16px 4px;font-size:10.5px;color:#8b7e76}
 .legend span{display:inline-flex;align-items:center;gap:4px}
 .legend .lg{font-style:normal;display:inline-grid;place-items:center;font-size:9px;line-height:1}
@@ -401,6 +444,7 @@ h1,h2,h3,p{margin:0}
 .legend .lg.read{color:var(--ok);font-weight:900}
 .legend .lg.cm{color:var(--accent2)}
 .legend .lg.lock{color:#b0a298}
+.legend .lg.ucount{font-size:7.5px;font-weight:800;color:#7a6410;background:#ffe66b;border-radius:999px;padding:1px 4px;font-variant-numeric:tabular-nums}
 
 /* ── 책장 ──────────────────────────────────────────────────────────── */
 .shelfHead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 14px 6px}
@@ -708,6 +752,21 @@ h1,h2,h3,p{margin:0}
 .syncStat{font-size:11px;line-height:1.65;color:var(--muted);background:#fffaf6;border:1px solid var(--line);border-radius:11px;padding:9px 11px;margin-bottom:10px;white-space:pre-line}
 .syncStat b{color:var(--accent)}
 .codeBox{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;line-height:1.6;background:#2b2522;color:#f3e8dc;border-radius:10px;padding:9px 11px;overflow-x:auto;white-space:pre;margin:6px 0 10px}
+
+/* ── 관리자: 읽음 · 입장 현황 ───────────────────────────────────────── */
+.wsec{border:1px solid var(--line);border-radius:13px;background:#fff;padding:9px 11px;margin-bottom:9px}
+.wsec h4{font-size:12px;font-weight:800;color:#4a3b35;display:flex;align-items:center;gap:6px;margin-bottom:7px}
+.wsec h4 span{font-size:10.5px;font-weight:800;color:var(--accent);background:var(--tint);border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.wlist{display:flex;flex-direction:column;gap:4px;max-height:186px;overflow:auto}
+.wrow{display:flex;align-items:center;gap:7px;padding:3px 0;border-top:1px dashed var(--line-2)}
+.wrow:first-child{border-top:0}
+.wrow .wav{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--tint);color:var(--accent);font-size:10px;font-weight:800}
+.wrow b{font-size:12px;color:#3b332e;font-weight:700}
+.wrow .wTime{margin-left:auto;font-size:10px;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wchips{display:flex;flex-wrap:wrap;gap:5px;max-height:186px;overflow:auto}
+.wchip{font-size:11px;font-weight:700;color:#6f6159;background:#faf7f0;border:1px solid var(--line);border-radius:999px;padding:3px 8px}
+.wempty{font-size:11px;color:var(--faint);padding:2px 1px}
+.wNote{font-size:10px;color:var(--faint);line-height:1.6;margin:2px 1px 10px}
 
 /* 새로 온 나눔 표시 */
 .cmt.isnew{
