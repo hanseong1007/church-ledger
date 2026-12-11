@@ -21,6 +21,7 @@
     bg: {},            /* 파일 이름 → Image */
     customBg: null,    /* 사용자가 올린 배경 Image */
     maxMask: 1800,
+    pdfWorker: '',
     onStatus: null
   };
 
@@ -35,6 +36,7 @@
     opt = opt || {};
     S.assetBase = opt.assetBase != null ? opt.assetBase : '';
     S.maxMask = opt.maxMask || 1800;
+    S.pdfWorker = opt.pdfWorker || '';
     S.onStatus = opt.onStatus || null;
     return preloadBg();
   }
@@ -101,7 +103,7 @@
 
   async function loadPdf(file, onProgress) {
     if (!global.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)');
-    global.pdfjsLib.GlobalWorkerOptions.workerSrc = S.assetBase.replace(/img\/$/, '') + 'lib/pdf.worker.min.js';
+    global.pdfjsLib.GlobalWorkerOptions.workerSrc = S.pdfWorker || (S.assetBase.replace(/img\/$/, '') + 'lib/pdf.worker.min.js');
     var buf = await file.arrayBuffer();
     var pdf = await global.pdfjsLib.getDocument({ data: buf }).promise;
     var out = [];
