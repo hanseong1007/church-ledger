@@ -26,6 +26,7 @@
 
 <nav class="tabs" aria-label="화면 전환">
   <button type="button" data-tab="score" class="on">🎼 악보 전조</button>
+  <button type="button" data-tab="scorepp">🎼 악보→PPT</button>
   <button type="button" data-tab="lyrics">📝 가사 → PPT</button>
   <button type="button" data-tab="conti">📋 콘티</button>
   <button type="button" data-tab="set">⚙️ 설정</button>
@@ -139,6 +140,74 @@
               <button class="btn small danger" id="btnBoxDel" type="button">삭제</button>
             </div>
           </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ══════════ 악보 → PPT ══════════ -->
+  <section class="tabpane" id="tab-scorepp">
+    <div class="card no-print">
+      <div class="row">
+        <label class="btn primary" for="fPptScore">🎼 악보 불러오기 (사진·PDF)</label>
+        <input type="file" id="fPptScore" accept="image/*,application/pdf" multiple hidden>
+        <button class="btn" id="btnPptFromScore" type="button">악보 전조에서 가져오기</button>
+        <button class="btn" id="btnPptAuto" type="button">↺ 자동 분할</button>
+        <button class="btn danger" id="btnPptClear" type="button">비우기</button>
+        <div class="spacer" style="flex:1"></div>
+        <button class="btn gold" id="btnScorePptx" type="button">📥 16:9 PPTX 만들기</button>
+      </div>
+      <p class="hint" id="pptInfo" style="margin-top:8px">악보 사진·PDF를 올리면 오선 사이 여백을 찾아 <b>단별로 나누고</b>, 흰 종이를 투명하게 지워 <b>예배 배경 위에 악보만</b> 얹은 16:9 슬라이드를 만듭니다. 위쪽에 ♪ 곡 제목이 함께 들어갑니다.</p>
+    </div>
+
+    <div class="pptgrid">
+      <div class="card">
+        <h2>✂️ 분할선 <span class="tag" id="pptSegTag">0단</span></h2>
+        <div class="pptstage" id="pptStage"><div class="empty"><div class="big">🎼</div><b>악보를 불러와 주세요</b><span>사진(JPG·PNG) 또는 PDF · 여러 장도 됩니다.</span></div></div>
+        <div class="pages" id="pptPages"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn small" id="btnLineAdd" type="button">＋ 분할선 추가</button>
+          <button class="btn small" id="btnLineReset" type="button">자동으로 맞추기</button>
+        </div>
+        <p class="hint" style="margin-top:6px">분할선을 위아래로 끌어 옮기고, 오른쪽 <b>✕</b> 를 누르면 지워집니다. 악보 빈 곳을 누르면 그 자리에 선이 하나 생깁니다.</p>
+      </div>
+
+      <aside class="side">
+        <div class="card">
+          <h2>🎬 슬라이드 모양</h2>
+          <div class="field"><label for="pptTitle">곡 제목 (위쪽에 ♪ 로 나옵니다)</label>
+            <input type="text" id="pptTitle" placeholder="예: 주 은혜임을" autocomplete="off"></div>
+          <label class="checkline" style="margin-top:8px"><input type="checkbox" id="pptTitleOn" checked> 제목 표시</label>
+          <div class="field" style="margin-top:10px"><label>배경</label>
+            <div class="pptThemes" id="pptThemes"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn small" id="btnPptBg" type="button">🖼 내 배경 사진 올리기</button>
+            <input type="file" id="pptBgFile" accept="image/*" hidden>
+          </div>
+          <div class="field" style="margin-top:10px"><label for="pptWash">배경 밝기 (악보가 잘 보이게) <b id="pptWashVal">78%</b></label>
+            <input class="slider" type="range" id="pptWash" min="30" max="100" step="2" value="78"></div>
+          <div class="field" style="margin-top:10px"><label>한 장에</label>
+            <div class="seg" id="pptUnits">
+              <button type="button" data-u="1">1단</button>
+              <button type="button" data-u="2" class="on">2단</button>
+              <button type="button" data-u="3">3단</button>
+              <button type="button" data-u="auto">자동</button>
+              <button type="button" data-u="page">페이지 전체</button>
+            </div>
+          </div>
+          <div class="field" style="margin-top:10px"><label for="pptPad">여백 <b id="pptPadVal">보통</b></label>
+            <input class="slider" type="range" id="pptPad" min="2" max="9" step="1" value="4"></div>
+          <label class="checkline" style="margin-top:6px"><input type="checkbox" id="pptNum"> 쪽 번호 표시</label>
+        </div>
+
+        <div class="card">
+          <h2>🖼 16:9 미리보기 <span class="tag" id="pptCount">0장</span></h2>
+          <div class="previewbox"><canvas class="pptslide" id="pptPreview" width="960" height="540"></canvas></div>
+          <div class="pvnav">
+            <button type="button" id="pptPrev">◀</button><span id="pptPos">0 / 0</span><button type="button" id="pptNext">▶</button>
+          </div>
+          <div class="slidethumbs" id="pptThumbs"></div>
         </div>
       </aside>
     </div>
@@ -353,6 +422,8 @@
 <script src="js/ai.js"></script>
 <script src="js/lyrics.js"></script>
 <script src="js/score.js"></script>
+<script src="js/scorecore.js"></script>
+<script src="js/scoreppt.js"></script>
 <script src="js/pptx.js"></script>
 <script src="js/app.js"></script>
 <script>

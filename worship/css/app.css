@@ -233,3 +233,26 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(47,93,158,.25); b
   .pg .hit .hdl{display:none !important}
   @page{size:A4 portrait; margin:10mm}
 }
+
+/* ── 악보 → PPT ───────────────────────── */
+.pptgrid{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:12px; align-items:start}
+.pptstage{position:relative; display:flex; justify-content:center; background:#e9e4d6; border:1px solid var(--line); border-radius:12px; padding:8px; min-height:180px; overflow:auto}
+.pptstage .empty{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--muted); font-size:13px; width:100%; padding:36px 10px; text-align:center}
+.pptstage .empty .big{font-size:34px}
+.pptimgwrap{position:relative; display:inline-block; line-height:0; max-width:100%}
+.pptimgwrap img{max-width:100%; height:auto; display:block; border-radius:6px; user-select:none; -webkit-user-drag:none}
+.pptline{position:absolute; left:-8px; right:-8px; height:0; border-top:2px dashed #cf4b3d; pointer-events:none}
+.pptline .grip{position:absolute; left:0; right:0; top:-11px; height:22px; pointer-events:auto; cursor:ns-resize; touch-action:none}
+.pptline .grip::after{content:''; position:absolute; left:0; top:10px; width:22px; height:5px; border-radius:3px; background:#cf4b3d; box-shadow:0 0 0 2px #fff}
+.pptline .kill{position:absolute; right:-6px; top:-13px; width:22px; height:22px; border-radius:50%; border:0; background:#cf4b3d; color:#fff; font-size:12px; line-height:22px; text-align:center; cursor:pointer; pointer-events:auto; padding:0; box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.pptline .n{position:absolute; left:-2px; top:6px; font-size:10px; font-weight:800; color:#cf4b3d; background:rgba(255,255,255,.85); border-radius:5px; padding:0 4px}
+.pptThemes{display:grid; grid-template-columns:repeat(3,1fr); gap:7px}
+.pptThemes button{border:2px solid var(--line); background:#fff; border-radius:10px; padding:0; overflow:hidden; cursor:pointer; position:relative}
+.pptThemes button i{display:block; width:100%; aspect-ratio:16/9; background-size:cover; background-position:center}
+.pptThemes button span{display:block; font-size:11px; font-weight:700; padding:3px 2px; color:var(--ink-2)}
+.pptThemes button.on{border-color:var(--gold-2); box-shadow:0 0 0 2px rgba(194,160,88,.25)}
+.pptThemes button.on span{color:var(--gold-2)}
+.pptslide{width:100%; height:auto; aspect-ratio:16/9; display:block; border-radius:6px; background:#111}
+.slidethumbs .th canvas{width:100%; height:100%; display:block}
+@media (max-width:900px){ .pptgrid{grid-template-columns:1fr} .pptThemes{grid-template-columns:repeat(4,1fr)} }
+.pptstage img{max-height:74vh; width:auto; max-width:100%}

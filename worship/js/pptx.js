@@ -233,5 +233,124 @@
     return { blob: blob, count: slides.length };
   }
 
-  global.WorshipPptx = { build: build, fitSize: fitSize, textWidthPt: textWidthPt };
+  /* ── 그림 슬라이드 덱 (악보 → PPT) ───────────────────────────
+     슬라이드 한 장이 16:9 그림 한 장(1920×1080)으로 꽉 차게 들어간다. */
+  function picXml(id, rid, name) {
+    return '<p:pic><p:nvPicPr><p:cNvPr id="' + id + '" name="' + esc(name) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>' +
+      '<p:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+  }
+
+  function imageSlideXml(rid, bgHex, name) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+      '<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="' + String(bgHex || '000000').replace('#', '').toUpperCase() + '"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>' +
+      '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+      '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' +
+      picXml(2, rid, name) + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+  }
+
+  function imageRels() {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout7.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/score1.jpg"/>' +
+      '</Relationships>';
+  }
+
+  async function buildImages(images, opt) {
+    opt = opt || {};
+    var base = global.__PPTX_BASE;
+    if (!base) throw new Error('PPTX 서식을 불러오지 못했습니다');
+    if (!global.JSZip) throw new Error('PPTX 도구를 불러오지 못했습니다');
+    if (!images || !images.length) throw new Error('만들 슬라이드가 없습니다');
+    var zip = new JSZip();
+    Object.keys(base).forEach(function (k) {
+      if (/^ppt\/slides\/|^ppt\/media\//.test(k)) return;      /* 기본 슬라이드·그림은 쓰지 않는다 */
+      zip.file(k, base[k]);
+    });
+
+    images.forEach(function (im, i) {
+      var n = i + 1;
+      zip.file('ppt/media/score' + n + '.jpg', im.data);
+      zip.file('ppt/slides/slide' + n + '.xml', imageSlideXml('rId2', opt.bg || '0B0F14', '악보 ' + n));
+      zip.file('ppt/slides/_rels/slide' + n + '.xml.rels', imageRels().replace(/score1\.jpg/, 'score' + n + '.jpg'));
+    });
+
+    /* 내용 형식 */
+    var ct = parseXml(base['[Content_Types].xml']);
+    var ctRoot = ct.documentElement;
+    Array.prototype.slice.call(ns(ct, 'Override')).forEach(function (o) {
+      if (/^\/ppt\/(slides\/slide\d+\.xml|media\/)/.test(o.getAttribute('PartName') || '')) o.parentNode.removeChild(o);
+    });
+    var hasJpg = Array.prototype.slice.call(ns(ct, 'Default')).some(function (e) {
+      return (e.getAttribute('Extension') || '').toLowerCase() === 'jpg';
+    });
+    if (!hasJpg) {
+      var def = parseXml('<Default xmlns="http://schemas.openxmlformats.org/package/2006/content-types" Extension="jpg" ContentType="image/jpeg"/>').documentElement;
+      ctRoot.insertBefore(ct.importNode(def, true), ctRoot.firstChild);
+    }
+    images.forEach(function (_, i) {
+      var o = parseXml('<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="/ppt/slides/slide' + (i + 1) +
+        '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>').documentElement;
+      ctRoot.appendChild(ct.importNode(o, true));
+    });
+    zip.file('[Content_Types].xml', serXml(ct));
+
+    /* 패키지 관계 — 썸네일 관계는 지운다 */
+    var rels = parseXml(base['_rels/.rels']);
+    Array.prototype.slice.call(ns(rels, 'Relationship')).forEach(function (r) {
+      if (/thumbnail\.jpeg$/i.test(r.getAttribute('Target') || '')) r.parentNode.removeChild(r);
+    });
+    zip.file('_rels/.rels', serXml(rels));
+
+    /* 발표 문서 */
+    var pres = parseXml(base['ppt/presentation.xml']);
+    var sldSz = ns(pres, 'sldSz')[0];
+    if (sldSz) { sldSz.setAttribute('cx', '12192000'); sldSz.setAttribute('cy', '6858000'); sldSz.setAttribute('type', 'screen16x9'); }
+    var presRels = parseXml(base['ppt/_rels/presentation.xml.rels']);
+    var maxRid = 0;
+    Array.prototype.slice.call(ns(presRels, 'Relationship')).forEach(function (r) {
+      var m = /^rId(\d+)$/.exec(r.getAttribute('Id') || '');
+      if (m) maxRid = Math.max(maxRid, Number(m[1]));
+      var type = r.getAttribute('Type') || '';
+      if (/printerSettings/.test(type) || /\/slide$/.test(type)) r.parentNode.removeChild(r);
+    });
+    var ridOf = [];
+    images.forEach(function (_, i) {
+      var rid = 'rId' + (++maxRid);
+      ridOf.push(rid);
+      var rel = parseXml('<Relationship xmlns="http://schemas.openxmlformats.org/package/2006/relationships" Id="' + rid +
+        '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide' + (i + 1) + '.xml"/>').documentElement;
+      presRels.documentElement.appendChild(presRels.importNode(rel, true));
+    });
+    var idLst = ns(pres, 'sldIdLst')[0];
+    if (!idLst) {
+      idLst = parseXml('<p:sldIdLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>').documentElement;
+      var anchor = ns(pres, 'sldSz')[0];
+      anchor.parentNode.insertBefore(pres.importNode(idLst, true), anchor);
+      idLst = ns(pres, 'sldIdLst')[0];
+    }
+    while (idLst.firstChild) idLst.removeChild(idLst.firstChild);
+    images.forEach(function (_, i) {
+      var e = parseXml('<p:sldId xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" id="' + (256 + i) +
+        '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="' + ridOf[i] + '"/>').documentElement;
+      idLst.appendChild(pres.importNode(e, true));
+    });
+    zip.file('ppt/presentation.xml', serXml(pres));
+    zip.file('ppt/_rels/presentation.xml.rels', serXml(presRels));
+
+    try {
+      var core = parseXml(base['docProps/core.xml']);
+      var titleEl = ns(core, 'title')[0];
+      if (titleEl) titleEl.textContent = opt.title || '덕신교회 악보';
+      zip.file('docProps/core.xml', serXml(core));
+    } catch (e) {}
+
+    var blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    return { blob: blob, count: images.length };
+  }
+
+  global.WorshipPptx = { build: build, buildImages: buildImages, fitSize: fitSize, textWidthPt: textWidthPt };
 })(window);
