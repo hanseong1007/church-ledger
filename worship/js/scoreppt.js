@@ -127,7 +127,7 @@
   function drawLines(wrap, p) {
     /* 맨 위 자르기 */
     var top = document.createElement('div');
-    top.className = 'pptline top';
+    top.className = 'pptline topcut';
     top.style.top = (C.topCutOf(p) * 100) + '%';
     top.innerHTML = '<span class="grip"></span><span class="n">위 자르기</span>';
     bindDragY(top.querySelector('.grip'), wrap, p, null);
