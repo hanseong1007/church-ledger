@@ -1622,20 +1622,126 @@
     });
   }
 
-  /* ── 관리자 전용: 그날 누가 읽었나 · 누가 입장했나 ──────────────── */
+  /* ── 관리자 전용: 그날 누가 읽었나 · 기간별(일·월·분기·반기·연도) 집계 ── */
   function fmtStamp(ts) {
     if (!ts) return '';
     return fmtWhen(ts).replace(/^\d{4}\./, '');
   }
-  function whoSheet(mmdd) {
-    if (!isAdmin()) { toast('관리자만 볼 수 있어요.'); return; }
-    mmdd = parseMmdd(mmdd) || cur.mmdd;
-    var y = cur.year;
-    var key = readKey(mmdd, y);
-    var members = (state.accounts || []).filter(function (a) { return a && !a.deleted; })
+  /* 기간 탭 · 고른 기간은 시트를 닫아도 이 기기에서 그대로 기억합니다 */
+  var WHO_TABS = [
+    { k: 'day', n: '일별' }, { k: 'month', n: '월별' }, { k: 'quarter', n: '분기별' },
+    { k: 'half', n: '반기별' }, { k: 'year', n: '연도별' }
+  ];
+  var whoState = { mode: 'day', day: '', year: 0, month: 1, quarter: 1, half: 1, sort: 'down' };
+
+  function whoMembers() {
+    return (state.accounts || []).filter(function (a) { return a && !a.deleted; })
       .sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+  }
+  function mmddOfIso(iso) { return iso.slice(5, 7) + '.' + iso.slice(8, 10); }
+  function dowOfIso(iso) { return new Date(iso + 'T00:00:00Z').getUTCDay(); }
+  function moveIso(iso, delta) {
+    var dt = new Date(iso + 'T00:00:00Z');
+    dt.setUTCDate(dt.getUTCDate() + delta);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  /* 기간의 날짜 목록(mmdd) — 월·분기·반기·연도 */
+  function periodDays(mode, y, month, quarter, half) {
+    var fromM = 1, toM = 12;
+    if (mode === 'month') { fromM = toM = month; }
+    else if (mode === 'quarter') { fromM = (quarter - 1) * 3 + 1; toM = fromM + 2; }
+    else if (mode === 'half') { fromM = (half === 1) ? 1 : 7; toM = fromM + 5; }
+    var out = [];
+    for (var m = fromM; m <= toM; m++) {
+      var dim = daysInMonth(y, m);
+      for (var d = 1; d <= dim; d++) out.push(pad2(m) + '.' + pad2(d));
+    }
+    return { days: out, fromM: fromM, toM: toM };
+  }
+  function periodTitle(mode, y, fromM, toM) {
+    if (mode === 'month') return y + '년 ' + fromM + '월';
+    if (mode === 'quarter') return y + '년 ' + (Math.floor((fromM - 1) / 3) + 1) + '분기 (' + fromM + '~' + toM + '월)';
+    if (mode === 'half') return y + '년 ' + (fromM === 1 ? '상반기' : '하반기') + ' (' + fromM + '~' + toM + '월)';
+    return y + '년 한 해';
+  }
+  function periodTag(mode, y, fromM) {
+    if (mode === 'month') return y + '-' + pad2(fromM);
+    if (mode === 'quarter') return y + '-Q' + (Math.floor((fromM - 1) / 3) + 1);
+    if (mode === 'half') return y + '-H' + (fromM === 1 ? 1 : 2);
+    return String(y);
+  }
+
+  /* 기간 집계 — 아직 오지 않은 날은 빼고, 그중 기도문이 있는 날을 분모로 셉니다.
+     (책자에 기도문이 없는 날은 읽을 것이 없어 분모에서 빼고, 화면에 그 수를 함께 적습니다) */
+  function periodStats(mode, y, month, quarter, half) {
+    var pd = periodDays(mode, y, month, quarter, half);
+    var bid = book().id;
+    var rb = state.readBy[bid] || {};
+    var open = 0, targets = [];
+    pd.days.forEach(function (mmdd) {
+      var iso = y + '-' + mmdd.replace('.', '-');
+      if (iso > T.iso) return;
+      open++;
+      if (hasContent(dayData(mmdd))) targets.push(iso);
+    });
+    var members = whoMembers();
+    var rows = members.map(function (a) {
+      var r = 0, v = 0;
+      targets.forEach(function (iso) {
+        if (rb[iso] && rb[iso][a.id]) r++;
+        if (state.visits[iso] && state.visits[iso][a.id]) v++;
+      });
+      return {
+        id: a.id, name: a.name, read: r, visit: v,
+        rate: targets.length ? Math.round(r / targets.length * 100) : 0,
+        vrate: targets.length ? Math.round(v / targets.length * 100) : 0
+      };
+    });
+    var perfect = 0, joined = 0, sum = 0;
+    rows.forEach(function (x) {
+      if (targets.length && x.read >= targets.length) perfect++;
+      if (x.read > 0) joined++;
+      sum += x.rate;
+    });
+    return {
+      mode: mode, y: y, fromM: pd.fromM, toM: pd.toM,
+      title: periodTitle(mode, y, pd.fromM, pd.toM),
+      tag: periodTag(mode, y, pd.fromM),
+      openDays: open, targetDays: targets.length,
+      rows: rows, avg: rows.length ? Math.round(sum / rows.length) : 0,
+      perfect: perfect, joined: joined, members: members.length
+    };
+  }
+
+  function sortWhoRows(rows, sort) {
+    var out = rows.slice();
+    function nm(a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); }
+    if (sort === 'name') out.sort(nm);
+    else if (sort === 'up') out.sort(function (a, b) { return (a.read - b.read) || nm(a, b); });
+    else out.sort(function (a, b) { return (b.read - a.read) || nm(a, b); });
+    return out;
+  }
+
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function whoTabsHtml() {
+    return '<div class="pTabs" role="tablist" aria-label="보는 기간">' + WHO_TABS.map(function (t) {
+      var on = whoState.mode === t.k;
+      return '<button class="pTab' + (on ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-mode="' + t.k + '">' + t.n + '</button>';
+    }).join('') + '</div>';
+  }
+
+  /* ── 일별 — 그 하루의 읽은·안 읽은·입장·미입장 (원래 있던 화면) ───── */
+  function whoDayHtml() {
+    var iso = whoState.day;
+    var y = +iso.slice(0, 4), mmdd = mmddOfIso(iso);
+    var members = whoMembers();
     var rb = readersOn(mmdd, y);
-    var vs = state.visits[key] || {};
+    var vs = state.visits[iso] || {};
     var read = [], nread = [], visit = [], nvisit = [];
     members.forEach(function (a) {
       var t = rb[a.id] || 0;
@@ -1661,8 +1767,18 @@
           '<span class="wTime">' + (r.at != null ? fmtStamp(r.at) : fmtStamp(r.f) + (r.l && r.l - r.f > 60000 ? ' → ' + fmtStamp(r.l) : '') + (r.n > 1 ? ' · ' + r.n + '번' : '')) + '</span></div>';
       }).join('') + '</div>';
     }
+    var nextIso = moveIso(iso, 1), canNext = nextIso <= T.iso;
+    var nav = '<div class="pDayNav">' +
+      '<button class="pNav" type="button" data-delta="-1" aria-label="이전 날">‹</button>' +
+      '<div class="pDayT"><b>' + y + '년 ' + monthOf(mmdd) + '월 ' + dayOf(mmdd) + '일</b>' +
+      '<small>' + DOW[dowOfIso(iso)] + '요일' + (iso === T.iso ? ' · 오늘' : '') + '</small></div>' +
+      '<button class="pNav" type="button" data-delta="1"' + (canNext ? '' : ' disabled') + ' aria-label="다음 날">›</button>' +
+      '</div>' +
+      '<div class="pDayJump"><button class="pMini" type="button" data-today="1"' + (iso === T.iso ? ' disabled' : '') + '>오늘로</button></div>';
 
-    var html = '<p class="sIntro"><b>' + y + '년 ' + monthOf(mmdd) + '월 ' + dayOf(mmdd) + '일</b> · 총 <b>' + members.length + '명</b><br>' +
+    return nav +
+      (iso > T.iso ? '<p class="wNote" style="margin:0 1px 6px">아직 오지 않은 날이에요 — 그 날이 오면 여기에 쌓입니다.</p>' : '') +
+      '<p class="sIntro">총 <b>' + members.length + '명</b> · ' +
       '읽음 <b>' + read.length + '</b>명 · 안 읽음 <b>' + nread.length + '</b>명 · ' +
       '입장 <b>' + visit.length + '</b>명 · 미입장 <b>' + nvisit.length + '</b>명</p>' +
       '<section class="wsec"><h4>✅ 읽은 사람 <span>' + read.length + '</span></h4>' + rows(read) + '</section>' +
@@ -1670,14 +1786,213 @@
       '<section class="wsec"><h4>🚪 그날 입장한 사람 <span>' + visit.length + '</span></h4>' + rows(visit) + '</section>' +
       '<section class="wsec"><h4>💤 아직 입장하지 않은 사람 <span>' + nvisit.length + '</span></h4>' + chips(nvisit) + '</section>' +
       '<p class="wNote">입장은 앱을 열어 이 날(또는 오늘) 화면을 본 순간에 기록됩니다.<br>' +
-      '사람별 읽음 기록은 이 기능이 들어온 뒤부터 쌓입니다 — 그 전의 읽음 표시는 달력의 ✓로만 남아 있습니다.</p>' +
+      '사람별 읽음 기록은 이 기능이 들어온 뒤부터 쌓입니다 — 그 전의 읽음 표시는 달력의 ✓로만 남아 있습니다.</p>';
+  }
+
+  /* ── 월별·분기별·반기별·연도별 — 회원별 읽음·입장 일수와 참여율 ───── */
+  function whoPeriodHtml() {
+    var st = whoState;
+    var ps = periodStats(st.mode, st.year, st.month, st.quarter, st.half);
+
+    /* 연도 고르기 */
+    var years = [T.y, T.y + 1, ps.y].filter(function (v, i, arr) { return arr.indexOf(v) === i; }).sort();
+    var yearHtml = '<div class="pSelRow"><span class="pLab">연도</span>' + years.map(function (yy) {
+      return '<button class="pChip' + (yy === ps.y ? ' on' : '') + '" type="button" data-kind="year" data-val="' + yy + '">' + yearLabel(yy) + '</button>';
+    }).join('') + '</div>';
+
+    /* 기간 고르기 */
+    var perHtml = '';
+    if (st.mode === 'month') {
+      perHtml = '<div class="pSelRow"><span class="pLab">달</span>' + (function () {
+        var s = '';
+        for (var m = 1; m <= 12; m++) {
+          s += '<button class="pChip' + (m === ps.fromM ? ' on' : '') + '" type="button" data-kind="month" data-val="' + m + '">' + m + '월</button>';
+        }
+        return s;
+      })() + '</div>';
+    } else if (st.mode === 'quarter') {
+      perHtml = '<div class="pSelRow"><span class="pLab">분기</span>' + (function () {
+        var s = '';
+        for (var q = 1; q <= 4; q++) {
+          s += '<button class="pChip' + (q === Math.floor((ps.fromM - 1) / 3) + 1 ? ' on' : '') + '" type="button" data-kind="quarter" data-val="' + q + '">' + q + '분기</button>';
+        }
+        return s;
+      })() + '</div>';
+    } else if (st.mode === 'half') {
+      perHtml = '<div class="pSelRow"><span class="pLab">반기</span>' +
+        '<button class="pChip' + (ps.fromM === 1 ? ' on' : '') + '" type="button" data-kind="half" data-val="1">상반기</button>' +
+        '<button class="pChip' + (ps.fromM === 7 ? ' on' : '') + '" type="button" data-kind="half" data-val="2">하반기</button></div>';
+    }
+
+    var sum = '<section class="pSum">' +
+      '<div class="pSumTop"><b>' + ps.title + '</b>' +
+      '<span class="pDays">대상 <b>' + ps.targetDays + '일</b> · 열린 날 ' + ps.openDays + '일</span></div>' +
+      '<div class="pKpi">' +
+      '<div><b>' + ps.avg + '%</b><span>평균 읽음률</span></div>' +
+      '<div><b>' + ps.perfect + '명</b><span>100% 완주</span></div>' +
+      '<div><b>' + ps.joined + '<small>/' + ps.members + '</small></b><span>참여 인원</span></div>' +
+      '</div></section>';
+
+    if (!ps.openDays) {
+      return yearHtml + perHtml + sum +
+        '<p class="wempty" style="padding:10px 2px">이 기간에는 아직 열린 날이 없어요. 그 날이 오면 여기에 쌓입니다.</p>' +
+        '<p class="wNote">아직 오지 않은 날은 집계에서 뺍니다.</p>';
+    }
+    if (!ps.targetDays) {
+      return yearHtml + perHtml + sum +
+        '<p class="wempty" style="padding:10px 2px">열린 ' + ps.openDays + '일 가운데 기도문이 등록된 날이 아직 없어요.</p>' +
+        '<p class="wNote">책자에 기도문이 있는 날만 분모로 셉니다.</p>';
+    }
+
+    var sorted = sortWhoRows(ps.rows, st.sort);
+    var list = '<div class="pList">' + sorted.map(function (r) {
+      var full = r.read >= ps.targetDays;
+      return '<div class="pRow">' +
+        '<span class="wav">' + esc(String(r.name).slice(0, 1)) + '</span>' +
+        '<div class="pMid">' +
+        '<div class="pName"><b>' + esc(r.name) + '</b>' +
+        (full ? '<span class="pFull">100% 완주</span>' : '') +
+        '<span class="pPct' + (full ? ' full' : '') + '">' + r.rate + '%</span></div>' +
+        '<div class="pBar"><i style="width:' + Math.min(100, r.rate) + '%"></i></div>' +
+        '<div class="pMeta">읽음 <b>' + r.read + '/' + ps.targetDays + '일</b> · 입장 ' + r.visit + '/' + ps.targetDays + '일' +
+        (r.visit === 0 ? ' <span class="pZero">(입장 기록 없음)</span>' : '') + '</div>' +
+        '</div></div>';
+    }).join('') + '</div>';
+
+    var tools = '<div class="pTools">' +
+      '<div class="pSort" role="group" aria-label="정렬">' +
+      '<button class="pSortBtn' + (st.sort === 'down' ? ' on' : '') + '" type="button" data-sort="down">읽음 많은 순</button>' +
+      '<button class="pSortBtn' + (st.sort === 'up' ? ' on' : '') + '" type="button" data-sort="up">적은 순</button>' +
+      '<button class="pSortBtn' + (st.sort === 'name' ? ' on' : '') + '" type="button" data-sort="name">이름순</button>' +
+      '</div>' +
+      '<button class="btn line sm pCsv" type="button" id="pCsv">⬇ CSV</button></div>';
+
+    return yearHtml + perHtml + sum + tools + list +
+      '<p class="wNote">분모는 <b>오늘까지 열린 날 가운데 책자에 기도문이 있는 날</b>입니다(지금 ' + ps.targetDays + '일). ' +
+      '아직 오지 않은 날과 기도문이 없는 날은 빼고 셉니다.<br>' +
+      '사람별 읽음 기록은 이 기능이 들어온 뒤부터 쌓입니다.</p>';
+  }
+
+  function renderWho() {
+    if (!isAdmin()) { toast('관리자만 볼 수 있어요.'); return; }
+    var html = whoTabsHtml() + (whoState.mode === 'day' ? whoDayHtml() : whoPeriodHtml()) +
       '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button>' +
       '<button class="btn line" type="button" id="whoRefresh">새로 고침</button></div>';
+    openSheet('읽음 · 입장 현황', html, mountWho);
+  }
 
-    openSheet('읽음 · 입장 현황', html, function (body) {
-      var rf = $('#whoRefresh', body);
-      if (rf) rf.addEventListener('click', function () { whoSheet(mmdd); });
+  function mountWho(body) {
+    $$('.pTab', body).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-mode');
+        if (!k || k === whoState.mode) return;
+        whoState.mode = k;
+        renderWho();
+      });
     });
+    $$('.pChip', body).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var kind = b.getAttribute('data-kind'), val = +b.getAttribute('data-val');
+        if (!kind || !val) return;
+        if (kind === 'year') whoState.year = val;
+        else if (kind === 'month') whoState.month = val;
+        else if (kind === 'quarter') whoState.quarter = val;
+        else if (kind === 'half') whoState.half = val;
+        renderWho();
+      });
+    });
+    $$('.pSortBtn', body).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var s = b.getAttribute('data-sort');
+        if (!s || s === whoState.sort) return;
+        whoState.sort = s;
+        renderWho();
+      });
+    });
+    $$('.pNav', body).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var d = +b.getAttribute('data-delta');
+        var iso = moveIso(whoState.day, d);
+        if (iso > T.iso) { toast('아직 오지 않은 날이에요.'); return; }
+        whoState.day = iso;
+        renderWho();
+      });
+    });
+    var tj = $('[data-today]', body);
+    if (tj) tj.addEventListener('click', function () {
+      if (whoState.year !== T.y) whoState.year = T.y;
+      whoState.day = T.iso;
+      whoState.month = T.m; whoState.quarter = Math.ceil(T.m / 3); whoState.half = T.m <= 6 ? 1 : 2;
+      renderWho();
+    });
+    var csv = $('#pCsv', body);
+    if (csv) csv.addEventListener('click', whoCsv);
+    var rf = $('#whoRefresh', body);
+    if (rf) rf.addEventListener('click', function () {
+      /* 다른 기기에서 읽은 기록은 시트에서 받아 옵니다 — 받은 뒤 다시 그립니다 */
+      if (window.P365Sync && window.P365Sync.pullNow) {
+        rf.textContent = '받는 중…';
+        window.P365Sync.pullNow().then(function () { renderWho(); },
+          function () { renderWho(); });
+      } else {
+        renderWho();
+      }
+    });
+  }
+
+  /* CSV — 엑셀에서 바로 열리게(BOM) 만듭니다. 앱에서는 다운로드/3040챌린지/ 에 저장됩니다. */
+  function whoCsv() {
+    if (!isAdmin()) return;
+    var st = whoState;
+    var ps = periodStats(st.mode, st.year, st.month, st.quarter, st.half);
+    var rows = sortWhoRows(ps.rows, st.sort);
+    var lines = [['기간', '이름', '읽음(일)', '대상(일)', '읽음률(%)', '입장(일)', '입장률(%)', '100%완주'].join(',')];
+    rows.forEach(function (r) {
+      var full = (ps.targetDays > 0 && r.read >= ps.targetDays);
+      lines.push([ps.tag, r.name, r.read, ps.targetDays, r.rate, r.visit, r.vrate, full ? '예' : ''].map(csvCell).join(','));
+    });
+    lines.push(['합계', '전체 ' + ps.members + '명', '', ps.targetDays, '평균 ' + ps.avg + '%', '', '', '완주 ' + ps.perfect + '명'].map(csvCell).join(','));
+    var text = '\ufeff' + lines.join('\r\n') + '\r\n';
+    var fname = '3040챌린지-읽음현황-' + ps.tag + '.csv';
+    var saved = false;
+    try {
+      var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      a.style.position = 'absolute';
+      a.style.left = '-9999px';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        try { document.body.removeChild(a); } catch (e) { }
+        try { URL.revokeObjectURL(url); } catch (e) { }
+      }, 5000);
+      saved = true;
+    } catch (e) { saved = false; }
+    if (saved) {
+      toast((window.AndroidBridge ? '다운로드/3040챌린지/ 폴더에 저장했어요. ' : 'CSV 파일을 내려받았어요. ') + ps.title);
+    } else {
+      openSheet('CSV (복사해서 쓰기)',
+        '<p class="sIntro">' + esc(ps.title) + ' · 아래 글을 복사해 엑셀에 붙여넣으세요.</p>' +
+        '<textarea class="csvBox" id="csvBox" rows="10" readonly></textarea>' +
+        '<div class="sActions"><button class="btn ghost" type="button" data-close="1">닫기</button></div>',
+        function (body) { var t = $('#csvBox', body); if (t) t.value = text; });
+    }
+  }
+
+  /* 관리자 현황 열기 — 지금 보는 날·연도에서 시작합니다 */
+  function whoSheet(mmdd) {
+    if (!isAdmin()) { toast('관리자만 볼 수 있어요.'); return; }
+    var mm = parseMmdd(mmdd) || cur.mmdd;
+    var iso = readKey(mm, cur.year);
+    whoState.day = iso;
+    whoState.year = +iso.slice(0, 4);
+    whoState.month = +iso.slice(5, 7);
+    whoState.quarter = Math.ceil(whoState.month / 3);
+    whoState.half = whoState.month <= 6 ? 1 : 2;
+    renderWho();
   }
 
   /* ── 내 정보 · 로그아웃 ─────────────────────────────────────── */
@@ -2089,6 +2404,13 @@
     recordVisit: recordVisit,
     recordVisitToday: function () { if (me() && recordVisit(readKey(T.mmdd, T.y))) save(); },
     whoSheet: whoSheet,
+    /* 관리자 전용 기간 집계 — 관리자가 아니면 null (화면·코드 양쪽에서 막힘) */
+    whoStats: function (mode, opt) {
+      if (!isAdmin()) return null;
+      opt = opt || {};
+      return periodStats(mode || whoState.mode, opt.year || whoState.year,
+        opt.month || whoState.month, opt.quarter || whoState.quarter, opt.half || whoState.half);
+    },
     memberCount: memberCount,
     readCountOn: function (mmdd, y) { return readCountOn(mmdd || cur.mmdd, y || cur.year); },
     unreadPeopleOn: function (mmdd, y) { return unreadPeopleOn(mmdd || cur.mmdd, y || cur.year); },
@@ -2170,6 +2492,13 @@
     memberCount: memberCount,
     readCountOn: function (mmdd, y) { return readCountOn(mmdd || cur.mmdd, y || cur.year); },
     unreadPeopleOn: function (mmdd, y) { return unreadPeopleOn(mmdd || cur.mmdd, y || cur.year); },
+    whoSheet: whoSheet,
+    whoStats: function (mode, opt) {
+      if (!isAdmin()) return null;
+      opt = opt || {};
+      return periodStats(mode || whoState.mode, opt.year || whoState.year,
+        opt.month || whoState.month, opt.quarter || whoState.quarter, opt.half || whoState.half);
+    },
     storageKey: LS,
     sessionKey: SESSION_KEY
   };
