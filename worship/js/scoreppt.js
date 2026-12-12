@@ -1,5 +1,5 @@
-/* 악보 → PPT 탭 — 사진·PDF를 올리면 단별로 나눠 16:9 예배 슬라이드를 만든다.
-   슬라이드 그리기는 js/scorecore.js 가 맡고, 여기서는 화면·분할선·내보내기를 다룬다. */
+/* 악보 → PPT 탭 — 사진·PDF를 올리면 단(줄)과 마디로 나눠 16:9 예배 슬라이드를 만든다.
+   슬라이드 그리기는 js/scorecore.js 가 맡고, 여기서는 화면·분할선·가사·크기·내보내기를 다룬다. */
 (function () {
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -13,6 +13,11 @@
     wash: 78,
     num: false,
     titleOn: true,
+    bars: '2',
+    verse: 'all',
+    lyricScale: 100,
+    lyricBold: false,
+    zoomW: 100, zoomH: 100, offX: 0, offY: 0,
     ready: false,
     busy: false,
     timer: null
@@ -35,6 +40,10 @@
       pad: S.pad,
       wash: S.wash,
       num: $('#pptNum').checked,
+      verse: S.verse,
+      lyricScale: S.lyricScale,
+      lyricBold: S.lyricBold,
+      zoomW: S.zoomW, zoomH: S.zoomH, offX: S.offX, offY: S.offY,
       total: S.slides.length
     };
   }
@@ -69,6 +78,7 @@
       host.innerHTML = '<div class="empty"><div class="big">🎼</div><b>악보를 불러와 주세요</b><span>사진(JPG·PNG) 또는 PDF · 여러 장도 됩니다.</span></div>';
       $('#pptPages').innerHTML = '';
       $('#pptSegTag').textContent = '0단';
+      $('#pptLyrBox').innerHTML = '';
       return;
     }
     var p = S.pages[S.idx];
@@ -79,22 +89,10 @@
     img.src = p.src;
     img.alt = '악보 ' + (S.idx + 1) + '쪽';
     wrap.appendChild(img);
-    (p.lines || []).forEach(function (y, i) {
-      var line = document.createElement('div');
-      line.className = 'pptline';
-      line.style.top = (y * 100) + '%';
-      line.innerHTML = '<span class="grip"></span><button class="kill" type="button" title="분할선 지우기">✕</button><span class="n">' + (i + 2) + '단</span>';
-      line.querySelector('.kill').addEventListener('click', function (e) {
-        e.stopPropagation();
-        C.removeLine(p, i);
-        afterSplit();
-      });
-      bindDrag(line.querySelector('.grip'), wrap, p, i);
-      wrap.appendChild(line);
-    });
     host.appendChild(wrap);
+    drawLines(wrap, p);
 
-    /* 사진 빈 곳을 누르면 그 자리에 분할선 */
+    /* 사진 빈 곳을 누르면 그 자리에 가로 분할선 */
     wrap.addEventListener('click', function (e) {
       if (e.target.closest('.pptline')) return;
       var r = wrap.getBoundingClientRect();
@@ -114,19 +112,70 @@
       b.addEventListener('click', function () { S.idx = i; renderStage(); });
       tabs.appendChild(b);
     });
-    var segs = (p.segs || []).length;
-    $('#pptSegTag').textContent = (S.idx + 1) + '쪽 · ' + segs + '단';
+    segTag(p);
+    renderLyricList(p);
+    var ofs = $('#pptVerseOfs');
+    if (ofs) ofs.value = (p.verseOfs || 0) + 1;
   }
 
-  function bindDrag(grip, wrap, p, i) {
+  function segTag(p) {
+    var segs = (p.segs || []).length;
+    var cuts = (p.linesV || []).length;
+    $('#pptSegTag').textContent = (S.idx + 1) + '쪽 · ' + segs + '단' + (cuts ? ' · ' + (cuts + 1) + '조각' : '');
+  }
+
+  function drawLines(wrap, p) {
+    /* 맨 위 자르기 */
+    var top = document.createElement('div');
+    top.className = 'pptline top';
+    top.style.top = (C.topCutOf(p) * 100) + '%';
+    top.innerHTML = '<span class="grip"></span><span class="n">위 자르기</span>';
+    bindDragY(top.querySelector('.grip'), wrap, p, null);
+    wrap.appendChild(top);
+
+    (p.lines || []).forEach(function (y, i) {
+      var line = document.createElement('div');
+      line.className = 'pptline';
+      line.style.top = (y * 100) + '%';
+      line.innerHTML = '<span class="grip"></span><button class="kill" type="button" title="분할선 지우기">✕</button><span class="n">' + (i + 2) + '단</span>';
+      line.querySelector('.kill').addEventListener('click', function (e) {
+        e.stopPropagation();
+        C.removeLine(p, i);
+        afterSplit();
+      });
+      bindDragY(line.querySelector('.grip'), wrap, p, i);
+      wrap.appendChild(line);
+    });
+
+    (p.linesV || []).forEach(function (x, i) {
+      var line = document.createElement('div');
+      line.className = 'pptline v';
+      line.style.left = (x * 100) + '%';
+      line.innerHTML = '<span class="vgrip"></span><button class="kill" type="button" title="마디선 지우기">✕</button><span class="n">' + (i + 1) + '</span>';
+      line.querySelector('.kill').addEventListener('click', function (e) {
+        e.stopPropagation();
+        C.removeLineV(p, i);
+        afterSplit();
+      });
+      bindDragX(line.querySelector('.vgrip'), wrap, p, i);
+      wrap.appendChild(line);
+    });
+  }
+
+  function bindDragY(grip, wrap, p, i) {
     var dragging = false;
     function moveTo(clientY) {
       var r = wrap.getBoundingClientRect();
       var ny = (clientY - r.top) / r.height;
+      if (i == null) {
+        C.setTopCut(p, ny);
+        grip.parentNode.style.top = (C.topCutOf(p) * 100) + '%';
+        scheduleSlides();
+        return;
+      }
       var moved = C.moveLine(p, i, ny);
       if (moved == null) return;
-      var el = grip.parentNode;
-      el.style.top = (moved * 100) + '%';
+      grip.parentNode.style.top = (moved * 100) + '%';
       scheduleSlides();
     }
     grip.addEventListener('pointerdown', function (e) {
@@ -134,8 +183,30 @@
       grip.setPointerCapture(e.pointerId);
       e.preventDefault();
     });
+    grip.addEventListener('pointermove', function (e) { if (dragging) moveTo(e.clientY); });
+    grip.addEventListener('pointerup', function (e) {
+      if (!dragging) return;
+      dragging = false;
+      try { grip.releasePointerCapture(e.pointerId); } catch (x) {}
+      afterSplit();
+    });
+    grip.addEventListener('pointercancel', function () { dragging = false; });
+  }
+
+  function bindDragX(grip, wrap, p, i) {
+    var dragging = false;
+    grip.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      grip.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
     grip.addEventListener('pointermove', function (e) {
-      if (dragging) moveTo(e.clientY);
+      if (!dragging) return;
+      var r = wrap.getBoundingClientRect();
+      var moved = C.moveLineV(p, i, (e.clientX - r.left) / r.width);
+      if (moved == null) return;
+      grip.parentNode.style.left = (moved * 100) + '%';
+      scheduleSlides();
     });
     grip.addEventListener('pointerup', function (e) {
       if (!dragging) return;
@@ -148,27 +219,66 @@
 
   function afterSplit() {
     var p = S.pages[S.idx];
-    if (p) $('#pptSegTag').textContent = (S.idx + 1) + '쪽 · ' + (p.segs || []).length + '단';
-    var lines = p ? p.lines.slice() : [];
+    if (p) { segTag(p); renderLyricList(p); }
     /* 선 DOM만 다시 그린다 (사진은 그대로) */
     var wrap = $('#pptStage .pptimgwrap');
-    if (wrap) {
+    if (wrap && p) {
       Array.prototype.slice.call(wrap.querySelectorAll('.pptline')).forEach(function (n) { n.remove(); });
-      lines.forEach(function (y, i) {
-        var line = document.createElement('div');
-        line.className = 'pptline';
-        line.style.top = (y * 100) + '%';
-        line.innerHTML = '<span class="grip"></span><button class="kill" type="button" title="분할선 지우기">✕</button><span class="n">' + (i + 2) + '단</span>';
-        line.querySelector('.kill').addEventListener('click', function (e) {
-          e.stopPropagation();
-          C.removeLine(p, i);
-          afterSplit();
-        });
-        bindDrag(line.querySelector('.grip'), wrap, p, i);
-        wrap.appendChild(line);
-      });
+      drawLines(wrap, p);
     }
     buildSlides(true);
+  }
+
+  /* ── 가사 줄 목록 (손보기) ──────────────────────────────── */
+  function renderLyricList(p) {
+    var host = $('#pptLyrBox');
+    if (!host) return;
+    host.innerHTML = '';
+    var any = false;
+    (p.segs || []).forEach(function (s, si) {
+      if (!s.lyrics || !s.lyrics.length) return;
+      s.lyrics.forEach(function (b, li) {
+        any = true;
+        var row = document.createElement('div');
+        row.className = 'lyrrow';
+        row.innerHTML = '<b>' + (si + 1) + '단 ' + (li + 1) + '줄</b>' +
+          '<button type="button" data-a="up" title="위로">↑</button>' +
+          '<button type="button" data-a="down" title="아래로">↓</button>' +
+          '<button type="button" data-a="tall" title="조금 넓게">↕</button>' +
+          '<button type="button" data-a="split" title="두 줄로 나누기">✂</button>' +
+          '<button type="button" data-a="drop" title="이 줄 빼기">⌫</button>';
+        row.addEventListener('click', function (e) {
+          var b2 = e.target.closest('button[data-a]');
+          if (!b2) return;
+          var a = b2.getAttribute('data-a');
+          if (a === 'up') C.nudgeLyric(p, si, li, -p._an.ah * 0.008);
+          else if (a === 'down') C.nudgeLyric(p, si, li, p._an.ah * 0.008);
+          else if (a === 'tall') C.growLyric(p, si, li, p._an.ah * 0.004);
+          else if (a === 'split') C.splitLyric(p, si, li);
+          else if (a === 'drop') C.dropLyric(p, si, li);
+          renderLyricList(p);
+          buildSlides(false);
+        });
+        host.appendChild(row);
+      });
+    });
+    if (!any) host.innerHTML = '<div class="hint">가사 줄을 찾지 못했습니다. 오선 아래에 가사가 있으면 아래 <b>가사 줄 다시 찾기</b>를 눌러 보세요.</div>';
+  }
+
+  /* ── 마디 나누기 적용 ────────────────────────────────────── */
+  function applyBars(mode) {
+    S.bars = mode;
+    S.pages.forEach(function (p) {
+      if (mode === 'none') C.clearBars(p);
+      else C.bars(p, Number(mode) || 2);
+    });
+    if (S.pages.length) { segTag(S.pages[S.idx]); }
+    var wrap = $('#pptStage .pptimgwrap');
+    if (wrap && S.pages.length) {
+      Array.prototype.slice.call(wrap.querySelectorAll('.pptline')).forEach(function (n) { n.remove(); });
+      drawLines(wrap, S.pages[S.idx]);
+    }
+    buildSlides(false);
   }
 
   /* ── 슬라이드 만들기 · 미리보기 ──────────────────────────── */
@@ -216,12 +326,12 @@
   function paintThumbs() {
     var host = $('#pptThumbs');
     host.innerHTML = '';
+    var oo = opts();
     S.slides.forEach(function (s, i) {
       var d = document.createElement('div');
       d.className = 'th' + (i === S.cur ? ' on' : '');
       var cv = document.createElement('canvas');
       cv.width = 192; cv.height = 108;
-      var oo = opts();
       cv.getContext('2d').drawImage(C.renderSlide(s, S.pages, oo, 192), 0, 0);
       d.appendChild(cv);
       var n = document.createElement('span');
@@ -254,6 +364,7 @@
         await C.ready(S.pages[i]);
         C.analyze(S.pages[i]);
       }
+      if (S.bars !== 'none') S.pages.forEach(function (p) { C.bars(p, Number(S.bars) || 2); });
       S.cur = 0;
       refresh(true);
       toast(S.pages.length + '쪽 악보 · ' + S.slides.length + '장 슬라이드');
@@ -274,17 +385,19 @@
       list.forEach(C.prepare);
       for (var i = 0; i < list.length; i++) {
         await C.ready(list[i]);
+        await C.deskew(list[i]);
         C.analyze(list[i]);
       }
       S.pages = list; S.idx = 0; S.cur = 0;
+      if (S.bars !== 'none') S.pages.forEach(function (p) { C.bars(p, Number(S.bars) || 2); });
       refresh(true);
       toast('악보 전조 탭의 ' + list.length + '쪽을 가져왔습니다');
     } finally { S.busy = false; }
   }
 
   function clearAll() {
-    S.pages = []; S.slides = []; S.idx = 0; S.cur = 0;
     C.releaseAll(S.pages);
+    S.pages = []; S.slides = []; S.idx = 0; S.cur = 0;
     renderStage(); buildSlides(false);
     toast('비웠습니다');
   }
@@ -335,7 +448,8 @@
     $('#btnPptClear').addEventListener('click', clearAll);
     $('#btnPptAuto').addEventListener('click', function () {
       if (!S.pages.length) { toast('먼저 악보를 불러와 주세요', true); return; }
-      S.pages.forEach(function (p) { C.resetLines(p); });
+      S.pages.forEach(function (p) { C.resetLines(p); C.redetectLyrics(p); C.setTopCut(p, null); });
+      if (S.bars !== 'none') S.pages.forEach(function (p) { C.bars(p, Number(S.bars) || 2); });
       S.idx = 0;
       refresh(true);
     });
@@ -346,11 +460,56 @@
       if (y == null) { toast('더 나눌 빈 곳을 찾지 못했습니다', true); return; }
       afterSplit();
     });
+    $('#btnLineVAdd').addEventListener('click', function () {
+      var p = S.pages[S.idx];
+      if (!p) { toast('먼저 악보를 불러와 주세요', true); return; }
+      var xs = (p.linesV || []).slice();
+      var cand = [(p.X0 + p.X1) / 2].concat(xs.map(function (x, i) { return i ? (xs[i - 1] + x) / 2 : (p.X0 + x) / 2; }), [((xs[xs.length - 1] || p.X0) + p.X1) / 2]);
+      var added = null;
+      for (var i = 0; i < cand.length && added == null; i++) added = C.addLineV(p, cand[i]);
+      if (added == null) { toast('더 넣을 자리가 없습니다', true); return; }
+      afterSplit();
+    });
     $('#btnLineReset').addEventListener('click', function () {
       var p = S.pages[S.idx];
       if (!p) return;
       C.resetLines(p);
+      C.setTopCut(p, null);
       afterSplit();
+    });
+    $('#pptBars').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-b]');
+      if (!b) return;
+      Array.prototype.slice.call(this.querySelectorAll('button')).forEach(function (x) {
+        x.classList.toggle('on', x === b);
+      });
+      if (!S.pages.length) { S.bars = b.getAttribute('data-b'); return; }
+      applyBars(b.getAttribute('data-b'));
+      afterSplit();
+    });
+    $('#pptVerse').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-v]');
+      if (!b) return;
+      S.verse = b.getAttribute('data-v');
+      Array.prototype.slice.call(this.querySelectorAll('button')).forEach(function (x) {
+        x.classList.toggle('on', x === b);
+      });
+      buildSlides(false);
+    });
+    $('#pptVerseOfs').addEventListener('change', function () {
+      var p = S.pages[S.idx];
+      var v = Math.max(1, Math.min(9, Number(this.value) || 1));
+      this.value = v;
+      if (p) { p.verseOfs = v - 1; buildSlides(false); }
+    });
+    $('#pptLyrScale').addEventListener('input', function () {
+      S.lyricScale = Number(this.value);
+      $('#pptLyrScaleVal').textContent = S.lyricScale + '%';
+      scheduleSlides();
+    });
+    $('#pptLyrBold').addEventListener('change', function () {
+      S.lyricBold = this.checked;
+      buildSlides(false);
     });
     $('#pptUnits').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-u]');
@@ -360,6 +519,20 @@
         x.classList.toggle('on', x.getAttribute('data-u') === S.units);
       });
       buildSlides(false);
+    });
+    ['W', 'H', 'X', 'Y'].forEach(function (k) {
+      var id = k === 'X' ? '#pptOffX' : k === 'Y' ? '#pptOffY' : '#pptZoom' + k;
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        var v = Number(this.value);
+        if (k === 'W') S.zoomW = v;
+        else if (k === 'H') S.zoomH = v;
+        else if (k === 'X') S.offX = v;
+        else S.offY = v;
+        $(id + 'Val').textContent = v + (k === 'X' || k === 'Y' ? '' : '%');
+        scheduleSlides();
+      });
     });
     $('#pptTitle').addEventListener('input', scheduleSlides);
     $('#pptTitleOn').addEventListener('change', function () { buildSlides(false); });
@@ -417,7 +590,7 @@
     buildSlides(false);
   }
 
-  window.ScorePpt = { init: init, open: function () { init(); } };
+  window.ScorePpt = { init: init, open: function () { init(); }, state: function () { return S; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

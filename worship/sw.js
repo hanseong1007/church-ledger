@@ -1,7 +1,7 @@
 /* 덕신교회 찬양 앱 — 오프라인에서도 열리게 하는 서비스 워커
    화면(HTML)·스크립트는 바뀌면 바로 새것을 쓰도록 '네트워크 먼저',
    라이브러리·아이콘은 한 번 받으면 캐시에서 바로 씁니다. */
-var CACHE = 'worship-v1.1.0';
+var CACHE = 'worship-v1.2.0';
 var CORE = [
   './', './index.html', './css/app.css',
   './js/chords.js', './js/ai.js', './js/lyrics.js', './js/score.js', './js/scorecore.js', './js/scoreppt.js', './js/pptx.js', './js/pptx-base.js', './js/app.js',

@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=1">
+<link rel="stylesheet" href="css/app.css?v=2">
 </head>
 <body>
 
@@ -166,10 +166,11 @@
         <div class="pptstage" id="pptStage"><div class="empty"><div class="big">🎼</div><b>악보를 불러와 주세요</b><span>사진(JPG·PNG) 또는 PDF · 여러 장도 됩니다.</span></div></div>
         <div class="pages" id="pptPages"></div>
         <div class="row" style="margin-top:8px">
-          <button class="btn small" id="btnLineAdd" type="button">＋ 분할선 추가</button>
+          <button class="btn small" id="btnLineAdd" type="button">＋ 가로 분할선</button>
+          <button class="btn small" id="btnLineVAdd" type="button">＋ 세로 마디선</button>
           <button class="btn small" id="btnLineReset" type="button">자동으로 맞추기</button>
         </div>
-        <p class="hint" style="margin-top:6px">분할선을 위아래로 끌어 옮기고, 오른쪽 <b>✕</b> 를 누르면 지워집니다. 악보 빈 곳을 누르면 그 자리에 선이 하나 생깁니다.</p>
+        <p class="hint" style="margin-top:6px">빨간 가로선은 <b>단(줄)</b>, 파란 세로선은 <b>마디</b>를 자릅니다. 각 선을 끌어 옮기고 <b>✕</b> 로 지웁니다. 맨 위 주황선은 첫 단 위의 제목·빈칸을 잘라냅니다.</p>
       </div>
 
       <aside class="side">
@@ -189,9 +190,9 @@
             <input class="slider" type="range" id="pptWash" min="30" max="100" step="2" value="78"></div>
           <div class="field" style="margin-top:10px"><label>한 장에</label>
             <div class="seg" id="pptUnits">
-              <button type="button" data-u="1">1단</button>
-              <button type="button" data-u="2" class="on">2단</button>
-              <button type="button" data-u="3">3단</button>
+              <button type="button" data-u="1">1조각</button>
+              <button type="button" data-u="2" class="on">2조각</button>
+              <button type="button" data-u="3">3조각</button>
               <button type="button" data-u="auto">자동</button>
               <button type="button" data-u="page">페이지 전체</button>
             </div>
@@ -199,6 +200,49 @@
           <div class="field" style="margin-top:10px"><label for="pptPad">여백 <b id="pptPadVal">보통</b></label>
             <input class="slider" type="range" id="pptPad" min="2" max="9" step="1" value="4"></div>
           <label class="checkline" style="margin-top:6px"><input type="checkbox" id="pptNum"> 쪽 번호 표시</label>
+        </div>
+
+        <div class="card">
+          <h2>✂️ 마디 나누기</h2>
+          <div class="seg" id="pptBars">
+            <button type="button" data-b="none">안 나눔</button>
+            <button type="button" data-b="2" class="on">2마디씩</button>
+            <button type="button" data-b="3">3마디씩</button>
+            <button type="button" data-b="4">4마디씩</button>
+          </div>
+          <p class="hint" style="margin-top:6px">한 줄을 마디선에서 잘라 조각냅니다. 2마디씩 자르면 악보가 2배로 커집니다. 잘린 조각은 위에서 아래로 이어집니다.</p>
+        </div>
+
+        <div class="card">
+          <h2>🎵 가사</h2>
+          <div class="seg" id="pptVerse">
+            <button type="button" data-v="all" class="on">전체</button>
+            <button type="button" data-v="1">1절</button>
+            <button type="button" data-v="2">2절</button>
+            <button type="button" data-v="3">3절</button>
+            <button type="button" data-v="seq">1절→2절</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field" style="width:130px"><label for="pptVerseOfs">이 쪽 가사 시작</label>
+              <input type="number" id="pptVerseOfs" min="1" max="9" step="1" value="1"></div>
+            <div class="field grow"><label for="pptLyrScale">가사 크기 <b id="pptLyrScaleVal">100%</b></label>
+              <input class="slider" type="range" id="pptLyrScale" min="100" max="220" step="5" value="100"></div>
+          </div>
+          <label class="checkline" style="margin-top:6px"><input type="checkbox" id="pptLyrBold"> 가사 진하게</label>
+          <div class="lyrbox" id="pptLyrBox"></div>
+          <p class="hint" style="margin-top:4px">가사 줄이 잘못 잡히면 <b>↑ ↓</b> 로 옮기고 <b>✂</b> 로 나눕니다.</p>
+        </div>
+
+        <div class="card">
+          <h2>📐 악보 크기</h2>
+          <div class="field"><label for="pptZoomW">가로 크기 <b id="pptZoomWVal">100%</b></label>
+            <input class="slider" type="range" id="pptZoomW" min="60" max="140" step="2" value="100"></div>
+          <div class="field" style="margin-top:6px"><label for="pptZoomH">세로 크기 <b id="pptZoomHVal">100%</b></label>
+            <input class="slider" type="range" id="pptZoomH" min="60" max="140" step="2" value="100"></div>
+          <div class="field" style="margin-top:6px"><label for="pptOffX">좌우 위치 <b id="pptOffXVal">0</b></label>
+            <input class="slider" type="range" id="pptOffX" min="-25" max="25" step="1" value="0"></div>
+          <div class="field" style="margin-top:6px"><label for="pptOffY">위아래 위치 <b id="pptOffYVal">0</b></label>
+            <input class="slider" type="range" id="pptOffY" min="-25" max="25" step="1" value="0"></div>
         </div>
 
         <div class="card">

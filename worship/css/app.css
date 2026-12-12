@@ -246,6 +246,20 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(47,93,158,.25); b
 .pptline .grip::after{content:''; position:absolute; left:0; top:10px; width:22px; height:5px; border-radius:3px; background:#cf4b3d; box-shadow:0 0 0 2px #fff}
 .pptline .kill{position:absolute; right:-6px; top:-13px; width:22px; height:22px; border-radius:50%; border:0; background:#cf4b3d; color:#fff; font-size:12px; line-height:22px; text-align:center; cursor:pointer; pointer-events:auto; padding:0; box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .pptline .n{position:absolute; left:-2px; top:6px; font-size:10px; font-weight:800; color:#cf4b3d; background:rgba(255,255,255,.85); border-radius:5px; padding:0 4px}
+/* 세로 마디선 · 맨 위 자르기 */
+.pptline.v{left:0; right:auto; top:-6px; bottom:-6px; width:0; height:auto; border-top:0; border-left:2px dashed #2f6fd0}
+.pptline.v .vgrip{position:absolute; left:-11px; top:0; bottom:0; width:22px; pointer-events:auto; cursor:ew-resize; touch-action:none}
+.pptline.v .vgrip::after{content:''; position:absolute; top:0; left:9px; width:5px; height:20px; border-radius:3px; background:#2f6fd0; box-shadow:0 0 0 2px #fff}
+.pptline.v .kill{right:auto; left:-12px; top:-12px; background:#2f6fd0}
+.pptline.v .n{left:6px; top:-2px; color:#2f6fd0; white-space:nowrap}
+.pptline.top{border-top-color:#e08a1e}
+.pptline.top .grip::after{background:#e08a1e}
+.pptline.top .n{color:#b56b0a}
+.lyrbox{display:flex; flex-direction:column; gap:5px; margin-top:8px}
+.lyrbox .lyrrow{display:flex; align-items:center; gap:6px; background:var(--ivory); border:1px solid var(--line-2); border-radius:10px; padding:4px 8px}
+.lyrbox .lyrrow b{font-size:12.5px; color:var(--ink-2); min-width:44px}
+.lyrbox .lyrrow button{border:1px solid var(--line); background:#fff; border-radius:7px; padding:2px 8px; font-size:12px; font-weight:800; cursor:pointer; line-height:1.4}
+.lyrbox .lyrrow .warn{font-size:11px; color:#a2601a}
 .pptThemes{display:grid; grid-template-columns:repeat(3,1fr); gap:7px}
 .pptThemes button{border:2px solid var(--line); background:#fff; border-radius:10px; padding:0; overflow:hidden; cursor:pointer; position:relative}
 .pptThemes button i{display:block; width:100%; aspect-ratio:16/9; background-size:cover; background-position:center}
