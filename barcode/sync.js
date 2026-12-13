@@ -323,8 +323,8 @@
   /* ─────────── 올리기 · 내려받기 ─────────── */
   function toast(msg, kind) { BA.toast(msg, kind); }
 
-  function applyRemote(res, mode) {
-    if (!res || !res.data) { toast('시트에 올린 자료가 없습니다', 'err'); return Promise.resolve(false); }
+  function applyRemote(res, mode, quiet) {
+    if (!res || !res.data) { if (!quiet) toast('시트에 올린 자료가 없습니다', 'err'); return Promise.resolve(false); }
     return decrypt(res.data, cfg.key).then(txt => {
       const remote = JSON.parse(txt);
       const local = BA.state;
@@ -334,17 +334,17 @@
         BA.replaceState(st);
         cfg.lastAt = Number(res.updatedAt || Date.now());
         saveCfg(); render();
-        toast('시트 자료로 덮어썼습니다', 'ok');
+        if (!quiet) toast('시트 자료로 덮어썼습니다', 'ok');
         return true;
       }
       const r = mergeState(local, remote);
       if (r.changed) BA.replaceState(r.state);
       cfg.lastAt = Number(res.updatedAt || Date.now());
       saveCfg(); render();
-      toast(r.changed ? '시트 자료를 합쳤습니다' : '이미 같은 자료입니다', r.changed ? 'ok' : undefined);
+      if (!quiet) toast(r.changed ? '시트 자료를 합쳤습니다' : '이미 같은 자료입니다', r.changed ? 'ok' : undefined);
       return r.changed;
     }).catch(e => {
-      toast('자료를 풀지 못했습니다 — 동기화 암호가 같은지 확인해 주세요', 'err');
+      if (!quiet) toast('자료를 풀지 못했습니다 — 동기화 암호가 같은지 확인해 주세요', 'err');
       setStatus('err', '암호 확인');
       throw e;
     });
@@ -356,10 +356,10 @@
     return false;
   }
 
-  function push(mode) {
+  function push(mode, quiet) {
     if (!ensureSetup()) return Promise.resolve();
-    if (!haveCrypto()) { toast('이 브라우저는 암호화를 지원하지 않습니다(https에서 열어 주세요)', 'err'); return Promise.resolve(); }
-    if (busy) { toast('이미 동기화 중입니다', 'err'); return Promise.resolve(); }
+    if (!haveCrypto()) { if (!quiet) toast('이 브라우저는 암호화를 지원하지 않습니다(https에서 열어 주세요)', 'err'); return Promise.resolve(); }
+    if (busy) { if (!quiet) toast('이미 동기화 중입니다', 'err'); return Promise.resolve(); }
     busy = true; setStatus('syncing');
     const force = mode === 'overwrite';
     return pushRemote(force).then(res => {
@@ -368,7 +368,7 @@
         cfg.lastAt = Date.now();
         cfg.pushedAt = BA.state.savedAt || Date.now();
         saveCfg(); setStatus('ok'); render();
-        toast('☁️ 올렸습니다 · ' + (BA.state.entries.length + '건'), 'ok');
+        if (!quiet) toast('☁️ 올렸습니다 · ' + (BA.state.entries.length + '건'), 'ok');
         return;
       }
       if (res && res.conflict && res.data) {
@@ -380,13 +380,13 @@
           cfg.rev = Number(res.rev || 0);
           saveCfg();
           busy = false;
-          return push('merge');
+          return push('merge', quiet);
         });
       }
       throw new Error((res && res.message) || '올리지 못했습니다');
     }).catch(e => {
       setStatus('err', '오류');
-      toast('동기화하지 못했습니다: ' + (e.message || e), 'err');
+      if (!quiet) toast('동기화하지 못했습니다: ' + (e.message || e), 'err');
     }).then(() => { busy = false; setStatus(status === 'err' ? 'err' : 'ok'); render(); });
   }
 
@@ -411,13 +411,13 @@
     let hadErr = false;
     getRemote().then(res => {
       if (res && res.data && Number(res.rev || 0) !== Number(cfg.rev || -1)) {
-        return applyRemote(res, cfg.modeDown || 'merge').then(() => true);
+        return applyRemote(res, cfg.modeDown || 'merge', true).then(() => true);
       }
       return false;
     }).catch(() => { hadErr = true; }).then(() => {
       busy = false;
       if (!dirty()) { if (!hadErr) setStatus('ok'); else setStatus('offline', '연결 실패'); render(); return; }
-      push('merge').then(() => render());
+      push('merge', true).then(() => render());
     });
   }
 
