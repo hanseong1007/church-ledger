@@ -200,6 +200,8 @@ function freshState() {
       opts: { name: true, role: true, no: true, item: true, church: true, border: true },
       sound: true,
       target: 'one',
+      multiItems: null,        /* 라벨 ‘여러 항목’에서 고른 항목 코드 (null = 전체) */
+      multiOrder: 'member',    /* 교인별 묶기 | 항목별 묶기 */
       dimode: { cols: defaultCols(), presets: [] },
       lastService: '주일1부',
       statItems: [],
@@ -226,6 +228,9 @@ function normalizeState(raw) {
   st.settings.opts = { ...base.settings.opts, ...((raw.settings || {}).opts || {}) };
   st.settings.custom = { ...base.settings.custom, ...((raw.settings || {}).custom || {}) };
   st.settings.doc = { ...base.settings.doc, ...((raw.settings || {}).doc || {}) };
+  const mi = (raw.settings || {}).multiItems;
+  st.settings.multiItems = Array.isArray(mi) ? mi.map(c => String(c)) : null;
+  st.settings.multiOrder = ((raw.settings || {}).multiOrder === 'item') ? 'item' : 'member';
   if (!Array.isArray(st.settings.doc.sign) || st.settings.doc.sign.length !== 3) st.settings.doc.sign = base.settings.doc.sign.slice();
   const dm = (raw.settings || {}).dimode || {};
   st.settings.dimode = { cols: Array.isArray(dm.cols) && dm.cols.length ? dm.cols : defaultCols(), presets: Array.isArray(dm.presets) ? dm.presets : [] };
@@ -645,14 +650,113 @@ function currentSpec(st0) {
   const o = st.opts || {};
   const showMode = st.showMode || 'both';
   const fMd = Math.max(2.1, Math.min(lh * 0.16, lw * 0.16, 6.2)) * scale;
-  const fXs = Math.max(1.5, fMd * 0.58);
-  const topH = (o.church || o.item) ? fXs * 1.5 : 0;      // 위 줄 높이
-  const barH = showMode === 'qr' ? 0 : Math.max(2.6, Math.min(lh * 0.2, 8));
-  const inside = lh - 2.4 - topH - (barH ? 0.8 : 0);      // 라벨 안쪽 남는 높이
+  /* 글자 크기를 키우더라도 교인번호·직분 줄이 이름 자리를 너무 잗아먹지 않게 한도 */
+  const fXs = Math.max(1.5, Math.min(fMd * 0.58, lh * 0.115));
+
+  /* 라벨 안쪽 실제 여유 (style.css 의 .label padding·margin 과 맞춰 둔다) */
+  const padH = 3.2, padV = 2.4, topGap = 0.5, barGap = 1.5;
+  const hasTop = !!(o.church || o.item);
+  const topH = hasTop ? fXs * 1.45 : 0;                       // 위 줄(교회명·항목명)
+  const barH = showMode === 'qr' ? 0 : Math.max(2.6, Math.min(lh * 0.19, 7.6));
+  const bodyH = Math.max(3, lh - padV - (hasTop ? topH + topGap : 0) - (barH ? barH + barGap : 0));
+  const availW = Math.max(6, lw - padH);
   const qr = showMode === 'bar' ? 0
-    : Math.max(6, Math.min(inside - barH, lw * 0.38, 44));
-  return { cols, rows, padX, padY, gap, lw, lh, fMd, fXs, qr, barH, topH, perPage: cols * rows, showMode, opts: o, fontScale: st.fontScale || 100 };
+    : Math.max(6, Math.min(bodyH - 0.4, availW * 0.38, 44));
+  const infoW = Math.max(6, availW - (qr ? qr + 1.6 : 0));    // 이름·직분·번호가 들어가는 폭
+  return {
+    cols, rows, padX, padY, gap, lw, lh, fMd, fXs, qr, barH, topH, topGap, barGap, padH, padV,
+    infoW, infoH: bodyH, availW, hasTop,
+    perPage: cols * rows, showMode, opts: o, fontScale: st.fontScale || 100
+  };
 }
+
+/* ─────────── 글자 폭·이름 맞춤 (mm) ─────────── */
+/* 한 글자가 차지하는 대략의 폭(em). 한글·한자·전각은 1em, 영문·숫자·기호는 그보다 좌게. */
+function emWidth(text) {
+  let w = 0;
+  for (const ch of String(text == null ? '' : text)) {
+    const c = ch.codePointAt(0);
+    if (c >= 0x2E80 && c <= 0xA4CF) w += 1;                 // 한글 자모·한자·전각기호
+    else if (c >= 0xAC00 && c <= 0xD7A3) w += 1;            // 한글 음절
+    else if (c >= 0xFF00 && c <= 0xFF60) w += 1;            // 전각 영문
+    else if (ch === ' ') w += 0.3;
+    else if (ch >= 'A' && ch <= 'Z') w += 0.66;
+    else if (ch >= '0' && ch <= '9') w += 0.56;
+    else if (ch >= 'a' && ch <= 'z') w += 0.56;
+    else w += 0.42;
+  }
+  return Math.max(w, 0.6);
+}
+
+const NAME_LINE_H = 1.14;   // .lbName line-height 와 맞춤
+const LBL_LINE_H = 1.22;    // .lbRole / .lbNo 한 줄 높이 (글자 크기 대비)
+
+/**
+ * 이름을 … 없이 다 보이게: 폭에 맞춰 최대 2줄까지 두고,
+ * 그래도 넘치면 글자 크기를 필요한 만큼만 줄인다.
+ * 실제 글자 폭을 화면에서 한 번 재어 보므로 글꼴·기기 차이에도 잘리지 않는다.
+ * (짧은 이름은 원래 크기 그대로)
+ */
+let _measureHost = null;
+function measureHost() {
+  if (_measureHost && document.body.contains(_measureHost)) return _measureHost;
+  _measureHost = document.createElement('div');
+  _measureHost.style.cssText = 'position:absolute;left:-99999px;top:0;width:220mm;visibility:hidden;pointer-events:none;contain:layout style;';
+  document.body.appendChild(_measureHost);
+  return _measureHost;
+}
+
+/* 이름 한 줄 상자의 높이(mm)와 가로 넘침(px)을 실제 레이아웃으로 잰다 */
+function measureName(text, fontMm, widthMm) {
+  try {
+    const host = measureHost();
+    const d = document.createElement('div');
+    d.style.cssText = 'position:static;width:' + widthMm + 'mm;font-size:' + fontMm + 'mm;line-height:' + NAME_LINE_H
+      + ';font-weight:800;letter-spacing:-.2px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden;text-align:left;';
+    d.textContent = text;
+    host.appendChild(d);
+    const hmm = d.getBoundingClientRect().height / (96 / 25.4);
+    const over = d.scrollWidth - d.clientWidth;
+    host.removeChild(d);
+    if (!(hmm > 0.05)) return null;          /* 잴 수 없는 화면(인쇄 전용 등) */
+    return { hmm: hmm, over: over };
+  } catch (e) { return null; }
+}
+
+function fitName(name, availW, availH, baseF) {
+  const minF = Math.max(1.9, baseF * 0.4);
+  let f = baseF, tries = 0;
+  while (f >= minF - 1e-6 && tries < 8) {
+    const m = measureName(name, f, availW);
+    if (!m) break;                                        /* 잴 수 없으면 아래 계산으로 */
+    if (m.over <= 0.5 && m.hmm <= availH + 0.2) return { font: f, h: m.hmm };
+    if (m.over > 0.5) f = Math.max(minF, f * 0.9);          /* 가로로 넘침 → 줄임 */
+    else f = Math.max(minF, (availH / m.hmm) * f * 0.98);   /* 높이 넘침 → 맞춤 */
+    tries++;
+  }
+  /* 마지막 확인 */
+  const last = measureName(name, f, availW);
+  if (last && last.over <= 0.5 && last.hmm <= availH + 0.2) return { font: f, h: last.hmm };
+
+  /* 잴 수없는 환경(인쇄 전용 등): 글자 폭을 어림해 고른다 */
+  const em = emWidth(name);
+  for (let g = baseF; g >= minF - 1e-6; g -= 0.05) {
+    const lines = Math.max(1, Math.ceil((em * g) / availW - 1e-6));
+    if (lines > 2) continue;
+    const h = lines * g * NAME_LINE_H;
+    if (h > availH) continue;
+    return { font: g, h: h };
+  }
+  const g2 = Math.max(minF, Math.min(baseF, (availW * 2) / em));
+  return { font: g2, h: Math.min(availH, 2 * g2 * NAME_LINE_H) };
+}
+
+/** 직분·구역·위 줄 글자: 폭에 맞춰 줄이고, 너무 작아지지 않게 한도를 둔다 */
+function fitSmallText(text, availW, baseF, minRatio) {
+  const f = Math.min(baseF, availW / emWidth(text));
+  return Math.max(baseF * (minRatio == null ? 0.66 : minRatio), f);
+}
+
 
 /* 라벨 하나 만들기 */
 function buildLabel(member, item, spec) {
@@ -666,10 +770,16 @@ function buildLabel(member, item, spec) {
   label.style.setProperty('--f-xs', spec.fXs.toFixed(2) + 'mm');
 
   const church = (S.church || '').trim();
+  const itemName = (item && item.name) || '';
   // 위 줄
   if (o.church || o.item) {
     const top = document.createElement('div');
     top.className = 'lbTop';
+    const topText = (o.church ? church : '') + (o.item ? itemName : '');
+    if (topText) {
+      const topF = fitSmallText(topText, spec.lw - spec.padH - 1.0, spec.fXs, 0.62);
+      top.style.fontSize = topF.toFixed(2) + 'mm';
+    }
     if (o.church) {
       const c = document.createElement('span');
       c.className = 'lbChurch';
@@ -679,7 +789,7 @@ function buildLabel(member, item, spec) {
     if (o.item) {
       const it = document.createElement('span');
       it.className = 'lbItem';
-      it.textContent = item.name;
+      it.textContent = itemName;
       top.appendChild(it);
     }
     label.appendChild(top);
@@ -700,16 +810,29 @@ function buildLabel(member, item, spec) {
 
   const info = document.createElement('div');
   info.className = 'lbInfo';
+
+  /* 이름·직분·번호가 들어갈 높이를 먼저 잡고, 그 안에 맞추어 이름 글자 크기를 정한다.
+     → 이름이 길어도 … 으로 잘리지 않고, 교인번호가 아래 바코드와 겹치지 않는다. */
+  const parts = (o.name ? 1 : 0) + (o.role ? 1 : 0) + (o.no ? 1 : 0);
+  const smallH = parts > 1 ? (o.role ? 1 : 0) * spec.fXs * LBL_LINE_H + (o.no ? 1 : 0) * spec.fXs * LBL_LINE_H : 0;
+  const gapsH = parts > 1 ? (parts - 1) * 0.3 : 0;
+  const availH = Math.max(2, (spec.infoH || spec.lh) - smallH - gapsH);
+
   if (o.name) {
     const n = document.createElement('div');
     n.className = 'lbName';
     n.textContent = member.name;
+    const fit = fitName(member.name, spec.infoW || (spec.lw - spec.padH), availH, spec.fMd);
+    n.style.fontSize = fit.font.toFixed(2) + 'mm';
+    n.style.lineHeight = String(NAME_LINE_H);
     info.appendChild(n);
   }
   if (o.role) {
     const r = document.createElement('div');
     r.className = 'lbRole';
-    r.textContent = [member.position, member.group].filter(Boolean).join(' · ') || ' ';
+    const roleText = [member.position, member.group].filter(Boolean).join(' · ');
+    r.textContent = roleText || ' ';
+    if (roleText) r.style.fontSize = fitSmallText(roleText, spec.infoW || (spec.lw - spec.padH), spec.fXs, 0.7).toFixed(2) + 'mm';
     info.appendChild(r);
   }
   if (o.no) {
@@ -766,39 +889,112 @@ function renderLabelSelectors() {
   fillSelect($('#itemPickGroup'), S.items, i => i.code, i => `${i.code} ${i.name}`);
   const groups = Array.from(new Set(ms.map(m => m.group || '—'))).sort();
   fillSelect($('#groupPick'), groups, g => g, g => g + (g === '—' ? ' (구역 없음)' : ''));
+  fillSelect($('#groupPickMulti'), groups, g => g, g => g + (g === '—' ? ' (구역 없음)' : ''));
+  renderLabelItemChips();
   applyTargetUI();
+}
+
+/* ─────────── 라벨: 여러 항목 고르기 ─────────── */
+function multiItemCodes() {
+  const all = S.items.map(i => i.code);
+  const sel = S.settings.multiItems;
+  if (!Array.isArray(sel)) return all;                 /* 처음에는 전체 선택 */
+  return all.filter(c => sel.indexOf(c) >= 0);
+}
+
+function setMultiItems(codes) {
+  const all = S.items.map(i => i.code);
+  const uniq = all.filter(c => codes.indexOf(c) >= 0);
+  S.settings.multiItems = (uniq.length === all.length) ? null : uniq;   /* 전체면 null 로 */
+  save();
+  renderLabelItemChips();
+  updateLabelCount();
+  schedulePreview();
+}
+
+function renderLabelItemChips() {
+  const host = $('#labelItemChips');
+  if (!host) return;
+  const sel = multiItemCodes();
+  host.innerHTML = S.items.length
+    ? S.items.map(i => `<button type="button" class="itemChip${sel.indexOf(i.code) >= 0 ? ' on' : ''}" data-code="${esc(i.code)}" aria-pressed="${sel.indexOf(i.code) >= 0}">${esc(i.code)} ${esc(i.name)}</button>`).join('')
+    : '<span class="emptyNote">헌금 항목이 없습니다. 명단 탭에서 항목을 먼저 넣어 주세요.</span>';
+  const cnt = $('#multiItemCount');
+  if (cnt) {
+    cnt.textContent = !S.items.length ? '0개'
+      : (sel.length === S.items.length ? '전체 ' + S.items.length + '개' : sel.length + '개 선택');
+  }
+}
+
+function labelJobCount() {
+  return jobsForLabels(true).length;
+}
+
+function updateLabelCount() {
+  const el = $('#labelCount');
+  if (!el) return;
+  if (!S.members.length) { el.textContent = '0칸'; return; }
+  const n = labelJobCount();
+  const spec = currentSpec();
+  el.textContent = n ? (n + '칸 · ' + Math.ceil(n / spec.perPage) + '쪽') : '0칸';
 }
 
 function applyTargetUI() {
   const t = $('#targetMode').value;
   S.settings.target = t;
+  const multi = t === 'allMulti' || t === 'groupMulti';
   $('#targetOne').hidden = t !== 'one';
   $('#targetAll').hidden = t !== 'all';
+  $('#scopeAll').hidden = !(t === 'all' || t === 'allMulti');
+  $('#targetMulti').hidden = !multi;
+  $('#multiGroupBox').hidden = t !== 'groupMulti';
   $('#targetGroup').hidden = t !== 'group';
+  $$('#multiOrder button').forEach(b => b.classList.toggle('on', b.dataset.order === (S.settings.multiOrder === 'item' ? 'item' : 'member')));
+  updateLabelCount();
 }
 
-function jobsForLabels() {
+function jobsForLabels(quiet) {
   const t = $('#targetMode').value;
   const jobs = [];
-  if (!S.members.length) { toast('먼저 교인 명단을 넣어 주세요', 'err'); return jobs; }
+  const err = msg => { if (!quiet) toast(msg, 'err'); return jobs; };
+  if (!S.members.length) return err('먼저 교인 명단을 넣어 주세요');
   const itemByCode = code => S.items.find(i => i.code === code);
 
   if (t === 'one') {
     const m = S.members.find(x => x.no === $('#memberPick').value);
-    if (!m) { toast('교인을 골라 주세요', 'err'); return jobs; }
+    if (!m) return err('교인을 골라 주세요');
     const pick = $('#itemPickMember').value;
     const its = pick === '__all' ? S.items : [itemByCode(pick)].filter(Boolean);
     its.forEach(it => jobs.push({ member: m, item: it }));
   } else if (t === 'all') {
     const it = itemByCode($('#itemPickAll').value);
-    if (!it) { toast('헌금 항목을 골라 주세요', 'err'); return jobs; }
+    if (!it) return err('헌금 항목을 골라 주세요');
     const scope = $('#memberScope').value;
     const ms = scope === 'filtered' ? filteredMembers() : S.members;
     ms.forEach(m => jobs.push({ member: m, item: it }));
+  } else if (t === 'allMulti' || t === 'groupMulti') {
+    /* 전체 교인 · 여러 항목 / 구역·부서별 · 여러 항목 */
+    const codes = multiItemCodes();
+    const its = S.items.filter(i => codes.indexOf(i.code) >= 0);
+    if (!its.length) return err('헌금 항목을 하나 이상 골라 주세요');
+    let ms;
+    if (t === 'groupMulti') {
+      const g = $('#groupPickMulti').value;
+      ms = S.members.filter(m => (m.group || '—') === g);
+      if (!ms.length) return err('그 구역·부서에 교인이 없습니다');
+    } else {
+      ms = $('#memberScope').value === 'filtered' ? filteredMembers() : S.members;
+      if (!ms.length) return err('검색된 교인이 없습니다 — 검색어를 지우거나 교인 범위를 바꿔 주세요');
+    }
+    if (S.settings.multiOrder === 'item') {
+      its.forEach(it => ms.forEach(m => jobs.push({ member: m, item: it })));
+    } else {
+      ms.forEach(m => its.forEach(it => jobs.push({ member: m, item: it })));
+    }
   } else {
     const g = $('#groupPick').value;
     const it = itemByCode($('#itemPickGroup').value);
-    if (!it) { toast('헌금 항목을 골라 주세요', 'err'); return jobs; }
+    if (!it) return err('헌금 항목을 골라 주세요');
     S.members.filter(m => (m.group || '—') === g).forEach(m => jobs.push({ member: m, item: it }));
   }
   return jobs;
@@ -1367,6 +1563,8 @@ function applySettingsToUI() {
   $('#chkSound').checked = !!st.sound;
 
   $('#targetMode').value = st.target || 'one';
+  $$('#multiOrder button').forEach(b => b.classList.toggle('on', b.dataset.order === (st.multiOrder === 'item' ? 'item' : 'member')));
+  renderLabelItemChips();
   $('#entryService').value = st.lastService || '주일1부';
   $('#entryDate').value = $('#entryDate').value || todayStr();
   const doc = st.doc || {};
@@ -2043,8 +2241,27 @@ function bind() {
 
   // 라벨
   $('#targetMode').addEventListener('change', () => { applyTargetUI(); renderLabelSelectors(); schedulePreview(); });
-  ['#memberPick', '#itemPickMember', '#itemPickAll', '#itemPickGroup', '#memberScope', '#groupPick'].forEach(sel => {
-    const el = $(sel); if (el) el.addEventListener('change', schedulePreview);
+  ['#memberPick', '#itemPickMember', '#itemPickAll', '#itemPickGroup', '#memberScope', '#groupPick', '#groupPickMulti'].forEach(sel => {
+    const el = $(sel); if (el) el.addEventListener('change', () => { updateLabelCount(); schedulePreview(); });
+  });
+  /* 라벨: 여러 항목 고르기 */
+  if ($('#labelItemChips')) $('#labelItemChips').addEventListener('click', e => {
+    const b = e.target.closest('button[data-code]');
+    if (!b) return;
+    const code = b.dataset.code;
+    const cur = multiItemCodes();
+    setMultiItems(cur.indexOf(code) >= 0 ? cur.filter(c => c !== code) : cur.concat([code]));
+  });
+  if ($('#btnLabelItemAll')) $('#btnLabelItemAll').addEventListener('click', () => setMultiItems(S.items.map(i => i.code)));
+  if ($('#btnLabelItemNone')) $('#btnLabelItemNone').addEventListener('click', () => setMultiItems([]));
+  if ($('#multiOrder')) $('#multiOrder').addEventListener('click', e => {
+    const b = e.target.closest('button[data-order]');
+    if (!b) return;
+    S.settings.multiOrder = b.dataset.order === 'item' ? 'item' : 'member';
+    save();
+    $$('#multiOrder button').forEach(x => x.classList.toggle('on', x === b));
+    updateLabelCount();
+    schedulePreview();
   });
   $('#showMode').addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]');
@@ -2302,7 +2519,7 @@ function showHelp() {
     body: `
       <ul>
         <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. 교인번호가 없으면 자동으로 붙습니다.</li>
-        <li><b>2. 라벨</b> — 교인·항목을 고르고 <b>미리보기</b> → <b>인쇄</b>. A4 라벨지에 맞춰 칸이 나뉩니다. 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 두세요.</li>
+        <li><b>2. 라벨</b> — 대상(한 교인의 여러 항목 · 전체 교인의 여러 항목 · 구역별)을 고르고 항목을 체크한 뒤 <b>미리보기</b> → <b>인쇄</b>. A4 라벨지에 맞춰 칸이 나뉘고, 이름이 길어도 잘리지 않게 글자 크기가 자동으로 맞춰집니다. 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 두세요.</li>
         <li><b>3. 스캔</b> — 라벨을 카메라로 비추면 교인과 항목이 자동으로 잡히고, 금액을 눌러 <b>집계에 추가</b>합니다. 사진으로 읽기, USB 스캐너도 됩니다.</li>
         <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
         <li><b>5. 통계</b> — 기간·예배·항목별 건수·금액·비율을 막대그래프로 보여 주고 A4로 인쇄합니다.</li>

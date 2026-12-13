@@ -197,7 +197,9 @@
           <select id="targetMode">
             <option value="one">교인 한 명 · 여러 항목</option>
             <option value="all">전체 교인 · 항목 하나</option>
+            <option value="allMulti">전체 교인 · 여러 항목</option>
             <option value="group">구역·부서별 · 항목 하나</option>
+            <option value="groupMulti">구역·부서별 · 여러 항목</option>
           </select>
         </label>
 
@@ -216,12 +218,41 @@
           <label class="field block"><span>항목</span>
             <select id="itemPickAll"></select>
           </label>
+        </div>
+
+        <div id="scopeAll" hidden>
           <label class="field block"><span>교인 범위</span>
             <select id="memberScope">
               <option value="all">전체 교인</option>
               <option value="filtered">검색된 교인만</option>
             </select>
           </label>
+        </div>
+
+        <div id="targetMulti" hidden>
+          <div id="multiGroupBox" hidden>
+            <label class="field block"><span>구역·부서</span>
+              <select id="groupPickMulti"></select>
+            </label>
+          </div>
+          <div class="itemPickBox">
+            <div class="itemPickHead">
+              <b>헌금 항목 (여러 개 고르기)</b>
+              <span class="count" id="multiItemCount">전체</span>
+            </div>
+            <div class="itemChips" id="labelItemChips"></div>
+            <div class="itemPickFoot">
+              <button class="btn small ghost" id="btnLabelItemAll" type="button">전체 선택</button>
+              <button class="btn small ghost" id="btnLabelItemNone" type="button">선택 해제</button>
+            </div>
+          </div>
+          <div class="segLine"><span>정렬</span>
+            <div class="segmented" id="multiOrder">
+              <button type="button" data-order="member" class="on">교인별 묶기</button>
+              <button type="button" data-order="item">항목별 묶기</button>
+            </div>
+          </div>
+          <p class="hintLine" id="multiHint">봉투에 붙일 때는 <b>교인별 묶기</b>(한 교인의 항목이 나란히), 라벨지를 항목별로 나눌 때는 <b>항목별 묶기</b>가 편합니다.</p>
         </div>
 
         <div id="targetGroup" hidden>

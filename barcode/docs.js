@@ -775,6 +775,12 @@
   function labelJobsForEnvelope() {
     const s = state();
     const code = $('#envItem') ? $('#envItem').value : '';
+    if (code === '__all') {
+      /* 모든 항목: 한 교인의 항목들을 나란히 (교인별 묶기) */
+      const out = [];
+      s.members.forEach(m => s.items.forEach(it => out.push({ member: m, item: it })));
+      return out;
+    }
     const it = s.items.find(i => i.code === code) || s.items[0];
     if (!it) return [];
     return s.members.map(m => ({ member: m, item: it }));
@@ -1152,7 +1158,10 @@
     const sel = $('#envItem');
     if (!sel) return;
     const s = state();
-    sel.innerHTML = s.items.map(i => `<option value="${esc(i.code)}">${esc(i.code)} ${esc(i.name)}</option>`).join('');
+    const keep = sel.value;
+    sel.innerHTML = s.items.map(i => `<option value="${esc(i.code)}">${esc(i.code)} ${esc(i.name)}</option>`).join('')
+      + '<option value="__all">모든 항목 (교인 × 항목)</option>';
+    if (keep && Array.from(sel.options).some(o => o.value === keep)) sel.value = keep;
   }
 
   /* 명단·항목이 바뀌면 봉투 항목 목록도 새로 */

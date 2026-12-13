@@ -296,17 +296,22 @@ input[type=range]{width:100%;accent-color:var(--gold-2)}
 .label .lbTop{
   font-size:var(--f-xs);color:#333;letter-spacing:.1px;
   display:flex;justify-content:space-between;gap:1.2mm;align-items:baseline;
-  margin-bottom:.5mm;flex:0 0 auto;overflow:hidden;
+  margin-bottom:.5mm;flex:0 0 auto;overflow:hidden;line-height:1.2;
 }
-.label .lbTop span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.label .lbTop .lbItem{font-weight:700;color:#000}
-.label .lbBody{display:flex;align-items:center;gap:1.6mm;flex:1;min-height:0}
+.label .lbTop span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.label .lbTop .lbChurch{flex:0 1 auto;min-width:0}
+.label .lbTop .lbItem{font-weight:700;color:#000;flex:0 1 auto;min-width:0;text-align:right}
+.label .lbBody{display:flex;align-items:center;gap:1.6mm;flex:1;min-height:0;overflow:hidden}
 .label .lbQr{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
 .label .lbQr svg{display:block;width:100%;height:100%}
-.label .lbInfo{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:.3mm}
-.label .lbName{font-size:var(--f-md);font-weight:800;letter-spacing:-.2px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.label .lbRole{font-size:var(--f-xs);color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.label .lbNo{font-size:var(--f-xs);color:#444;font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px}
+.label .lbInfo{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:.3mm;overflow:hidden;min-height:0}
+.label .lbName{
+  font-size:var(--f-md);font-weight:800;letter-spacing:-.2px;line-height:1.14;
+  white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
+  overflow:hidden;text-overflow:clip;flex:0 0 auto;
+}
+.label .lbRole{font-size:var(--f-xs);color:#333;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto}
+.label .lbNo{font-size:var(--f-xs);color:#444;font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px;line-height:1.2;flex:0 0 auto}
 .label .lbBar{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
 .label .lbBar svg{display:block;width:100%;height:auto}
 .label.mode-qr .lbBar,.label.mode-bar .lbQr{display:none}
