@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="googlebot" content="noindex,nofollow">
+<title>덕신교회 헌금 바코드</title>
+<meta name="description" content="교인별 헌금 QR·막대 바코드 만들기, 라벨지 인쇄, 폰 카메라 스캔으로 헌금 집계, 디모데 재정 엑셀 내보내기">
+<meta name="theme-color" content="#101b31">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="헌금 바코드">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app" id="app" data-tab="scan">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><rect x="2.5" y="2.5" width="35" height="35" rx="9" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="10" y="10" width="7" height="7" fill="currentColor"/><rect x="23" y="10" width="7" height="7" fill="currentColor"/><rect x="10" y="23" width="7" height="7" fill="currentColor"/><rect x="23" y="23" width="4" height="4" fill="currentColor"/></svg>
+      </span>
+      <div class="btext">
+        <b id="brandTitle">덕신교회 헌금 바코드</b>
+        <small>QR · 막대 바코드 · 스캔 집계 · 디모데 엑셀</small>
+      </div>
+    </div>
+    <button class="iconbtn" id="btnHelp" type="button" aria-label="도움말">?</button>
+  </header>
+
+  <main class="main" id="main">
+
+    <!-- ═══════════════ 스캔·입력 ═══════════════ -->
+    <section class="tab" data-tab="scan" id="tab-scan">
+
+      <div class="card scanCard">
+        <div class="cardHead">
+          <h2>📷 헌금 스캔</h2>
+          <span class="pill" id="scanStatus">대기</span>
+        </div>
+        <div class="camWrap" id="camWrap">
+          <video id="cam" playsinline muted></video>
+          <canvas id="camOverlay"></canvas>
+          <div class="camHint" id="camHint">
+            <span class="big">📷</span>
+            <p>카메라를 켜고 교인 라벨의<br><b>QR</b> 또는 <b>막대 바코드</b>를 비춰 주세요</p>
+          </div>
+          <button class="camStart" id="btnCamStart" type="button">카메라 켜기</button>
+        </div>
+        <div class="btnRow">
+          <button class="btn" id="btnPhoto" type="button">🖼 사진으로 읽기</button>
+          <button class="btn ghost" id="btnCamStop" type="button" hidden>■ 카메라 끄기</button>
+        </div>
+        <input type="file" id="photoFile" accept="image/*" hidden>
+
+        <div class="usbBox">
+          <label for="usbInput">USB·블루투스 스캐너 (여기에 찍으면 바로 인식)</label>
+          <div class="usbRow">
+            <input id="usbInput" type="text" inputmode="text" autocomplete="off" placeholder="스캐너로 라벨을 찍거나 코드를 직접 입력" >
+            <button class="btn small" id="btnUsbGo" type="button">인식</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="resultCard">
+        <div class="cardHead">
+          <h2>방금 인식</h2>
+          <label class="switchLine"><input type="checkbox" id="chkSound" checked><span>🔔 소리</span></label>
+        </div>
+        <div class="scanResult empty" id="scanResult">
+          <p class="muted">아직 인식된 라벨이 없습니다.<br>라벨을 스캔하면 교인과 헌금 항목이 자동으로 나타납니다.</p>
+        </div>
+
+        <div class="amountBox" id="amountBox" hidden>
+          <div class="amountLine">
+            <input id="amountInput" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="헌금 금액">
+            <span class="won">원</span>
+          </div>
+          <div class="quickRow">
+            <button type="button" data-amt="10000">1만</button>
+            <button type="button" data-amt="30000">3만</button>
+            <button type="button" data-amt="50000">5만</button>
+            <button type="button" data-amt="100000">10만</button>
+            <button type="button" data-amt="1000000">100만</button>
+            <button type="button" data-amt="500000">50만</button>
+          </div>
+          <div class="keypad" id="keypad">
+            <button type="button" data-key="1">1</button>
+            <button type="button" data-key="2">2</button>
+            <button type="button" data-key="3">3</button>
+            <button type="button" data-key="4">4</button>
+            <button type="button" data-key="5">5</button>
+            <button type="button" data-key="6">6</button>
+            <button type="button" data-key="7">7</button>
+            <button type="button" data-key="8">8</button>
+            <button type="button" data-key="9">9</button>
+            <button type="button" data-key="000">000</button>
+            <button type="button" data-key="0">0</button>
+            <button type="button" data-key="back" class="kback">⌫</button>
+          </div>
+          <div class="memoRow">
+            <input id="scanMemo" type="text" placeholder="적요 (선택)" maxlength="40">
+            <button class="btn primary wide" id="btnAddEntry" type="button">➕ 집계에 추가</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead">
+          <h2>📋 헌금 집계</h2>
+          <span class="count" id="todayCount">0건</span>
+        </div>
+        <div class="filters">
+          <label class="field"><span>날짜</span><input type="date" id="entryDate"></label>
+          <label class="field"><span>예배</span>
+            <select id="entryService">
+              <option>주일1부</option><option>주일2부</option><option>주일3부</option>
+              <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
+            </select>
+          </label>
+        </div>
+        <div class="sumStrip" id="todaySummary"></div>
+        <div class="entryList" id="entryList"></div>
+        <div class="btnRow">
+          <button class="btn ghost small" id="btnClearToday" type="button">이 날짜 기록 비우기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 교인 명단 ═══════════════ -->
+    <section class="tab" data-tab="members" id="tab-members" hidden>
+      <div class="card">
+        <div class="cardHead">
+          <h2>👥 교인 명단</h2>
+          <span class="count" id="memberCount">0명</span>
+        </div>
+        <div class="btnRow wrap">
+          <button class="btn primary" id="btnUpload" type="button">📥 엑셀 올리기</button>
+          <button class="btn" id="btnTemplate" type="button">📄 양식 받기</button>
+          <button class="btn" id="btnAddMember" type="button">➕ 교인 추가</button>
+        </div>
+        <input type="file" id="excelFile" accept=".xlsx,.xls,.csv,text/csv" hidden>
+        <p class="hintLine">엑셀·CSV의 <b>성명·직분·구역·교인번호·연락처</b> 열을 자동으로 찾아 넣습니다. 교인번호가 없으면 0001부터 붙습니다.</p>
+
+        <div class="searchRow">
+          <input id="memberSearch" type="search" placeholder="🔍 이름·직분·구역·번호로 찾기" autocomplete="off">
+        </div>
+        <div class="memberList" id="memberList"></div>
+        <div class="btnRow wrap">
+          <button class="btn ghost small" id="btnSample" type="button">체험용 샘플 명단</button>
+          <button class="btn ghost small danger" id="btnWipeMembers" type="button">명단 전체 지우기</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead">
+          <h2>💝 헌금 항목</h2>
+          <span class="count" id="itemCount">0개</span>
+        </div>
+        <p class="hintLine">항목마다 두 자리 코드가 붙습니다. 막대 바코드는 <b>교인번호-항목코드</b>(예: 0001-01)로 만들어집니다.</p>
+        <div class="itemList" id="itemList"></div>
+        <div class="itemAdd">
+          <input id="newItemCode" type="text" inputmode="numeric" maxlength="2" placeholder="코드">
+          <input id="newItemName" type="text" maxlength="12" placeholder="항목 이름 (예: 부활절헌금)">
+          <button class="btn small primary" id="btnAddItem" type="button">추가</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 바코드·인쇄 ═══════════════ -->
+    <section class="tab" data-tab="labels" id="tab-labels" hidden>
+      <div class="card">
+        <div class="cardHead"><h2>🏷️ 무엇을 만들까요</h2><span class="count" id="labelCount">0칸</span></div>
+
+        <label class="field block"><span>대상</span>
+          <select id="targetMode">
+            <option value="one">교인 한 명 · 여러 항목</option>
+            <option value="all">전체 교인 · 항목 하나</option>
+            <option value="group">구역·부서별 · 항목 하나</option>
+          </select>
+        </label>
+
+        <div id="targetOne">
+          <label class="field block"><span>교인</span>
+            <select id="memberPick"></select>
+          </label>
+          <label class="field block"><span>항목</span>
+            <select id="itemPickMember">
+              <option value="__all">모든 항목</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="targetAll" hidden>
+          <label class="field block"><span>항목</span>
+            <select id="itemPickAll"></select>
+          </label>
+          <label class="field block"><span>교인 범위</span>
+            <select id="memberScope">
+              <option value="all">전체 교인</option>
+              <option value="filtered">검색된 교인만</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="targetGroup" hidden>
+          <label class="field block"><span>구역·부서</span>
+            <select id="groupPick"></select>
+          </label>
+          <label class="field block"><span>항목</span>
+            <select id="itemPickGroup"></select>
+          </label>
+        </div>
+
+        <div class="segLine"><span>표시</span>
+          <div class="segmented" id="showMode">
+            <button type="button" data-mode="both" class="on">QR + 막대</button>
+            <button type="button" data-mode="qr">QR만</button>
+            <button type="button" data-mode="bar">막대만</button>
+          </div>
+        </div>
+
+        <div class="chkGrid">
+          <label><input type="checkbox" id="optName" checked> 이름</label>
+          <label><input type="checkbox" id="optRole" checked> 직분·구역</label>
+          <label><input type="checkbox" id="optNo" checked> 교인번호</label>
+          <label><input type="checkbox" id="optItem" checked> 항목명</label>
+          <label><input type="checkbox" id="optChurch" checked> 교회명</label>
+          <label><input type="checkbox" id="optBorder" checked> 라벨 테두리</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>📐 라벨지 규격</h2></div>
+        <label class="field block"><span>규격 프리셋</span>
+          <select id="preset">
+            <option value="a4-2x5">A4 2열 · 10칸</option>
+            <option value="a4-2x8">A4 2열 · 16칸</option>
+            <option value="a4-3x8" selected>A4 3열 · 24칸</option>
+            <option value="a4-3x10">A4 3열 · 30칸</option>
+            <option value="a4-4x10">A4 4열 · 40칸</option>
+            <option value="a4-4x13">A4 4열 · 52칸</option>
+            <option value="a4-5x13">A4 5열 · 65칸</option>
+            <option value="custom">직접 설정</option>
+          </select>
+        </label>
+        <p class="hintLine" id="sizeInfo">칸 크기 66 × 34.4mm</p>
+        <div class="grid2" id="customGrid" hidden>
+          <label class="field"><span>열</span><input type="number" id="cols" min="1" max="6" value="3"></label>
+          <label class="field"><span>줄</span><input type="number" id="rows" min="1" max="16" value="8"></label>
+          <label class="field"><span>위·아래 여백(mm)</span><input type="number" id="padY" min="0" max="30" step="0.5" value="4"></label>
+          <label class="field"><span>좌·우 여백(mm)</span><input type="number" id="padX" min="0" max="30" step="0.5" value="4"></label>
+          <label class="field"><span>칸 사이(mm)</span><input type="number" id="gap" min="0" max="12" step="0.5" value="2"></label>
+        </div>
+        <div class="field block">
+          <span>글자 크기 <b id="fontVal">100%</b></span>
+          <input type="range" id="fontScale" min="70" max="150" step="5" value="100">
+        </div>
+        <div class="field block">
+          <span>라벨 위 교회명</span>
+          <input type="text" id="churchName" maxlength="16" placeholder="덕신교회">
+        </div>
+      </div>
+
+      <div class="btnRow stickyRow">
+        <button class="btn primary wide" id="btnPreview" type="button">👀 미리보기</button>
+        <button class="btn wide" id="btnPrint" type="button">🖨 인쇄</button>
+      </div>
+
+      <div class="previewCard card" id="previewCard" hidden>
+        <div class="cardHead">
+          <h2>미리보기</h2>
+          <span class="count" id="pageInfo">0쪽</span>
+        </div>
+        <p class="hintLine">인쇄할 때는 위 <b>인쇄</b> 버튼을 누르고, 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 맞춰 주세요.</p>
+        <div class="previewScroller" id="previewScroller"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 내보내기 ═══════════════ -->
+    <section class="tab" data-tab="export" id="tab-export" hidden>
+
+      <div class="card">
+        <div class="cardHead"><h2>📤 디모데 재정 엑셀</h2></div>
+        <p class="hintLine">디모데 재정에 <b>불러오기</b> 할 수 있는 엑셀(.xlsx)을 만듭니다. 열 이름과 순서를 디모데 양식에 맞게 바꿔 두면 다음부터 그대로 쓸 수 있습니다.</p>
+
+        <div class="grid2">
+          <label class="field"><span>시작일</span><input type="date" id="expFrom"></label>
+          <label class="field"><span>끝일</span><input type="date" id="expTo"></label>
+        </div>
+        <div class="quickRow period">
+          <button type="button" data-period="today">오늘</button>
+          <button type="button" data-period="week">이번 주</button>
+          <button type="button" data-period="month">이번 달</button>
+          <button type="button" data-period="all">전체</button>
+        </div>
+
+        <div class="colEditor">
+          <div class="colHead">
+            <b>열 구성</b>
+            <span class="muted" id="colStat"></span>
+          </div>
+          <div id="colList" class="colList"></div>
+          <div class="presetRow">
+            <select id="dimodePreset"></select>
+            <button class="btn small" id="btnSavePreset" type="button">프리셋 저장</button>
+            <button class="btn small ghost" id="btnDelPreset" type="button">삭제</button>
+          </div>
+          <label class="switchLine"><input type="checkbox" id="optSummarySheet"><span>집계 시트도 함께 넣기</span></label>
+        </div>
+
+        <button class="btn primary wide" id="btnExcel" type="button">📥 디모데 엑셀 내려받기</button>
+        <p class="hintLine" id="expCount">0건</p>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>📑 다른 형식</h2></div>
+        <div class="btnRow wrap">
+          <button class="btn" id="btnCsv" type="button">금전출납부 CSV</button>
+          <button class="btn" id="btnJson" type="button">JSON 내보내기</button>
+          <button class="btn" id="btnReport" type="button">🖨 집계표 인쇄</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>💾 백업·복원</h2></div>
+        <p class="hintLine">명단·항목·집계 내역 전체를 한 파일로 저장합니다. 다른 기기에서 그대로 되살릴 수 있습니다.</p>
+        <div class="btnRow wrap">
+          <button class="btn" id="btnBackup" type="button">백업 파일 저장</button>
+          <button class="btn" id="btnRestore" type="button">백업 되살리기</button>
+        </div>
+        <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+        <p class="hintLine" id="storageInfo"></p>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>⚙️ 앱 설정</h2></div>
+        <label class="field block"><span>교회 이름 (라벨·집계표에 표시)</span><input type="text" id="churchNameSetting" maxlength="16" placeholder="덕신교회"></label>
+        <div class="btnRow wrap">
+          <button class="btn ghost small" id="btnResetAll" type="button">모든 자료 지우기</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button type="button" data-go="scan" class="on"><span class="ic">📷</span><span>스캔</span></button>
+    <button type="button" data-go="members"><span class="ic">👥</span><span>명단</span></button>
+    <button type="button" data-go="labels"><span class="ic">🏷️</span><span>라벨</span></button>
+    <button type="button" data-go="export"><span class="ic">📤</span><span>내보내기</span></button>
+  </nav>
+</div>
+
+<!-- 인쇄 전용 영역 -->
+<div id="printRoot" class="printRoot" aria-hidden="true"></div>
+
+<!-- 토스트 -->
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- 공용 모달 -->
+<div id="modal" class="modal" hidden>
+  <div class="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modalHead">
+      <h3 id="modalTitle">제목</h3>
+      <button type="button" class="xbtn" id="modalClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="modalBody" id="modalBody"></div>
+    <div class="modalFoot" id="modalFoot"></div>
+  </div>
+</div>
+
+<script src="vendor/qrcode.min.js"></script>
+<script src="vendor/JsBarcode.all.min.js"></script>
+<script src="vendor/zxing.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
