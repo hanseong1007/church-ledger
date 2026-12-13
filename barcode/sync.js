@@ -20,7 +20,7 @@
   const SALT = 'deoksin-barcode-sync-v1';
 
   /* 이미 배포해 둔 동기화 웹앱 주소가 있으면 여기에 둡니다(없으면 앱에서 입력). */
-  const DEFAULT_SYNC_URL = '';
+  const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycby2ipS2-Q29SGVkNjsXUiZ0vF6jy4n8meV5m7xVdpURdz4tTVEhOTI0vMBt216nWpzcSw/exec';
   const DEFAULT_SYNC_KEY = '';   /* 공유 암호는 코드에 그대로 적지 않습니다 */
 
   let cfg = load();
