@@ -369,7 +369,7 @@
         const first = ci === 0;
         const last = ci === chunks.length - 1;
         const head = form ? '' : `<h1 class="incChurch">${esc(church())}</h1>
-          <div class="incTitle">${esc(cfg.title)} · [${esc(name)}]</div>`;
+          <div class="incTitle">${esc(cfg.title)} · <span class="incItemName">[${esc(name)}]</span></div>`;
         const tag = form ? `<div class="incItemTag">${esc(cfg.title)} · [${esc(name)}]</div>` : '';
         const meta = `<div class="incMeta${form ? ' small' : ''}">` +
           (form ? '' : `<span>기간 : ${esc(periodText(period))}</span>`) +
@@ -379,7 +379,7 @@
         const sub = last
           ? `<tr class="sub"><td colspan="3" class="r">소 계 (${list.length}건)</td><td class="num">${won(total)}</td><td></td></tr>`
           : '';
-        const cont = (!first && !form) ? `<div class="incTitle small">${esc(cfg.title)} · [${esc(name)}] (계속)</div>` : '';
+        const cont = (!first && !form) ? `<div class="incTitle small">${esc(cfg.title)} · <span class="incItemName">[${esc(name)}]</span> (계속)</div>` : '';
         const inner = `${first ? head + meta : cont}
           ${tag}
           <table class="incomeT">

@@ -543,6 +543,8 @@ input[type=range]{width:100%;accent-color:var(--gold-2)}
 .reportPage tr.total td{background:#eef1f6;font-weight:800}
 .reportPage td.r{text-align:right}
 .reportPage .itemSubT{margin-top:4mm}
+.reportPage .incTitle .incItemName{letter-spacing:0}
+
 .reportPage .rsub2{font-size:9pt;color:#444;margin:0 0 4mm}
 .reportPage .statTiles{display:grid;grid-template-columns:repeat(5,1fr);gap:2.5mm;margin:2mm 0 4mm}
 .reportPage .tile{background:#f6f7fa;border:.6pt solid #9aa3b2;border-radius:2mm;padding:2mm 2.5mm}
