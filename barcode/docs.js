@@ -541,8 +541,9 @@
     const s = state();
     const out = [];
     (item.jobs || []).forEach(j => {
-      const m = s.members.find(x => x.no === j.no);
-      const it = s.items.find(x => x.code === j.itemCode);
+      if (j && j.member && j.item) { out.push({ member: j.member, item: j.item }); return; }
+      const m = s.members.find(x => x.no === (j && j.no));
+      const it = s.items.find(x => x.code === (j && j.itemCode));
       if (m && it) out.push({ member: m, item: it });
     });
     return out;
@@ -623,8 +624,15 @@
       const spec = BA.specFromSnapshot(item.spec);
       if (!jobs.length) { box.innerHTML = '<p class="emptyNote">지금 명단에 없는 교인·항목이라 만들 수 없습니다.</p>'; $('#docPageInfo').textContent = '0쪽'; return; }
       const n = BA.fillGridPages(box, jobs, spec, false);
+      Array.from(box.children).forEach(ch => {
+        const wrap = document.createElement('div');
+        wrap.className = 'pvWrap';
+        box.insertBefore(wrap, ch);
+        wrap.appendChild(ch);
+      });
       $('#docPageInfo').textContent = n + '쪽';
       scaleDocPreview();
+      setTimeout(() => { const c = $('#docPreviewCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
       return;
     }
     const pages = pagesFor(item);
@@ -813,7 +821,7 @@
         period: item.period,
         church: item.church,
         entries: item.entries,
-        jobs: item.jobs,
+        jobs: (item.jobs || []).map(j => j && j.member && j.item ? { no: j.member.no, itemCode: j.item.code } : j),
         spec: item.spec,
         split: !!item.split,
         itemFilter: item.itemFilter || [],
