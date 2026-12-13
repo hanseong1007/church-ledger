@@ -135,7 +135,6 @@ const Store = (() => {
       const raw = JSON.stringify(obj);
       if (raw.length < 3.5 * 1024 * 1024) localStorage.setItem(DB_NAME, raw);
     } catch (e) { }
-    S.savedAt = Date.now();
   }
 
   return { get, set };
@@ -184,11 +183,14 @@ function defaultCols() {
 
 function freshState() {
   return {
-    version: 1,
+    version: 2,
     church: '덕신교회',
     members: [],
     items: DEFAULT_ITEMS.map(o => ({ ...o })),
     entries: [],
+    printFormats: [],
+    printQueue: [],
+    trash: { member: {}, item: {}, entry: {}, format: {}, queue: {} },
     savedAt: 0,
     settings: {
       showMode: 'both',
@@ -199,7 +201,14 @@ function freshState() {
       sound: true,
       target: 'one',
       dimode: { cols: defaultCols(), presets: [] },
-      lastService: '주일1부'
+      lastService: '주일1부',
+      doc: {
+        title: '수입내역서',
+        sign: ['계수', '재정부', '담임목사'],
+        withStats: false,
+        formBg: false,
+        formTop: 55, formLeft: 18, formWidth: 174, formFont: 9.5
+      }
     }
   };
 }
@@ -213,21 +222,88 @@ function normalizeState(raw) {
   st.settings = { ...base.settings, ...(raw.settings || {}) };
   st.settings.opts = { ...base.settings.opts, ...((raw.settings || {}).opts || {}) };
   st.settings.custom = { ...base.settings.custom, ...((raw.settings || {}).custom || {}) };
+  st.settings.doc = { ...base.settings.doc, ...((raw.settings || {}).doc || {}) };
+  if (!Array.isArray(st.settings.doc.sign) || st.settings.doc.sign.length !== 3) st.settings.doc.sign = base.settings.doc.sign.slice();
   const dm = (raw.settings || {}).dimode || {};
   st.settings.dimode = { cols: Array.isArray(dm.cols) && dm.cols.length ? dm.cols : defaultCols(), presets: Array.isArray(dm.presets) ? dm.presets : [] };
   st.members = Array.isArray(raw.members) ? raw.members.filter(m => m && m.name) : [];
+  st.members.forEach(m => { m.no = String(m.no || ''); if (!m.upd) m.upd = 0; });
   st.items = Array.isArray(raw.items) && raw.items.length ? raw.items.filter(i => i && i.name) : base.items;
+  st.items.forEach(i => { if (!i.upd) i.upd = 0; });
   st.entries = Array.isArray(raw.entries) ? raw.entries : [];
+  st.printFormats = Array.isArray(raw.printFormats) ? raw.printFormats.filter(f => f && f.name) : [];
+  st.printQueue = Array.isArray(raw.printQueue) ? raw.printQueue.filter(q => q && q.id && q.kind) : [];
+  st.trash = (raw.trash && typeof raw.trash === 'object') ? raw.trash : {};
+  ['member', 'item', 'entry', 'format', 'queue'].forEach(k => {
+    if (!st.trash[k] || typeof st.trash[k] !== 'object') st.trash[k] = {};
+  });
+  /* 너무 오래된 삭제 표시는 버린다(180일) */
+  const cutoff = Date.now() - 180 * 24 * 3600 * 1000;
+  ['member', 'item', 'entry', 'format', 'queue'].forEach(k => {
+    Object.keys(st.trash[k]).forEach(id => { if (!(+st.trash[k][id] > cutoff)) delete st.trash[k][id]; });
+  });
   st.church = raw.church || base.church;
   return st;
 }
 
-let saveTimer = null;
+/* ─────────── 저장 상태 · 즉시 저장 ─────────── */
+const LS_KEY = 'deoksin_barcode';
+let saveTimer = null, saveSeq = 0;
+
+const two2 = n => String(n).padStart(2, '0');
+function clockLabel(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts), n = new Date();
+  const t = two2(d.getHours()) + ':' + two2(d.getMinutes());
+  return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate())
+    ? t : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + t;
+}
+
+function renderSaveBadge(kind) {
+  const el = $('#saveState');
+  if (!el) return;
+  el.classList.toggle('saving', kind === 'saving');
+  el.classList.toggle('err', kind === 'err');
+  if (kind === 'saving') el.textContent = '저장 중…';
+  else if (kind === 'err') el.textContent = '저장 실패 — 저장 공간을 확인하세요';
+  else if (S.savedAt) el.textContent = '저장됨 · ' + clockLabel(S.savedAt);
+  else el.textContent = '아직 저장 전';
+}
+
+/* localStorage 거울은 바로(닫아도 남게), IndexedDB는 잠깐 모아 씀 */
+function saveLocalMirror() {
+  try {
+    const raw = JSON.stringify(S);
+    if (raw.length < 3.5 * 1024 * 1024) { localStorage.setItem(LS_KEY, raw); return true; }
+  } catch (e) { }
+  return false;
+}
+
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const seq = ++saveSeq;
+  S.savedAt = Date.now();       // 저장본에도 시각이 남도록 먼저 찍는다
+  saveLocalMirror();
+  renderSaveBadge('saving');
+  return Store.set(JSON.parse(JSON.stringify(S))).then(() => {
+    if (seq === saveSeq) { renderSaveBadge('saved'); renderStorageInfo(); }
+    if (window.BarcodeSync) { try { window.BarcodeSync.onLocalSave(); } catch (e) { } }
+  }).catch(() => { if (seq === saveSeq) renderSaveBadge('err'); });
+}
+
 function save(now) {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    Store.set(JSON.parse(JSON.stringify(S))).catch(() => { });
-  }, now ? 0 : 220);
+  saveLocalMirror();
+  renderSaveBadge('saving');
+  saveTimer = setTimeout(saveNow, now ? 0 : 220);
+}
+
+/* 지운 것을 표시해 둠(다른 기기와 합칠 때 되살아나지 않게) */
+function markDel(kind, id) {
+  if (!S.trash || typeof S.trash !== 'object') S.trash = {};
+  if (!S.trash[kind] || typeof S.trash[kind] !== 'object') S.trash[kind] = {};
+  S.trash[kind][String(id)] = Date.now();
 }
 
 function nextNo() {
@@ -243,8 +319,10 @@ function goTab(name) {
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
   window.scrollTo(0, 0);
   if (name === 'labels') renderLabelSelectors();
-  if (name === 'export') updateExportCount();
+  if (name === 'export') { updateExportCount(); renderSyncCard(); }
   if (name === 'members') renderMembers();
+  if (name === 'print') { renderPrintQueue(); renderFormats(); if (window.BarcodeDocs) window.BarcodeDocs.renderFormPanel(); }
+  if (name === 'stats' && window.BarcodeDocs) window.BarcodeDocs.renderStats();
 }
 
 /* ─────────── 교인 명단 렌더 ─────────── */
@@ -324,7 +402,8 @@ function editMember(no) {
             position: $('#fPos').value.trim(),
             group: $('#fGroup').value.trim(),
             phone: $('#fPhone').value.trim(),
-            note: $('#fNote').value.trim()
+            note: $('#fNote').value.trim(),
+            upd: Date.now()
           };
           if (m) Object.assign(m, obj); else S.members.push(obj);
           S.members.sort((a, b) => a.no.localeCompare(b.no));
@@ -413,6 +492,7 @@ function importRecords(records) {
       if (r.group) exist.group = r.group;
       if (r.phone) exist.phone = r.phone;
       if (r.note) exist.note = r.note;
+      exist.upd = Date.now();
       updated++;
     } else {
       if (!no || used.has(no)) {
@@ -420,7 +500,7 @@ function importRecords(records) {
         no = pad4(n);
       }
       used.add(no);
-      S.members.push({ no, name, position: r.position || '', group: r.group || '', phone: r.phone || '', note: r.note || '' });
+      S.members.push({ no, name, position: r.position || '', group: r.group || '', phone: r.phone || '', note: r.note || '', upd: Date.now() });
       added++;
     }
   });
@@ -530,6 +610,7 @@ function barCodeOf(member, item) {
 
 /* 라벨 규격 */
 const PRESETS = {
+  'a4-2x4': { cols: 2, rows: 4, padX: 6, padY: 8, gap: 3 },
   'a4-2x5': { cols: 2, rows: 5, padX: 3, padY: 3, gap: 0 },
   'a4-2x8': { cols: 2, rows: 8, padX: 3, padY: 3, gap: 1 },
   'a4-3x8': { cols: 3, rows: 8, padX: 4, padY: 4, gap: 2 },
@@ -545,36 +626,37 @@ function updateSizeInfo() {
   if (el) el.textContent = `칸 크기 ${sp.lw.toFixed(1)} × ${sp.lh.toFixed(1)}mm · 한 장에 ${sp.perPage}칸`;
 }
 
-function currentSpec() {
-  const st = S.settings;
+function currentSpec(st0) {
+  const st = st0 || S.settings;
   let p = PRESETS[st.presetId];
   if (!p) {
-    const c = st.custom;
+    const c = st.custom || { cols: 3, rows: 8, padX: 0, padY: 0, gap: 0 };
     p = { cols: +c.cols || 3, rows: +c.rows || 8, padX: +c.padX || 0, padY: +c.padY || 0, gap: +c.gap || 0 };
   }
   const cols = Math.max(1, Math.min(6, p.cols));
-  const rows = Math.max(1, Math.min(16, p.rows));
+  const rows = Math.max(1, Math.min(20, p.rows));
   const padX = Math.max(0, p.padX), padY = Math.max(0, p.padY), gap = Math.max(0, p.gap);
   const lw = (210 - padX * 2 - gap * (cols - 1)) / cols;
   const lh = (297 - padY * 2 - gap * (rows - 1)) / rows;
   const scale = (st.fontScale || 100) / 100;
-  const o = st.opts;
+  const o = st.opts || {};
+  const showMode = st.showMode || 'both';
   const fMd = Math.max(2.1, Math.min(lh * 0.16, lw * 0.16, 6.2)) * scale;
   const fXs = Math.max(1.5, fMd * 0.58);
   const topH = (o.church || o.item) ? fXs * 1.5 : 0;      // 위 줄 높이
-  const barH = st.showMode === 'qr' ? 0 : Math.max(2.6, Math.min(lh * 0.2, 8));
+  const barH = showMode === 'qr' ? 0 : Math.max(2.6, Math.min(lh * 0.2, 8));
   const inside = lh - 2.4 - topH - (barH ? 0.8 : 0);      // 라벨 안쪽 남는 높이
-  const qr = st.showMode === 'bar' ? 0
+  const qr = showMode === 'bar' ? 0
     : Math.max(6, Math.min(inside - barH, lw * 0.38, 44));
-  return { cols, rows, padX, padY, gap, lw, lh, fMd, fXs, qr, barH, topH, perPage: cols * rows };
+  return { cols, rows, padX, padY, gap, lw, lh, fMd, fXs, qr, barH, topH, perPage: cols * rows, showMode, opts: o, fontScale: st.fontScale || 100 };
 }
 
 /* 라벨 하나 만들기 */
 function buildLabel(member, item, spec) {
-  const st = S.settings;
-  const o = st.opts;
+  const o = spec.opts || S.settings.opts;
+  const showMode = spec.showMode || S.settings.showMode;
   const label = document.createElement('div');
-  label.className = 'label mode-' + st.showMode + (o.border ? ' bordered' : '');
+  label.className = 'label mode-' + showMode + (o.border ? ' bordered' : '');
   label.style.width = '100%';
   label.style.height = spec.lh + 'mm';
   label.style.setProperty('--f-md', spec.fMd.toFixed(2) + 'mm');
@@ -603,7 +685,7 @@ function buildLabel(member, item, spec) {
   const body = document.createElement('div');
   body.className = 'lbBody';
 
-  if (st.showMode !== 'bar') {
+  if (showMode !== 'bar') {
     const qbox = document.createElement('div');
     qbox.className = 'lbQr';
     qbox.style.width = spec.qr + 'mm';
@@ -636,7 +718,7 @@ function buildLabel(member, item, spec) {
   body.appendChild(info);
   label.appendChild(body);
 
-  if (st.showMode !== 'qr') {
+  if (showMode !== 'qr') {
     const barBox = document.createElement('div');
     barBox.className = 'lbBar';
     barBox.style.height = spec.barH + 'mm';
@@ -728,37 +810,58 @@ function paginate(n, per) {
   return pages;
 }
 
-function renderPreview() {
-  const jobs = jobsForLabels();
-  if (!jobs.length) return;
-  if (jobs.length > 1500) { toast('한 번에 1,500칸까지만 미리 볼 수 있습니다', 'err'); return; }
-  previewJobs = jobs;
-  const spec = currentSpec();
-  const scroller = $('#previewScroller');
+/* 저장해 둔 서식 스냅숏으로 규격 만들기 */
+function specFromSnapshot(snap) {
+  const s = snap || {};
+  return currentSpec({
+    showMode: s.showMode || 'both',
+    presetId: s.presetId || 'a4-3x8',
+    custom: s.custom || S.settings.custom,
+    fontScale: s.fontScale || 100,
+    opts: { ...S.settings.opts, ...(s.opts || {}) }
+  });
+}
+
+/* 미리보기·인쇄 공용: 라벨 페이지 채우기 */
+function fillGridPages(scroller, jobs, spec, forPrint) {
   scroller.innerHTML = '';
   const pages = paginate(jobs.length, spec.perPage);
-
   pages.forEach(range => {
-    const wrap = document.createElement('div');
-    wrap.className = 'pvWrap';
-    const page = document.createElement('div');
-    page.className = 'pvPage';
+    let host;
+    if (forPrint) {
+      host = document.createElement('div');
+      host.className = 'page';
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'pvWrap';
+      host = document.createElement('div');
+      host.className = 'pvPage';
+      wrap.appendChild(host);
+      scroller.appendChild(wrap);
+    }
     const inner = document.createElement('div');
     inner.className = 'pInner';
     inner.style.padding = `${spec.padY}mm ${spec.padX}mm`;
     inner.style.gap = `${spec.gap}mm`;
     inner.style.gridTemplateColumns = `repeat(${spec.cols}, 1fr)`;
     inner.style.gridAutoRows = `${spec.lh}mm`;
-    for (let i = range[0]; i < range[1]; i++) {
-      inner.appendChild(buildLabel(jobs[i].member, jobs[i].item, spec));
-    }
-    page.appendChild(inner);
-    wrap.appendChild(page);
-    scroller.appendChild(wrap);
+    for (let i = range[0]; i < range[1]; i++) inner.appendChild(buildLabel(jobs[i].member, jobs[i].item, spec));
+    host.appendChild(inner);
+    if (forPrint) scroller.appendChild(host);
   });
+  return pages.length;
+}
+
+function renderPreview() {
+  const jobs = jobsForLabels();
+  if (!jobs.length) return;
+  if (jobs.length > 1500) { toast('한 번에 1,500칸까지만 미리 볼 수 있습니다', 'err'); return; }
+  previewJobs = jobs;
+  const spec = currentSpec();
+  const n = fillGridPages($('#previewScroller'), jobs, spec, false);
 
   $('#previewCard').hidden = false;
-  $('#pageInfo').textContent = pages.length + '쪽';
+  $('#pageInfo').textContent = n + '쪽';
   $('#labelCount').textContent = jobs.length + '칸';
   scalePreview();
 
@@ -795,21 +898,7 @@ function printLabels() {
   if (jobs.length > 3000) { toast('한 번에 3,000칸까지 인쇄할 수 있습니다', 'err'); return; }
   const spec = currentSpec();
   const root = $('#printRoot');
-  root.innerHTML = '';
-  const pages = paginate(jobs.length, spec.perPage);
-  pages.forEach(range => {
-    const page = document.createElement('div');
-    page.className = 'page';
-    const inner = document.createElement('div');
-    inner.className = 'pInner';
-    inner.style.padding = `${spec.padY}mm ${spec.padX}mm`;
-    inner.style.gap = `${spec.gap}mm`;
-    inner.style.gridTemplateColumns = `repeat(${spec.cols}, 1fr)`;
-    inner.style.gridAutoRows = `${spec.lh}mm`;
-    for (let i = range[0]; i < range[1]; i++) inner.appendChild(buildLabel(jobs[i].member, jobs[i].item, spec));
-    page.appendChild(inner);
-    root.appendChild(page);
-  });
+  fillGridPages(root, jobs, spec, true);
   $('#labelCount').textContent = jobs.length + '칸';
   setTimeout(() => window.print(), 120);
 }
@@ -1041,6 +1130,7 @@ function renderEntries() {
       <span class="eAmt">${won(e.amount)}</span>
       <button class="del" type="button" data-act="del" title="삭제">✕</button>
     </div>`).join('');
+  if (window.BarcodeDocs && window.BarcodeDocs.onDataChange) { try { window.BarcodeDocs.onDataChange(); } catch (e) { } }
 }
 
 function editEntry(id) {
@@ -1205,59 +1295,10 @@ function buildJson() {
   toast('JSON을 내려받았습니다', 'ok');
 }
 
-/* 집계표 인쇄 */
+/* 집계표 인쇄 — 서식은 docs.js 가 만든다 */
 function printReport() {
-  const entries = exportRangeEntries();
-  if (!entries.length) { toast('해당 기간에 기록이 없습니다', 'err'); return; }
-  const from = $('#expFrom').value || (entries[0] && entries[0].date) || '';
-  const to = $('#expTo').value || todayStr();
-  const total = entries.reduce((s, e) => s + (+e.amount || 0), 0);
-
-  const byItem = {}, bySvc = {}, byDate = {};
-  entries.forEach(e => {
-    byItem[e.itemName] = (byItem[e.itemName] || 0) + (+e.amount || 0);
-    bySvc[e.service || '기타'] = (bySvc[e.service || '기타'] || 0) + (+e.amount || 0);
-    byDate[e.date] = (byDate[e.date] || 0) + (+e.amount || 0);
-  });
-
-  const itemRows = Object.keys(byItem).map(k => `<tr><td>${esc(k)}</td><td class="num">${won(byItem[k])}</td></tr>`).join('');
-  const svcRows = Object.keys(bySvc).map(k => `<tr><td>${esc(k)}</td><td class="num">${won(bySvc[k])}</td></tr>`).join('');
-  const dateRows = Object.keys(byDate).sort().map(k => `<tr><td class="c">${esc(k)}</td><td class="num">${won(byDate[k])}</td></tr>`).join('');
-
-  const detailRows = entries.map((e, i) => `<tr><td class="c">${i + 1}</td><td class="c">${esc(e.date)}</td><td class="c">${esc(e.service || '')}</td><td class="c">${esc(e.memberNo)}</td><td>${esc(e.name)}</td><td class="c">${esc(e.itemName)}</td><td class="num">${won(e.amount)}</td><td>${esc(e.memo || '')}</td></tr>`);
-
-  const PER = 22;
-  const detailPages = [];
-  for (let i = 0; i < detailRows.length; i += PER) {
-    const chunk = detailRows.slice(i, i + PER).join('');
-    const last = i + PER >= detailRows.length;
-    detailPages.push(`
-      <div class="page report">
-        <div class="reportPage">
-          <h1>${esc(S.church || '')} 헌금 명세</h1>
-          <p class="rsub">기간 ${esc(from)} ~ ${esc(to)} · ${entries.length}건 · ${i + 1}–${Math.min(i + PER, detailRows.length)}번째</p>
-          <table><thead><tr><th>#</th><th>날짜</th><th>예배</th><th>교인번호</th><th>성명</th><th>종류</th><th>금액</th><th>적요</th></tr></thead>
-            <tbody>${chunk}${last ? `<tr class="total"><td colspan="6" class="c">합계</td><td class="num">${won(total)}</td><td></td></tr>` : ''}</tbody></table>
-          ${last ? '<div class="signLine"><span>담당 ___________</span><span>확인 ___________</span></div>' : ''}
-        </div>
-      </div>`);
-  }
-
-  const root = $('#printRoot');
-  root.innerHTML = `
-    <div class="page report">
-      <div class="reportPage">
-        <h1>${esc(S.church || '')} 헌금 집계표</h1>
-        <p class="rsub">기간 ${esc(from)} ~ ${esc(to)} · ${entries.length}건 · 총 ${won(total)}원 · 출력 ${todayStr()}</p>
-        <table><thead><tr><th style="width:40%">헌금 종류</th><th>금액</th></tr></thead>
-          <tbody>${itemRows}<tr class="total"><td>합계</td><td class="num">${won(total)}</td></tr></tbody></table>
-        <table><thead><tr><th style="width:40%">예배</th><th>금액</th></tr></thead>
-          <tbody>${svcRows || '<tr><td colspan="2" class="c">—</td></tr>'}</tbody></table>
-        <table><thead><tr><th style="width:40%">날짜</th><th>금액</th></tr></thead>
-          <tbody>${dateRows}</tbody></table>
-      </div>
-    </div>` + detailPages.join('');
-  setTimeout(() => window.print(), 120);
+  if (window.BarcodeDocs) window.BarcodeDocs.printKind('report');
+  else toast('인쇄 서식을 불러오지 못했습니다', 'err');
 }
 
 /* ─────────── 백업/복원 ─────────── */
@@ -1325,6 +1366,17 @@ function applySettingsToUI() {
   $('#targetMode').value = st.target || 'one';
   $('#entryService').value = st.lastService || '주일1부';
   $('#entryDate').value = $('#entryDate').value || todayStr();
+  const doc = st.doc || {};
+  if ($('#docChurch')) $('#docChurch').value = S.church || '';
+  if ($('#docTitle')) $('#docTitle').value = doc.title || '수입내역서';
+  const sign = Array.isArray(doc.sign) ? doc.sign : ['계수', '재정부', '담임목사'];
+  ['#docSign1', '#docSign2', '#docSign3'].forEach((sel, i) => { if ($(sel)) $(sel).value = sign[i] || ''; });
+  if ($('#optIncomeStats')) $('#optIncomeStats').checked = !!doc.withStats;
+  if ($('#optFormBg')) $('#optFormBg').checked = !!doc.formBg;
+  if ($('#formTop')) $('#formTop').value = doc.formTop != null ? doc.formTop : 55;
+  if ($('#formLeft')) $('#formLeft').value = doc.formLeft != null ? doc.formLeft : 18;
+  if ($('#formWidth')) $('#formWidth').value = doc.formWidth != null ? doc.formWidth : 174;
+  if ($('#formFont')) $('#formFont').value = doc.formFont != null ? doc.formFont : 9.5;
   renderColEditor();
   renderPresetSelect();
 }
@@ -1333,13 +1385,190 @@ function renderAll() {
   $('#noMemberHint').hidden = S.members.length > 0;
   renderMembers(); renderItems(); renderLabelSelectors();
   renderEntries(); renderColEditor(); renderPresetSelect(); updateExportCount();
-  $('#storageInfo').textContent = storageSummary();
+  renderPrintQueue(); renderFormats(); renderSaveBadge('saved'); renderStorageInfo();
+  if (window.BarcodeDocs) { window.BarcodeDocs.renderStats(); window.BarcodeDocs.renderFormPanel(); window.BarcodeDocs.renderEnvelopeSelect(); }
+  renderSyncCard();
+}
+
+function renderStorageInfo() {
+  const el = $('#storageInfo');
+  if (el) el.textContent = storageSummary();
 }
 
 function storageSummary() {
   const last = S.savedAt ? new Date(S.savedAt) : null;
   const t = last ? `${String(last.getHours()).padStart(2, '0')}:${String(last.getMinutes()).padStart(2, '0')}` : '—';
-  return `교인 ${S.members.length}명 · 집계 ${S.entries.length}건 · 마지막 저장 ${t}`;
+  return `교인 ${S.members.length}명 · 항목 ${S.items.length}개 · 집계 ${S.entries.length}건 · 인쇄 대기함 ${S.printQueue.length}개 · 마지막 저장 ${t}`;
+}
+
+/* ─────────── 인쇄 대기함 ─────────── */
+const QUEUE_KIND_LABEL = {
+  labels: '🏷️ 라벨',
+  envelope: '✉️ 봉투 라벨',
+  receipt: '🧾 접수 확인표',
+  weekly: '📊 주간 보고서',
+  report: '🧮 기간 집계표',
+  income: '📄 수입내역서',
+  stats: '📈 항목별 통계'
+};
+
+function dateRange(fromEl, toEl) {
+  const from = (fromEl && fromEl.value) || '';
+  const to = (toEl && toEl.value) || '';
+  return { from: from || '0000-01-01', to: to || '9999-12-31', rawFrom: from, rawTo: to };
+}
+
+function entriesInRange(from, to) {
+  const f = from || '0000-01-01', t = to || '9999-12-31';
+  return S.entries.filter(e => e.date >= f && e.date <= t)
+    .sort((a, b) => (a.date + (a.service || '') + (a.memberNo || '')).localeCompare(b.date + (b.service || '') + (b.memberNo || '')));
+}
+
+function queueAdd(item) {
+  const q = {
+    id: uid(),
+    at: Date.now(),
+    printedAt: 0,
+    ...item
+  };
+  S.printQueue.push(q);
+  save(); renderPrintQueue();
+  return q;
+}
+
+function queueRemove(id) {
+  markDel('queue', id);
+  S.printQueue = S.printQueue.filter(q => q.id !== id);
+  save(); renderPrintQueue();
+}
+
+function queueTitle(q) { return (QUEUE_KIND_LABEL[q.kind] || q.kind) + (q.period && q.period.rawFrom ? ' · ' + q.period.rawFrom + '~' + q.period.rawTo : ''); }
+
+function renderPrintQueue() {
+  const list = $('#queueList');
+  if (!list) return;
+  const n = S.printQueue.length;
+  $('#queueCount').textContent = n + '개';
+  const btnAll = $('#btnQueuePrintAll'), btnClear = $('#btnQueueClear');
+  if (btnAll) btnAll.disabled = !n;
+  if (btnClear) btnClear.disabled = !n;
+  if (!n) {
+    list.innerHTML = '<p class="emptyNote">대기함이 비었습니다.<br>라벨 탭이나 추가 서식에서 <b>담기</b>를 누르면 여기에 모입니다.</p>';
+    return;
+  }
+  list.innerHTML = S.printQueue.slice().sort((a, b) => (a.at || 0) - (b.at || 0)).map(q => `
+    <div class="qRow" data-id="${esc(q.id)}">
+      <div class="qMain">
+        <b>${esc(queueTitle(q))}</b>
+        <small>${esc((q.count ? q.count + '칸 · ' : '') + (q.sheet ? q.sheet + '쪽 · ' : '') + clockLabel(q.at) + (q.printedAt ? ' · 인쇄 ' + clockLabel(q.printedAt) : ''))}</small>
+      </div>
+      <div class="qAct">
+        <button type="button" data-act="preview" title="미리보기">👀</button>
+        <button type="button" data-act="print" title="인쇄">🖨</button>
+        <button type="button" data-act="del" title="빼기">🗑</button>
+      </div>
+    </div>`).join('');
+}
+
+/* 라벨 탭에서 지금 고른 라벨들을 인쇄 대기함에 담기 */
+function queueCurrentLabels() {
+  const jobs = jobsForLabels();
+  if (!jobs.length) return;
+  if (jobs.length > 3000) { toast('한 번에 3,000칸까지 담을 수 있습니다', 'err'); return; }
+  const spec = labelSnapshot();
+  queueAdd({
+    kind: 'labels',
+    count: jobs.length,
+    spec,
+    church: S.church,
+    sheetTitle: formatPresetName(spec),
+    jobs: jobs.map(j => ({ no: j.member.no, itemCode: j.item.code }))
+  });
+  toast(jobs.length + '칸을 인쇄 대기함에 담았습니다 · 인쇄함 탭에서 확인', 'ok');
+}
+
+/* ─────────── 내 서식 ─────────── */
+function labelSnapshot() {
+  const st = S.settings;
+  return {
+    showMode: st.showMode,
+    presetId: PRESETS[st.presetId] ? st.presetId : 'custom',
+    custom: { ...st.custom },
+    fontScale: st.fontScale,
+    opts: { ...st.opts }
+  };
+}
+
+function formatPresetName(snap) {
+  const sp = specFromSnapshot(snap);
+  const base = PRESETS[snap.presetId] ? ($('#preset option[value="' + snap.presetId + '"]') || {}).textContent : null;
+  const size = (base || (sp.cols + '열 · ' + sp.rows + '줄')).trim();
+  const parts = [size];
+  if (snap.showMode === 'qr') parts.push('QR만');
+  else if (snap.showMode === 'bar') parts.push('막대만');
+  if (snap.fontScale !== 100) parts.push(snap.fontScale + '%');
+  return parts.join(' · ');
+}
+
+function renderFormats() {
+  const list = $('#formatList');
+  if (!list) return;
+  const n = S.printFormats.length;
+  $('#formatCount').textContent = n + '개';
+  const now = $('#formatNow');
+  if (now) now.textContent = '지금 설정: ' + formatPresetName(labelSnapshot());
+  if (!n) {
+    list.innerHTML = '<p class="emptyNote">저장한 서식이 없습니다.<br>라벨 규격·글자 크기를 맞춘 뒤 <b>내 서식으로 저장</b>을 누르세요.</p>';
+    return;
+  }
+  list.innerHTML = S.printFormats.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(f => `
+    <div class="fmtRow" data-id="${esc(f.id)}">
+      <div class="fmtMain"><b>${esc(f.name)}</b><small>${esc(formatPresetName(f))}</small></div>
+      <div class="fmtAct">
+        <button type="button" data-act="load" class="btn small primary">불러오기</button>
+        <button type="button" data-act="del" title="삭제">🗑</button>
+      </div>
+    </div>`).join('');
+}
+
+function saveCurrentFormat() {
+  const snap = labelSnapshot();
+  openModal({
+    title: '내 서식으로 저장',
+    body: `<label class="field block"><span>서식 이름</span><input id="fmtName" type="text" maxlength="24" placeholder="예: 주일 헌금 라벨"></label>
+      <div class="mSum">${esc(formatPresetName(snap))}</div>`,
+    actions: [
+      { label: '취소', cls: 'ghost' },
+      {
+        label: '저장', cls: 'primary', onClick: () => {
+          const name = $('#fmtName').value.trim();
+          if (!name) { toast('이름을 넣어 주세요', 'err'); return; }
+          const old = S.printFormats.find(f => f.name === name);
+          if (old) { markDel('format', old.id); S.printFormats = S.printFormats.filter(f => f.id !== old.id); }
+          S.printFormats.push({ id: uid(), name, at: Date.now(), ...snap });
+          save(); renderFormats(); closeModal(); toast('서식을 저장했습니다', 'ok');
+        }
+      }
+    ],
+    onOpen: () => setTimeout(() => { const f = $('#fmtName'); if (f) f.focus(); }, 120)
+  });
+}
+
+function applyFormat(f) {
+  const st = S.settings;
+  st.showMode = f.showMode || st.showMode;
+  st.presetId = f.presetId === 'custom' ? 'custom' : (PRESETS[f.presetId] ? f.presetId : 'custom');
+  if (f.custom) st.custom = { ...st.custom, ...f.custom };
+  st.fontScale = f.fontScale || 100;
+  if (f.opts) st.opts = { ...st.opts, ...f.opts };
+  save(); applySettingsToUI(); goTab('labels'); schedulePreview(); renderFormats();
+  toast('“' + f.name + '” 서식을 불러왔습니다', 'ok');
+}
+
+/* ─────────── 동기화 카드 ─────────── */
+function renderSyncCard() {
+  if (window.BarcodeSync) { try { window.BarcodeSync.render(); return; } catch (e) { } }
+  const pill = $('#syncPill'); if (pill) { pill.textContent = '연결 안 됨'; pill.className = 'pill'; }
 }
 
 /* ─────────── 카메라·스캔 ─────────── */
@@ -1647,8 +1876,10 @@ function bind() {
         { label: '취소', cls: 'ghost' },
         {
           label: '지우기', cls: 'danger', onClick: () => {
+            S.entries.filter(x => x.date === d).forEach(x => markDel('entry', x.id));
             S.entries = S.entries.filter(x => x.date !== d);
-            save(); renderEntries(); updateExportCount(); closeModal(); toast('지웠습니다', 'ok');
+            save(); renderEntries(); updateExportCount(); if (window.BarcodeDocs) window.BarcodeDocs.renderStats();
+            closeModal(); toast('지웠습니다', 'ok');
           }
         }
       ]
@@ -1658,8 +1889,10 @@ function bind() {
     const row = e.target.closest('.entryRow');
     if (!row) return;
     if (e.target.closest('[data-act="del"]')) {
+      markDel('entry', row.dataset.id);
       S.entries = S.entries.filter(x => x.id !== row.dataset.id);
       save(); renderEntries(); updateExportCount();
+      if (window.BarcodeDocs) window.BarcodeDocs.renderStats();
       toast('삭제했습니다', 'ok');
       return;
     }
@@ -1701,6 +1934,7 @@ function bind() {
           { label: '취소', cls: 'ghost' },
           {
             label: '지우기', cls: 'danger', onClick: () => {
+              markDel('member', no);
               S.members = S.members.filter(x => x.no !== no);
               save(); renderMembers(); renderLabelSelectors(); closeModal(); toast('지웠습니다', 'ok');
             }
@@ -1720,7 +1954,7 @@ function bind() {
             let n = 0;
             SAMPLE_MEMBERS.forEach(([no, name, position, group, phone]) => {
               if (!S.members.find(m => m.no === no)) {
-                S.members.push({ no, name, position, group, phone, note: '' }); n++;
+                S.members.push({ no, name, position, group, phone, note: '', upd: Date.now() }); n++;
               }
             });
             S.members.sort((a, b) => a.no.localeCompare(b.no));
@@ -1740,6 +1974,7 @@ function bind() {
         { label: '취소', cls: 'ghost' },
         {
           label: '모두 지우기', cls: 'danger', onClick: () => {
+            S.members.forEach(m => markDel('member', m.no));
             S.members = []; save(); renderMembers(); renderLabelSelectors(); closeModal(); toast('지웠습니다', 'ok');
           }
         }
@@ -1772,7 +2007,7 @@ function bind() {
               const nm = $('#itName').value.trim();
               if (!nm) { toast('이름을 넣어 주세요', 'err'); return; }
               if (nc !== it.code && S.items.some(x => x.code === nc)) { toast('이미 쓰는 코드입니다', 'err'); return; }
-              it.code = nc; it.name = nm;
+              it.code = nc; it.name = nm; it.upd = Date.now();
               save(); renderItems(); renderLabelSelectors(); closeModal(); toast('수정했습니다', 'ok');
             }
           }
@@ -1788,6 +2023,7 @@ function bind() {
           { label: '취소', cls: 'ghost' },
           {
             label: '지우기', cls: 'danger', onClick: () => {
+              markDel('item', code);
               S.items = S.items.filter(x => x.code !== code);
               save(); renderItems(); renderLabelSelectors(); closeModal(); toast('지웠습니다', 'ok');
             }
@@ -1927,7 +2163,13 @@ function bind() {
         { label: '취소', cls: 'ghost' },
         {
           label: '모두 지우기', cls: 'danger', onClick: () => {
-            S = freshState(); S.savedAt = Date.now();
+            S.members.forEach(m => markDel('member', m.no));
+            S.items.forEach(i => markDel('item', i.code));
+            S.entries.forEach(e => markDel('entry', e.id));
+            S.printQueue.forEach(q => markDel('queue', q.id));
+            S.printFormats.forEach(f => markDel('format', f.id));
+            const ch = S.church, trash = S.trash;
+            S = freshState(); S.church = ch; S.trash = trash; S.savedAt = Date.now();
             applySettingsToUI(); save(true); renderAll(); closeModal(); toast('모두 지웠습니다', 'ok');
           }
         }
@@ -1936,8 +2178,7 @@ function bind() {
   });
 
   // 모달
-  $('#modalClose').addEventListener('click', closeModal);
-  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+  $('#modalClose').addEventListener('click', closeModal);  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   $('#modalFoot').addEventListener('click', e => {
     const b = e.target.closest('button[data-idx]');
     if (!b) return;
@@ -1947,6 +2188,86 @@ function bind() {
   });
   $('#btnGoMembers').addEventListener('click', () => goTab('members'));
   $('#btnHelp').addEventListener('click', showHelp);
+
+  /* ── 저장·동기화 상태바 ── */
+  $('#btnSaveNow').addEventListener('click', () => {
+    saveNow().then(() => {
+      toast(`저장했습니다 · 교인 ${S.members.length}명 · 집계 ${S.entries.length}건`, 'ok');
+    });
+  });
+  $('#btnSyncChip').addEventListener('click', () => {
+    goTab('export');
+    renderSyncCard();
+    if (window.BarcodeSync) window.BarcodeSync.openSetup();
+  });
+
+  /* ── 인쇄 대기함 ── */
+  $('#btnQueueLabels').addEventListener('click', queueCurrentLabels);
+  $('#btnSaveFormat').addEventListener('click', saveCurrentFormat);
+  $('#formatList').addEventListener('click', e => {
+    const row = e.target.closest('.fmtRow');
+    if (!row) return;
+    const f = S.printFormats.find(x => x.id === row.dataset.id);
+    if (!f) return;
+    const act = e.target.closest('[data-act]');
+    if (!act) { applyFormat(f); return; }
+    if (act.dataset.act === 'load') applyFormat(f);
+    if (act.dataset.act === 'del') {
+      openModal({
+        title: '서식 삭제',
+        body: `<div class="mSum"><b>${esc(f.name)}</b> 서식을 지웁니다. 지금 화면 설정은 그대로입니다.</div>`,
+        actions: [
+          { label: '취소', cls: 'ghost' },
+          {
+            label: '지우기', cls: 'danger', onClick: () => {
+              markDel('format', f.id);
+              S.printFormats = S.printFormats.filter(x => x.id !== f.id);
+              save(); renderFormats(); closeModal(); toast('지웠습니다', 'ok');
+            }
+          }
+        ]
+      });
+    }
+  });
+  $('#queueList').addEventListener('click', e => {
+    const row = e.target.closest('.qRow');
+    if (!row) return;
+    const q = S.printQueue.find(x => x.id === row.dataset.id);
+    if (!q) return;
+    const act = e.target.closest('[data-act]');
+    if (!act) { if (window.BarcodeDocs) window.BarcodeDocs.previewQueueItem(q); return; }
+    if (act.dataset.act === 'preview' && window.BarcodeDocs) window.BarcodeDocs.previewQueueItem(q);
+    if (act.dataset.act === 'print' && window.BarcodeDocs) window.BarcodeDocs.printQueueItem(q);
+    if (act.dataset.act === 'del') queueRemove(q.id);
+  });
+  $('#btnQueuePrintAll').addEventListener('click', () => {
+    if (!S.printQueue.length) { toast('대기함이 비었습니다', 'err'); return; }
+    if (window.BarcodeDocs) window.BarcodeDocs.printQueueAll();
+  });
+  $('#btnQueueClear').addEventListener('click', () => {
+    const n = S.printQueue.length;
+    if (!n) { toast('대기함이 이미 비었습니다', 'err'); return; }
+    openModal({
+      title: '대기함 비우기',
+      body: `<div class="mSum">인쇄 대기함의 <b>${n}개</b>를 모두 뺀다.<br>대기함은 비우지만 명단·집계 기록은 그대로입니다.</div>`,
+      actions: [
+        { label: '취소', cls: 'ghost' },
+        {
+          label: '비우기', cls: 'danger', onClick: () => {
+            S.printQueue.forEach(q => markDel('queue', q.id));
+            S.printQueue = [];
+            save(); renderPrintQueue(); closeModal(); toast('비웠습니다', 'ok');
+          }
+        }
+      ]
+    });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saveLocalMirror(); if (saveTimer) saveNow(); }
+  });
+  window.addEventListener('beforeunload', saveLocalMirror);
+  window.addEventListener('pagehide', saveLocalMirror);
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
 }
@@ -1961,7 +2282,7 @@ function addItem() {
     c = pad2(n);
   }
   if (S.items.some(x => x.name === name)) { toast('같은 이름의 항목이 있습니다', 'err'); return; }
-  S.items.push({ code: c, name });
+  S.items.push({ code: c, name, upd: Date.now() });
   save(); renderItems(); renderLabelSelectors();
   $('#newItemCode').value = ''; $('#newItemName').value = '';
   toast('항목을 추가했습니다', 'ok');
@@ -1975,13 +2296,33 @@ function showHelp() {
         <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. 교인번호가 없으면 자동으로 붙습니다.</li>
         <li><b>2. 라벨</b> — 교인·항목을 고르고 <b>미리보기</b> → <b>인쇄</b>. A4 라벨지에 맞춰 칸이 나뉩니다. 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 두세요.</li>
         <li><b>3. 스캔</b> — 라벨을 카메라로 비추면 교인과 항목이 자동으로 잡히고, 금액을 눌러 <b>집계에 추가</b>합니다. 사진으로 읽기, USB 스캐너도 됩니다.</li>
-        <li><b>4. 내보내기</b> — 디모데 재정에 올릴 엑셀을 만듭니다. 열 이름·순서는 디모데 양식에 맞게 바꿔 <b>프리셋</b>으로 저장하세요.</li>
+        <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
+        <li><b>5. 통계</b> — 기간·예배·항목별 건수·금액·비율을 막대그래프로 보여 주고 A4로 인쇄합니다.</li>
+        <li><b>6. 내보내기</b> — 디모데 재정에 올릴 엑셀을 만듭니다. 열 이름·순서는 디모데 양식에 맞게 바꿔 <b>프리셋</b>으로 저장하세요. 여기서 <b>폴↔PC 동기화</b>(암호화 구글 시트)도 연결합니다.</li>
       </ul>
       <div class="mSum">QR에는 <b>이름|항목|교인번호</b>, 막대 바코드에는 <b>교인번호-항목코드</b>가 들어 있습니다. 둘 다 폰 카메라로 읽힙니다.</div>
-      <p class="hintLine">자료는 이 기기 브라우저에만 저장됩니다. 기기를 바꾸거나 브라우저를 지우기 전에 <b>백업 파일 저장</b>을 해 두세요.</p>`,
+      <p class="hintLine">자료는 이 기기에 저장되고, 위 <b>저장됨 · 시각</b>으로 저장 상태를 확인할 수 있습니다. 기기를 바꾸기 전에 ☁️ 동기화나 <b>백업 파일 저장</b>을 해 두세요.</p>`,
     actions: [{ label: '알겠습니다', cls: 'primary' }]
   });
 }
+
+/* ─────────── 바꿔치기 · 다른 모듈과의 연결 ─────────── */
+window.BarcodeApp = {
+  get state() { return S; },
+  replaceState(st) { S = normalizeState(st); applySettingsToUI(); save(true); renderAll(); },
+  saveNow, save, markDel,
+  renderAll, renderSaveBadge, renderStorageInfo, renderSyncCard,
+  renderPrintQueue, renderFormats, renderEntries, updateExportCount,
+  applySettingsToUI,
+  toast, openModal, closeModal,
+  esc, won, digits, pad4, todayStr, addDays, uid, clockLabel,
+  currentSpec, specFromSnapshot, buildLabel, labelSnapshot, formatPresetName,
+  fillGridPages, paginate, PRESETS,
+  entriesInRange, exportRangeEntries, queueAdd, goTab,
+  setPrintRoot(html) { const r = $('#printRoot'); r.innerHTML = html; },
+  doPrint() { setTimeout(() => window.print(), 120); },
+  afterprint(fn) { window.addEventListener('afterprint', fn, { once: true }); }
+};
 
 /* ─────────── 시작 ─────────── */
 async function init() {
@@ -1991,8 +2332,11 @@ async function init() {
   applySettingsToUI();
   bind();
   renderAll();
+  $('#saveState') && renderSaveBadge(S.savedAt ? 'saved' : 'idle');
   const qt = new URLSearchParams(location.search).get('t');
-  goTab(['scan', 'members', 'labels', 'export'].indexOf(qt) >= 0 ? qt : 'scan');
+  goTab(['scan', 'members', 'labels', 'print', 'stats', 'export'].indexOf(qt) >= 0 ? qt : 'scan');
+  if (window.BarcodeDocs && window.BarcodeDocs.init) { try { window.BarcodeDocs.init(); } catch (e) { console.warn(e); } }
+  if (window.BarcodeSync) { try { window.BarcodeSync.init(); } catch (e) { console.warn(e); } }
 
   // 서비스워커 (https/localhost에서만)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

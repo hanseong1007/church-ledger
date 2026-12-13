@@ -34,6 +34,11 @@
       </div>
     </div>
     <button class="iconbtn" id="btnHelp" type="button" aria-label="도움말">?</button>
+    <div class="savebar" id="savebar">
+      <span class="svState" id="saveState" role="status" aria-live="polite">불러오는 중…</span>
+      <button class="svBtn" id="btnSaveNow" type="button">💾 지금 저장</button>
+      <button class="svBtn cloud" id="btnSyncChip" type="button">☁️ <span id="syncChipText">동기화</span></button>
+    </div>
   </header>
 
   <main class="main" id="main">
@@ -250,6 +255,7 @@
         <div class="cardHead"><h2>📐 라벨지 규격</h2></div>
         <label class="field block"><span>규격 프리셋</span>
           <select id="preset">
+            <option value="a4-2x4">A4 2열 · 8칸 (헌금 봉투·대형)</option>
             <option value="a4-2x5">A4 2열 · 10칸</option>
             <option value="a4-2x8">A4 2열 · 16칸</option>
             <option value="a4-3x8" selected>A4 3열 · 24칸</option>
@@ -282,6 +288,9 @@
         <button class="btn primary wide" id="btnPreview" type="button">👀 미리보기</button>
         <button class="btn wide" id="btnPrint" type="button">🖨 인쇄</button>
       </div>
+      <div class="btnRow">
+        <button class="btn ghost wide" id="btnQueueLabels" type="button">📥 나중에 인쇄할 서식에 담기</button>
+      </div>
 
       <div class="previewCard card" id="previewCard" hidden>
         <div class="cardHead">
@@ -290,6 +299,197 @@
         </div>
         <p class="hintLine">인쇄할 때는 위 <b>인쇄</b> 버튼을 누르고, 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 맞춰 주세요.</p>
         <div class="previewScroller" id="previewScroller"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 인쇄함 ═══════════════ -->
+    <section class="tab" data-tab="print" id="tab-print" hidden>
+      <div class="card">
+        <div class="cardHead">
+          <h2>📥 인쇄 대기함</h2>
+          <span class="count" id="queueCount">0개</span>
+        </div>
+        <p class="hintLine">바로 인쇄하지 않고 담아 둔 서식입니다. 폰에서 담아 두면 프린터가 연결된 PC에서 <b>한꺼번에 인쇄</b>할 수 있고, 폰↔PC 동기화에도 함께 오릅니다.</p>
+        <div class="queueList" id="queueList"></div>
+        <div class="btnRow wrap">
+          <button class="btn primary" id="btnQueuePrintAll" type="button">🖨 모두 인쇄</button>
+          <button class="btn ghost danger" id="btnQueueClear" type="button">🧹 대기함 비우기</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead">
+          <h2>📑 내 서식</h2>
+          <span class="count" id="formatCount">0개</span>
+        </div>
+        <p class="hintLine">라벨 탭에서 맞춘 <b>규격·글자 크기·표시 항목</b>을 이름을 붙여 저장해 두고 바로 불러올 수 있습니다.</p>
+        <div class="formatList" id="formatList"></div>
+        <div class="btnRow">
+          <button class="btn primary wide" id="btnSaveFormat" type="button">📑 지금 설정을 내 서식으로 저장</button>
+        </div>
+        <p class="hintLine" id="formatNow"></p>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>🖨 추가 인쇄 서식</h2></div>
+        <p class="hintLine">명단·집계에서 바로 만들어 인쇄하거나 인쇄 대기함에 담습니다.</p>
+        <div class="grid2">
+          <label class="field"><span>시작일</span><input type="date" id="docFrom"></label>
+          <label class="field"><span>끝일</span><input type="date" id="docTo"></label>
+        </div>
+        <div class="quickRow period">
+          <button type="button" data-dperiod="today">오늘</button>
+          <button type="button" data-dperiod="week">이번 주</button>
+          <button type="button" data-dperiod="month">이번 달</button>
+          <button type="button" data-dperiod="all">전체</button>
+        </div>
+        <p class="hintLine" id="docCount">0건</p>
+
+        <div class="docList" id="docList">
+          <div class="docCard" data-doc="envelope">
+            <div class="docInfo"><b>✉️ 헌금 봉투 라벨</b><small>A4 2열·8칸 대형 · 이름·직분·번호·QR·막대</small>
+              <select id="envItem" class="docSel" aria-label="봉투 라벨 헌금 항목"></select>
+            </div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+          <div class="docCard" data-doc="receipt">
+            <div class="docInfo"><b>🧾 헌금 접수 확인표</b><small>기간 내 모든 헌금 · 한 장에 6칸 · 접수자 서명란</small></div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+          <div class="docCard" data-doc="weekly">
+            <div class="docInfo"><b>📊 주간 헌금 보고서</b><small>주일(일)~토요일 주간 집계 · 예배·항목별 · 결재란</small></div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+          <div class="docCard" data-doc="report">
+            <div class="docInfo"><b>🧮 기간 헌금 집계표</b><small>기간 합계·항목별·예배별·상세 명세 · 결재란</small></div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+          <div class="docCard" data-doc="income">
+            <div class="docInfo"><b>📄 수입내역서</b><small>일자·예배별 세부 명세 · 항목별 소계 · 총합계 · 결재란(계수·재정부·담임목사)</small></div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+          <div class="docCard" data-doc="stats">
+            <div class="docInfo"><b>📈 수입항목별 통계표</b><small>항목·예배별 건수·합계·비율 · 인원수·평균 금액</small></div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>📎 수입내역서 양식 첨부</h2><span class="pill" id="formPill">없음</span></div>
+        <p class="hintLine">교회에서 쓰는 <b>수입내역서 양식</b>이 있으면 그림(JPG·PNG)이나 PDF로 올려 두세요. 그림 양식은 인쇄할 때 <b>양식 위에 내용을 얹어</b> 바로 뽑을 수 있고, PDF 양식은 원본을 그대로 열어 인쇄할 수 있습니다.</p>
+        <input type="file" id="formFile" accept="image/*,application/pdf" hidden>
+        <div class="btnRow wrap">
+          <button class="btn" id="btnFormUpload" type="button">📎 양식 올리기</button>
+          <button class="btn ghost" id="btnFormOpen" type="button" hidden>양식 PDF 열기</button>
+          <button class="btn ghost danger" id="btnFormRemove" type="button" hidden>첨부 삭제</button>
+        </div>
+        <p class="hintLine" id="formInfo">아직 첨부한 양식이 없습니다. 첨부하지 않으면 앱이 만든 기본 수입내역서 서식으로 인쇄합니다.</p>
+        <div id="formOpts" hidden>
+          <label class="switchLine" style="margin-top:8px"><input type="checkbox" id="optFormBg"><span>첨부 양식 위에 내용을 얹어 인쇄 (그림 양식)</span></label>
+          <div class="grid2">
+            <label class="field"><span>위쪽 여백(mm)</span><input type="number" id="formTop" min="0" max="120" step="1" value="55"></label>
+            <label class="field"><span>왼쪽 여백(mm)</span><input type="number" id="formLeft" min="0" max="60" step="1" value="18"></label>
+            <label class="field"><span>내용 폭(mm)</span><input type="number" id="formWidth" min="80" max="200" step="1" value="174"></label>
+            <label class="field"><span>본문 글자(pt)</span><input type="number" id="formFont" min="6" max="14" step="0.5" value="9"></label>
+          </div>
+          <label class="field block"><span>양식의 제목 (비우면 “수입내역서”)</span><input type="text" id="formTitle" maxlength="30" placeholder="수입내역서"></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>✍️ 제목·결재란 이름</h2></div>
+        <div class="grid2">
+          <label class="field"><span>교회명</span><input type="text" id="docChurch" maxlength="16" placeholder="덕신교회"></label>
+          <label class="field"><span>문서 제목</span><input type="text" id="docTitle" maxlength="24" placeholder="수입내역서"></label>
+          <label class="field"><span>결재 1</span><input type="text" id="docSign1" maxlength="8" placeholder="계수"></label>
+          <label class="field"><span>결재 2</span><input type="text" id="docSign2" maxlength="8" placeholder="재정부"></label>
+          <label class="field"><span>결재 3</span><input type="text" id="docSign3" maxlength="8" placeholder="담임목사"></label>
+          <label class="switchLine" style="margin-top:22px"><input type="checkbox" id="optIncomeStats"><span>수입내역서에 항목별 통계 합께 인쇄</span></label>
+        </div>
+      </div>
+
+      <div class="previewCard card" id="docPreviewCard" hidden>
+        <div class="cardHead">
+          <h2 id="docPreviewTitle">미리보기</h2>
+          <span class="count" id="docPageInfo">0쪽</span>
+        </div>
+        <div class="previewScroller" id="docScroller"></div>
+        <div class="btnRow">
+          <button class="btn primary wide" id="btnDocPrintNow" type="button">🖨 지금 인쇄</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 통계 ═══════════════ -->
+    <section class="tab" data-tab="stats" id="tab-stats" hidden>
+      <div class="card">
+        <div class="cardHead"><h2>📊 수입항목별 합계·통계</h2><span class="count" id="statsTotalCount">0건</span></div>
+        <div class="grid2">
+          <label class="field"><span>시작일</span><input type="date" id="stFrom"></label>
+          <label class="field"><span>끝일</span><input type="date" id="stTo"></label>
+        </div>
+        <div class="quickRow period">
+          <button type="button" data-speriod="today">오늘</button>
+          <button type="button" data-speriod="week">이번 주</button>
+          <button type="button" data-speriod="month">이번 달</button>
+          <button type="button" data-speriod="all">전체</button>
+        </div>
+        <div class="filters" style="margin-top:10px">
+          <label class="field"><span>예배</span>
+            <select id="stService">
+              <option value="__all">모든 예배</option>
+              <option>주일1부</option><option>주일2부</option><option>주일3부</option>
+              <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
+            </select>
+          </label>
+          <label class="field"><span>헌금 항목</span><select id="stItem"><option value="__all">모든 항목</option></select></label>
+        </div>
+        <div class="statTiles" id="statTiles"></div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>항목별</h2><span class="count" id="statsItemCount">0가지</span></div>
+        <div class="statBars" id="statBars"></div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>예배별</h2></div>
+        <div class="statBars" id="statSvcBars"></div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead"><h2>날짜별</h2></div>
+        <div class="statBars" id="statDayBars"></div>
+      </div>
+
+      <div class="btnRow stickyRow">
+        <button class="btn primary wide" id="btnStatsPrint" type="button">📈 통계표 인쇄</button>
+        <button class="btn wide" id="btnStatsQueue" type="button">📥 인쇄함에 담기</button>
       </div>
     </section>
 
@@ -349,6 +549,18 @@
         <p class="hintLine" id="storageInfo"></p>
       </div>
 
+      <div class="card" id="syncCard">
+        <div class="cardHead"><h2>☁️ 폰 ↔ PC 동기화</h2><span class="pill" id="syncPill">연결 안 됨</span></div>
+        <p class="hintLine">명단·항목·집계·인쇄 대기함·내 서식을 <b>암호화(AES-GCM)</b>해 구글 시트에 올립니다. 시트에는 <b>암호문만</b> 남습니다.</p>
+        <p class="hintLine" id="syncMeta">마지막 동기화 —</p>
+        <div class="btnRow wrap">
+          <button class="btn primary" id="btnSyncUp" type="button">☁️ 올리기</button>
+          <button class="btn" id="btnSyncDown" type="button">☁️ 내려받기</button>
+          <button class="btn ghost" id="btnSyncSetup" type="button">⚙️ 설정</button>
+        </div>
+        <label class="switchLine" style="margin-top:10px"><input type="checkbox" id="chkAutoSync"><span>자동 동기화 (앱을 열었을 때 · 60초마다)</span></label>
+      </div>
+
       <div class="card">
         <div class="cardHead"><h2>⚙️ 앱 설정</h2></div>
         <label class="field block"><span>교회 이름 (라벨·집계표에 표시)</span><input type="text" id="churchNameSetting" maxlength="16" placeholder="덕신교회"></label>
@@ -363,6 +575,8 @@
     <button type="button" data-go="scan" class="on"><span class="ic">📷</span><span>스캔</span></button>
     <button type="button" data-go="members"><span class="ic">👥</span><span>명단</span></button>
     <button type="button" data-go="labels"><span class="ic">🏷️</span><span>라벨</span></button>
+    <button type="button" data-go="print"><span class="ic">📥</span><span>인쇄함</span></button>
+    <button type="button" data-go="stats"><span class="ic">📊</span><span>통계</span></button>
     <button type="button" data-go="export"><span class="ic">📤</span><span>내보내기</span></button>
   </nav>
 </div>
@@ -390,5 +604,186 @@
 <script src="vendor/zxing.min.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="app.js"></script>
+<script src="docs.js"></script>
+<script src="sync.js"></script>
+<!-- Apps Script Code.gs (동기화 설정 창에서 보여 주는 원본) -->
+<script type="text/plain" id="appsScriptSource">
+/**
+ * ══════════════════════════════════════════════════════════════════════
+ *  덕신교회 헌금 바코드 — 구글 시트 암호화 동기화 (Google Apps Script)
+ *
+ *  무엇을 하나요
+ *   · 폰에서 스캔한 헌금 집계·교인 명단·인쇄 대기함·내 서식을 한 덩어리로
+ *     올리고( push ) 받아 갑니다( get ). 올라오는 자료는 앱에서 AES-GCM 으로
+ *     암호화된 글자(enc1:…)만 이 시트에 저장합니다. 시트를 열어도 내용은 보이지 않습니다.
+ *   · 이 파일은 앱 [☁️ 동기화 설정 → Code.gs 전문 보기]에 들어 있는 것과 같습니다.
+ *
+ *  준비 (한 번만)
+ *   1) 구글 드라이브에서 새 스프레드시트를 만들고 이름을 '덕신교회 헌금 바코드 동기화'로 정합니다.
+ *   2) 그 시트에서 [확장 프로그램 → Apps Script] 를 열고 이 코드를 붙여 넣고 저장합니다.
+ *   3) 아래 KEY_TO_SET 에 원하는 동기화 암호를 적고 저장한 뒤, 함수 목록에서 setup() 을 한 번 실행합니다(권한 승인).
+ *   4) [배포 → 새 배포 → 웹 앱] · 실행: 나 · 액세스: 모든 사용자 → 나온 /exec 주소를 앱에 넣습니다.
+ *
+ *  코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전] 으로 다시 배포해야 반영됩니다.
+ *  동기화 암호를 바꾸면 폰·PC 앱의 동기화 암호도 같이 바꿔야 합니다.
+ * ══════════════════════════════════════════════════════════════════════
+ */
+
+var PROP_KEY = 'barcode-key';       // 동기화 암호(스크립트 속성)
+var PROP_SHEET = 'barcode-sheet';   // 시트 ID(스크립트 속성)
+var SHEET_NAME = '동기화';
+var CHUNK = 45000;                  // 시트 한 칸에 들어가는 글자 수 (한도 50,000)
+var MAX_BYTES = 4500000;            // 암호문 최대 길이
+
+/* ↓ 원하는 동기화 암호를 여기에 적고, 함수 목록에서 setup() 을 한 번 실행하세요. */
+var KEY_TO_SET = '';
+
+/** 편집기에서 이 함수를 실행하면 KEY_TO_SET 의 암호와 시트가 준비됩니다. */
+function setup() {
+  var key = String(KEY_TO_SET || '').trim();
+  if (!key) throw new Error("KEY_TO_SET 에 원하는 동기화 암호를 먼저 적고 저장해 주세요");
+  PropertiesService.getScriptProperties().setProperty(PROP_KEY, key);
+  book_();
+  return '동기화 암호와 시트를 준비했습니다. 폰·PC 앱의 [⚙️ 설정]에 같은 암호를 넣으세요.';
+}
+
+/** 편집기에서 이 함수를 한 번 실행하면 동기화 암호가 정해집니다. */
+function setKey(암호) {
+  var key = String(암호 || '').trim();
+  if (!key) throw new Error("setKey('원하는-암호') 처럼 암호를 넣어 실행해 주세요");
+  PropertiesService.getScriptProperties().setProperty(PROP_KEY, key);
+  return '동기화 암호를 저장했습니다. 폰·PC 앱의 [⚙️ 설정 → 동기화 암호]에도 같은 값을 넣으세요.';
+}
+
+/** 지금 상태 확인용 (편집기에서 실행) */
+function check() {
+  var doc = read_();
+  return {
+    sheet: SpreadsheetApp.getActiveSpreadsheet() ? SpreadsheetApp.getActiveSpreadsheet().getId() : prop_(PROP_SHEET),
+    keySet: !!prop_(PROP_KEY),
+    rev: doc.rev,
+    updatedAt: doc.updatedAt,
+    bytes: doc.data ? doc.data.length : 0
+  };
+}
+
+function doGet(e) {
+  return out_({ ok: true, app: 'deoksin-barcode', message: '동기화 서버가 살아 있습니다. 자료는 앱에서 주고받습니다.' });
+}
+
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { }
+  var action = body.action || 'get';
+
+  var key = prop_(PROP_KEY);
+  if (!key) return out_({ ok: false, message: '동기화 암호가 아직 정해지지 않았습니다 — Apps Script 편집기에서 setKey(암호)를 한 번 실행해 주세요' });
+  if (String(body.key || '') !== key) return out_({ ok: false, message: '동기화 암호가 맞지 않습니다' });
+
+  if (action === 'get') {
+    var doc = read_();
+    return out_({
+      ok: true,
+      rev: doc.rev,
+      updatedAt: doc.updatedAt,
+      data: doc.data,
+      bytes: doc.data ? doc.data.length : 0
+    });
+  }
+
+  if (action !== 'push') return out_({ ok: false, message: '알 수 없는 요청입니다' });
+
+  var data = String(body.data || '');
+  if (!data) return out_({ ok: false, message: '올릴 자료가 비었습니다' });
+  if (data.indexOf('enc1:') !== 0) return out_({ ok: false, message: '암호화되지 않은 자료는 받지 않습니다' });
+  if (data.length > MAX_BYTES) return out_({ ok: false, message: '자료가 너무 큽니다' });
+
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); }
+  catch (err) { return out_({ ok: false, message: '지금 다른 기기가 올리는 중입니다. 잠시 뒤 다시' }); }
+
+  try {
+    var cur = read_();
+    var rev = Number(body.rev || 0);
+    var force = !!body.force;
+    // 다른 기기가 먼저 올렸으면 그 자료를 돌려보내 앱이 합친 뒤 다시 올리게 합니다.
+    if (!force && rev !== cur.rev) {
+      return out_({ ok: false, conflict: true, rev: cur.rev, updatedAt: cur.updatedAt, data: cur.data });
+    }
+    var now = Date.now();
+    write_({ rev: cur.rev + 1, updatedAt: now, data: data });
+    return out_({ ok: true, rev: cur.rev + 1, updatedAt: now, bytes: data.length });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ── 시트 저장소 ──────────────────────────────────────────────── */
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function prop_(name) {
+  return PropertiesService.getScriptProperties().getProperty(name) || '';
+}
+
+function book_() {
+  var id = prop_(PROP_SHEET);
+  if (id) {
+    try { return SpreadsheetApp.openById(id); } catch (err) { }
+  }
+  var ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (err) { ss = null; }
+  if (!ss) {
+    var it = DriveApp.getFilesByName('덕신교회 헌금 바코드 동기화');
+    if (it.hasNext()) ss = SpreadsheetApp.open(it.next());
+  }
+  if (!ss) ss = SpreadsheetApp.create('덕신교회 헌금 바코드 동기화');
+  PropertiesService.getScriptProperties().setProperty(PROP_SHEET, ss.getId());
+  return ss;
+}
+
+function sheet_() {
+  var ss = book_();
+  var sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_NAME);
+    sh.getRange('A1').setValue('덕신교회 헌금 바코드 동기화 (자동 관리 — 직접 고치지 마세요)');
+    sh.getRange('A1').setFontWeight('bold');
+    sh.setColumnWidth(1, 900);
+  }
+  return sh;
+}
+
+function read_() {
+  var sh = sheet_();
+  var rev = Number(sh.getRange('A2').getValue() || 0);
+  var updatedAt = Number(sh.getRange('A3').getValue() || 0);
+  var last = sh.getLastRow();
+  var data = '';
+  if (last >= 5) {
+    var vals = sh.getRange(5, 1, last - 4, 1).getValues();
+    data = vals.map(function (r) { return r[0] ? String(r[0]) : ''; }).join('');
+  }
+  return { rev: rev, updatedAt: updatedAt, data: data };
+}
+
+function write_(doc) {
+  var sh = sheet_();
+  var parts = [];
+  var text = String(doc.data || '');
+  for (var i = 0; i < text.length; i += CHUNK) parts.push([text.slice(i, i + CHUNK)]);
+  if (!parts.length) parts = [['']];
+
+  var last = sh.getLastRow();
+  if (last >= 5) sh.getRange(5, 1, last - 4, 1).clearContent();
+
+  sh.getRange('A2').setValue(doc.rev);
+  sh.getRange('A3').setValue(doc.updatedAt);
+  sh.getRange('A4').setValue('아래는 암호화된 자료입니다 (여러 줄)');
+  sh.getRange(5, 1, parts.length, 1).setValues(parts);
+}
+</script>
 </body>
 </html>
