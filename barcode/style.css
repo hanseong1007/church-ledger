@@ -84,6 +84,12 @@ b{font-weight:700}
 .pill.live{background:#e2f4ec;color:var(--ok)}
 .pill.err{background:#fbe9e9;color:var(--danger)}
 .muted{color:var(--ink-3);font-size:13px;line-height:1.62}
+.notice{
+  display:flex;align-items:center;gap:10px;justify-content:space-between;
+  background:#fff8e8;border:1px solid #f0e0b8;border-radius:14px;
+  padding:11px 13px;font-size:12.8px;color:#7a5a10;line-height:1.5;
+}
+.notice b{color:#5e4408}
 .hintLine{color:var(--ink-2);font-size:12.5px;line-height:1.6;margin:8px 0 0}
 .hintLine b{color:var(--navy)}
 

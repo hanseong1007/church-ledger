@@ -262,6 +262,7 @@ function renderMembers() {
   const list = $('#memberList');
   const ms = filteredMembers();
   $('#memberCount').textContent = S.members.length + '명';
+  const nh = $('#noMemberHint'); if (nh) nh.hidden = S.members.length > 0;
   if (!S.members.length) {
     list.innerHTML = '<p class="emptyNote">아직 교인이 없습니다.<br>엑셀을 올리거나 <b>교인 추가</b>로 시작하세요.</p>';
     return;
@@ -1329,6 +1330,7 @@ function applySettingsToUI() {
 }
 
 function renderAll() {
+  $('#noMemberHint').hidden = S.members.length > 0;
   renderMembers(); renderItems(); renderLabelSelectors();
   renderEntries(); renderColEditor(); renderPresetSelect(); updateExportCount();
   $('#storageInfo').textContent = storageSummary();
@@ -1943,6 +1945,7 @@ function bind() {
     if (a && a.onClick) a.onClick();
     else closeModal();
   });
+  $('#btnGoMembers').addEventListener('click', () => goTab('members'));
   $('#btnHelp').addEventListener('click', showHelp);
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
