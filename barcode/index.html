@@ -345,6 +345,21 @@
         </div>
         <p class="hintLine" id="docCount">0건</p>
 
+        <div class="itemPickBox">
+          <div class="itemPickHead">
+            <b>헌금 항목 고르기</b>
+            <span class="count" id="docItemCount">전체</span>
+          </div>
+          <p class="hintLine">원하는 항목만 골라 인쇄합니다. <b>아무것도 고르지 않으면 전체 항목</b>입니다.</p>
+          <div class="itemChips" id="docItemChips"></div>
+          <div class="itemPickFoot">
+            <button class="btn small ghost" id="btnDocItemAll" type="button">전체 항목</button>
+            <button class="btn small ghost" id="btnDocItemLabel" type="button">🏷️ 고른 항목으로 라벨</button>
+          </div>
+          <label class="switchLine" style="margin-top:10px"><input type="checkbox" id="optSplitItems"><span>항목별로 따로 페이지 나눠 인쇄 (별지 분리)</span></label>
+          <p class="hintLine">별지 분리를 켜면 <b>십일조 1장, 감사헌금 1장 …</b>처럼 항목마다 새 장에 제목·순번·성명·직분·금액·소계·결재란이 따로 인쇄됩니다.</p>
+        </div>
+
         <div class="docList" id="docList">
           <div class="docCard" data-doc="envelope">
             <div class="docInfo"><b>✉️ 헌금 봉투 라벨</b><small>A4 2열·8칸 대형 · 이름·직분·번호·QR·막대</small>
@@ -382,6 +397,14 @@
           </div>
           <div class="docCard" data-doc="income">
             <div class="docInfo"><b>📄 수입내역서</b><small>일자·예배별 세부 명세 · 항목별 소계 · 총합계 · 결재란(계수·재정부·담임목사)</small></div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
+          <div class="docCard" data-doc="income-items">
+            <div class="docInfo"><b>📑 항목별 수입내역서 (별지 분리)</b><small>고른 항목마다 새 장 · 제목 [십일조] · 순번·성명·직분·금액·소계·결재란</small></div>
             <div class="docBtns">
               <button class="btn small" type="button" data-act="preview">미리보기</button>
               <button class="btn small primary" type="button" data-act="print">인쇄</button>
@@ -467,7 +490,16 @@
               <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
             </select>
           </label>
-          <label class="field"><span>헌금 항목</span><select id="stItem"><option value="__all">모든 항목</option></select></label>
+        </div>
+        <div class="itemPickBox" style="margin-top:10px">
+          <div class="itemPickHead">
+            <b>헌금 항목 (여러 개 고를 수 있습니다)</b>
+            <span class="count" id="stItemCount">전체</span>
+          </div>
+          <div class="itemChips" id="stItemChips"></div>
+          <div class="itemPickFoot">
+            <button class="btn small ghost" id="btnStItemAll" type="button">전체 항목</button>
+          </div>
         </div>
         <div class="statTiles" id="statTiles"></div>
       </div>

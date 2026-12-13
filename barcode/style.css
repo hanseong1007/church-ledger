@@ -486,6 +486,21 @@ input[type=range]{width:100%;accent-color:var(--gold-2)}
 .docBtns{display:flex;gap:6px;margin-top:9px}
 .docBtns .btn{flex:1}
 
+/* 헌금 항목 고르기 (인쇄 서식 · 통계) */
+.itemPickBox{border:1px solid var(--line);border-radius:12px;padding:10px 11px;background:#f7f9fd;margin-top:12px}
+.itemPickHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.itemPickHead b{font-size:13.4px;letter-spacing:-.2px}
+.itemChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.itemChip{
+  border:1px solid var(--line);background:#fff;color:var(--ink-2);
+  border-radius:999px;padding:6px 11px;font-size:12.3px;font-weight:600;line-height:1.2;
+}
+.itemChip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.itemChip:active{transform:scale(.97)}
+.itemPickFoot{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.reportPage .incItemTag{font-size:11pt;font-weight:800;text-align:center;margin:0 0 1.5mm}
+.reportPage.onForm .incItemTag{display:block}
+
 /* ══════════ 통계 ══════════ */
 .statTiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));gap:8px;margin-top:11px}
 .tile{background:#f6f8fc;border:1px solid var(--line);border-radius:12px;padding:9px 11px}

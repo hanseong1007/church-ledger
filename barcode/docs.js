@@ -99,10 +99,63 @@
       formTop: num(d.formTop, 55),
       formLeft: num(d.formLeft, 18),
       formWidth: num(d.formWidth, 174),
-      formFont: num(d.formFont, 9.5)
+      formFont: num(d.formFont, 9.5),
+      itemFilter: Array.isArray(d.itemFilter) ? d.itemFilter.filter(Boolean) : [],
+      splitItems: !!d.splitItems
     };
   }
   function num(v, d) { const n = Number(v); return isFinite(n) && n > 0 ? n : d; }
+
+  /* ─────────── 헌금 항목 고르기 ─────────── */
+  function allItemNames() {
+    const s = state();
+    const names = [];
+    const push = n => { const v = String(n || '').trim(); if (v && names.indexOf(v) < 0) names.push(v); };
+    (s.items || []).forEach(i => push(i.name));
+    (s.entries || []).forEach(e => push(e.itemName));
+    return names;
+  }
+  function docItemFilter() {
+    const d = (state().settings && state().settings.doc) || {};
+    const names = allItemNames();
+    return (Array.isArray(d.itemFilter) ? d.itemFilter : []).filter(n => names.indexOf(n) >= 0);
+  }
+  function setDocItemFilter(list) {
+    const d = state().settings.doc;
+    const names = allItemNames();
+    const uniq = Array.from(new Set((list || []).filter(n => names.indexOf(n) >= 0)));
+    /* 전부 골랐거나 하나도 안 골랐으면 '전체'와 같으므로 빈 배열로 둔다 */
+    d.itemFilter = (uniq.length && uniq.length < names.length) ? uniq : [];
+    BA.save();
+    renderDocItemPicker();
+    updateDocCount();
+  }
+  function filterByItems(list) {
+    const sel = docItemFilter();
+    if (!sel.length) return list;
+    const set = new Set(sel);
+    return list.filter(e => set.has(e.itemName || '기타'));
+  }
+  function noteOf(sel) {
+    if (!sel || !sel.length) return '';
+    return sel.length > 3 ? sel.slice(0, 3).join('·') + ' 외 ' + (sel.length - 3) + '가지' : sel.join('·');
+  }
+  function itemFilterNote() { return noteOf(docItemFilter()); }
+
+  function renderDocItemPicker() {
+    const host = $('#docItemChips');
+    if (!host) return;
+    const names = allItemNames();
+    const sel = docItemFilter();
+    const on = n => !sel.length || sel.indexOf(n) >= 0;
+    host.innerHTML = names.length
+      ? names.map(n => `<button type="button" class="itemChip${on(n) ? ' on' : ''}" data-item="${esc(n)}" aria-pressed="${on(n)}">${esc(n)}</button>`).join('')
+      : '<span class="emptyNote">헌금 항목이 없습니다.</span>';
+    const cnt = $('#docItemCount');
+    if (cnt) cnt.textContent = sel.length ? sel.length + '가지 선택' : '전체 ' + names.length + '가지';
+    const split = $('#optSplitItems');
+    if (split) split.checked = !!docCfg().splitItems;
+  }
 
   function periodText(p) {
     const a = (p && p.rawFrom) || '', b = (p && p.rawTo) || '';
@@ -261,7 +314,7 @@
 
     const pages = [`<div class="reportPage">
       <h1>${esc(church())} 헌금 집계표</h1>
-      <p class="rsub">기간 ${esc(periodText(period))} · ${sum.count}건 · ${sum.people}명 · 총 <b>${won(sum.total)}원</b> · 출력 ${BA.todayStr()}</p>
+      <p class="rsub">기간 ${esc(periodText(period))}${itemFilterNote() ? ' · 항목 ' + esc(itemFilterNote()) : ''} · ${sum.count}건 · ${sum.people}명 · 총 <b>${won(sum.total)}원</b> · 출력 ${BA.todayStr()}</p>
       <div class="twoCol">
         <table><thead><tr><th>헌금 종류</th><th>건수</th><th>금액</th><th>비율</th></tr></thead><tbody>${itemRows}
           <tr class="total"><td>합계</td><td class="c">${sum.count}</td><td class="num">${won(sum.total)}</td><td class="c">100%</td></tr></tbody></table>
@@ -286,10 +339,70 @@
     return pages;
   }
 
-  /* ─────────── 수입내역서 ─────────── */
-  function incomePages(entries, period, useForm) {
+  /* ─────────── 항목별 수입내역서 (별지 분리) ─────────── */
+  /* 고른 헌금 항목마다 새 장으로 나뉜다 — 각 장에 제목([십일조]),
+     순번·성명·직분·금액·비고, 소계, 결재란이 따로 인쇄된다. */
+  function itemIncomePages(entries, period, useForm) {
     if (!entries.length) return [];
     const cfg = docCfg();
+    const form = useForm && isImage();
+    const byItem = {};
+    entries.forEach(e => {
+      const k = e.itemName || '기타';
+      (byItem[k] = byItem[k] || []).push(e);
+    });
+    const names = Object.keys(byItem).sort((a, b) => {
+      const A = byItem[a].reduce((s, e) => s + (+e.amount || 0), 0);
+      const B = byItem[b].reduce((s, e) => s + (+e.amount || 0), 0);
+      return B - A || a.localeCompare(b);
+    });
+    const pages = [];
+    names.forEach(name => {
+      const list = byItem[name].slice().sort((a, b) =>
+        (a.date + (a.service || '') + (a.memberNo || '')).localeCompare(b.date + (b.service || '') + (b.memberNo || '')));
+      const total = list.reduce((s, e) => s + (+e.amount || 0), 0);
+      const PER = form ? 22 : 24;
+      const chunks = [];
+      for (let i = 0; i < list.length; i += PER) chunks.push(list.slice(i, i + PER));
+
+      chunks.forEach((chunk, ci) => {
+        const first = ci === 0;
+        const last = ci === chunks.length - 1;
+        const head = form ? '' : `<h1 class="incChurch">${esc(church())}</h1>
+          <div class="incTitle">${esc(cfg.title)} · [${esc(name)}]</div>`;
+        const tag = form ? `<div class="incItemTag">${esc(cfg.title)} · [${esc(name)}]</div>` : '';
+        const meta = `<div class="incMeta${form ? ' small' : ''}">` +
+          (form ? '' : `<span>기간 : ${esc(periodText(period))}</span>`) +
+          `<span>헌금 항목 : ${esc(name)}</span><span>건수 : ${list.length}건</span><span>출력일 : ${esc(BA.todayStr())}</span></div>`;
+        const body = chunk.map((e, i) =>
+          `<tr><td class="c">${ci * PER + i + 1}</td><td>${esc(e.name)}</td><td class="c">${esc(e.position || '')}</td><td class="num">${won(e.amount)}</td><td>${esc(e.memo || '')}</td></tr>`).join('');
+        const sub = last
+          ? `<tr class="sub"><td colspan="3" class="r">소 계 (${list.length}건)</td><td class="num">${won(total)}</td><td></td></tr>`
+          : '';
+        const cont = (!first && !form) ? `<div class="incTitle small">${esc(cfg.title)} · [${esc(name)}] (계속)</div>` : '';
+        const inner = `${first ? head + meta : cont}
+          ${tag}
+          <table class="incomeT">
+            <thead><tr><th style="width:9%">순번</th><th style="width:27%">성명</th><th style="width:13%">직분</th><th style="width:22%">금액</th><th>비고</th></tr></thead>
+            <tbody>${body}${sub}</tbody>
+          </table>
+          ${last ? signBlock() : ''}`;
+
+        if (form) {
+          pages.push(`<img class="formImg" src="${FORM.dataUrl}" alt=""><div class="reportPage onForm" style="padding:${cfg.formTop}mm ${cfg.formLeft}mm 0 ${cfg.formLeft}mm;width:${cfg.formWidth + cfg.formLeft * 2}mm;font-size:${cfg.formFont}pt">${inner}</div>`);
+        } else {
+          pages.push(`<div class="reportPage">${inner}</div>`);
+        }
+      });
+    });
+    return pages;
+  }
+
+  /* ─────────── 수입내역서 ─────────── */
+  function incomePages(entries, period, useForm, split) {
+    if (!entries.length) return [];
+    const cfg = docCfg();
+    if (split == null ? !!cfg.splitItems : !!split) return itemIncomePages(entries, period, useForm);
     const sum = summaryOf(entries);
     const form = useForm && isImage();
     const pages = [];
@@ -385,15 +498,16 @@
       `<tr class="total"><td>합계</td><td class="c">${withCount != null ? withCount : rows.reduce((s, r) => s + r.count, 0)}</td><td class="num">${won(total)}</td><td class="c">100%</td><td></td></tr></tbody></table>`;
   }
 
-  function statsPages(entries, period) {
+  function statsPages(entries, period, note) {
     if (!entries.length) return [];
     const sum = summaryOf(entries);
+    const noteText = note == null ? itemFilterNote() : note;
     const itemRows = rowsByKey(sum.items);
     const svcRows = rowsByKey(sum.svcs);
     const dayRows = rowsByKey(sum.days, 'date');
     const pages = [`<div class="reportPage">
       <h1>${esc(church())} 수입항목별 통계</h1>
-      <p class="rsub">기간 ${esc(periodText(period))} · ${sum.count}건 · ${sum.people}명 · 출력 ${BA.todayStr()}</p>
+      <p class="rsub">기간 ${esc(periodText(period))}${noteText ? ' · 항목 ' + esc(noteText) : ''} · ${sum.count}건 · ${sum.people}명 · 출력 ${BA.todayStr()}</p>
       <div class="statTiles">
         <div class="tile"><span>총 건수</span><b>${sum.count}건</b></div>
         <div class="tile"><span>총 금액</span><b>${won(sum.total)}원</b></div>
@@ -440,8 +554,8 @@
       case 'receipt': return receiptPages(list);
       case 'weekly': return weeklyPages(list);
       case 'report': return reportPages(list, item.period);
-      case 'income': return incomePages(list, item.period, item.useForm);
-      case 'stats': return statsPages(list, item.period);
+      case 'income': return incomePages(list, item.period, item.useForm, item.split);
+      case 'stats': return statsPages(list, item.period, item.note);
       default: return [];
     }
   }
@@ -495,12 +609,12 @@
     BA.renderPrintQueue();
   }
 
-  function previewItem(item, fromQueue) {
+  function previewItem(item, fromQueue, kindOverride) {
     const box = $('#docScroller');
     if (!box) return;
     const card = $('#docPreviewCard');
     card.hidden = false;
-    card.dataset.kind = fromQueue ? 'queue' : item.kind;
+    card.dataset.kind = fromQueue ? 'queue' : (kindOverride || item.kind);
     if (fromQueue) card.dataset.qid = item.id; else delete card.dataset.qid;
     $('#docPreviewTitle').textContent = (item.kind === 'labels' || item.kind === 'envelope')
       ? '라벨 미리보기' : '서식 미리보기';
@@ -536,14 +650,41 @@
   }
 
   /* ─────────── 화면: 통계 탭 ─────────── */
+  function statItemFilter() {
+    const list = (state().settings && state().settings.statItems) || [];
+    const names = allItemNames();
+    return (Array.isArray(list) ? list : []).filter(n => names.indexOf(n) >= 0);
+  }
+  function setStatItemFilter(list) {
+    const names = allItemNames();
+    const uniq = Array.from(new Set((list || []).filter(n => names.indexOf(n) >= 0)));
+    state().settings.statItems = (uniq.length && uniq.length < names.length) ? uniq : [];
+    BA.save();
+    renderStatItemChips();
+    renderStats();
+  }
+  function renderStatItemChips() {
+    const host = $('#stItemChips');
+    if (!host) return;
+    const names = allItemNames();
+    const sel = statItemFilter();
+    const on = n => !sel.length || sel.indexOf(n) >= 0;
+    host.innerHTML = names.length
+      ? names.map(n => `<button type="button" class="itemChip${on(n) ? ' on' : ''}" data-item="${esc(n)}" aria-pressed="${on(n)}">${esc(n)}</button>`).join('')
+      : '<span class="emptyNote">헌금 항목이 없습니다.</span>';
+    const cnt = $('#stItemCount');
+    if (cnt) cnt.textContent = sel.length ? sel.length + '가지 선택' : '전체 ' + names.length + '가지';
+  }
+
   function statEntries() {
     const from = $('#stFrom') ? $('#stFrom').value : '';
     const to = $('#stTo') ? $('#stTo').value : '';
     const svc = $('#stService') ? $('#stService').value : '__all';
-    const item = $('#stItem') ? $('#stItem').value : '__all';
+    const sel = statItemFilter();
+    const set = new Set(sel);
     return BA.entriesInRange(from, to).filter(e =>
       (svc === '__all' || (e.service || '') === svc) &&
-      (item === '__all' || (e.itemName || '') === item));
+      (!sel.length || set.has(e.itemName || '기타')));
   }
 
   function renderStatBars(host, rows, total, unit) {
@@ -563,14 +704,7 @@
 
   function renderStats() {
     if (!$('#statTiles')) return;
-    const s = state();
-    const sel = $('#stItem');
-    if (sel) {
-      const cur2 = sel.value;
-      const names = Array.from(new Set(s.items.map(i => i.name).concat(s.entries.map(e => e.itemName)))).filter(Boolean);
-      sel.innerHTML = '<option value="__all">모든 항목</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-      if (Array.from(sel.options).some(o => o.value === cur2)) sel.value = cur2;
-    }
+    renderStatItemChips();
     /* 처음 열면 이번 달을 보여 준다 */
     if (!$('#stFrom').value && !$('#stTo').value) {
       const d = BA.todayStr();
@@ -616,8 +750,13 @@
   function updateDocCount() {
     const el = $('#docCount');
     if (!el) return;
-    const list = BA.entriesInRange(($('#docFrom') || {}).value, ($('#docTo') || {}).value);
-    el.textContent = list.length ? list.length + '건 · 총 ' + won(list.reduce((s, e) => s + (+e.amount || 0), 0)) + '원' : '해당 기간에 기록이 없습니다';
+    const all = BA.entriesInRange(($('#docFrom') || {}).value, ($('#docTo') || {}).value);
+    const list = filterByItems(all);
+    const sel = docItemFilter();
+    const pick = sel.length ? ' · 고른 항목: ' + itemFilterNote() : '';
+    el.textContent = list.length
+      ? list.length + '건 · 총 ' + won(list.reduce((s, e) => s + (+e.amount || 0), 0)) + '원' + pick
+      : (sel.length ? '고른 항목에는 이 기간 기록이 없습니다' : '해당 기간에 기록이 없습니다');
   }
 
   function envelopeItem(item) {
@@ -645,11 +784,16 @@
       const jobs = labelJobsForEnvelope();
       return { kind: 'envelope', jobs, spec: ENVELOPE_SPEC, period: p, church: s.church, title: '봉투 라벨' };
     }
-    const list = BA.entriesInRange(p.rawFrom, p.rawTo);
+    /* 'income-items' 는 항목별 별지 분리를 항상 켠 수입내역서입니다. */
+    const realKind = kind === 'income-items' ? 'income' : kind;
+    const list = filterByItems(BA.entriesInRange(p.rawFrom, p.rawTo));
     const cfg = docCfg();
+    const split = realKind === 'income' ? (kind === 'income-items' ? true : !!cfg.splitItems) : false;
     return {
-      kind, entries: list, period: p, church: s.church, title: kind,
-      useForm: kind === 'income' && cfg.formBg && isImage()
+      kind: realKind, entries: list, period: p, church: s.church, title: realKind,
+      split,
+      itemFilter: docItemFilter().slice(),
+      useForm: realKind === 'income' && cfg.formBg && isImage()
     };
   }
 
@@ -657,11 +801,11 @@
     if (kind === 'envelope' && !state().members.length) { BA.toast('먼저 교인 명단을 넣어 주세요', 'err'); return; }
     const item = buildKind(kind);
     if (kind !== 'envelope' && (!item.entries || !item.entries.length)) {
-      BA.toast('해당 기간에 헌금 기록이 없습니다', 'err');
+      BA.toast(docItemFilter().length ? '고른 헌금 항목에는 이 기간 기록이 없습니다' : '해당 기간에 헌금 기록이 없습니다', 'err');
       return;
     }
     if (kind === 'envelope' && !item.jobs.length) { BA.toast('교인 명단이 없습니다', 'err'); return; }
-    if (action === 'preview') { previewItem(item); return; }
+    if (action === 'preview') { previewItem(item, false, kind); return; }
     if (action === 'print') { printItems([item]); return; }
     if (action === 'queue') {
       const qItem = {
@@ -671,7 +815,9 @@
         entries: item.entries,
         jobs: item.jobs,
         spec: item.spec,
-        useForm: kind === 'income' ? !!docCfg().formBg && isImage() : false
+        split: !!item.split,
+        itemFilter: item.itemFilter || [],
+        useForm: !!item.useForm
       };
       qItem.count = (item.kind === 'envelope' || item.kind === 'labels')
         ? (item.jobs || []).length
@@ -772,6 +918,38 @@
       updateDocCount();
     }));
 
+    /* 헌금 항목 고르기 (인쇄 서식) */
+    const chips = $('#docItemChips');
+    if (chips) {
+      chips.addEventListener('click', e => {
+        const b = e.target.closest('button[data-item]');
+        if (!b) return;
+        const name = b.dataset.item;
+        const cur = docItemFilter();
+        if (!cur.length) setDocItemFilter([name]);                 /* 전체 → 그 항목만 */
+        else if (cur.indexOf(name) >= 0) setDocItemFilter(cur.filter(x => x !== name));
+        else setDocItemFilter(cur.concat([name]));
+      });
+    }
+    if ($('#btnDocItemAll')) $('#btnDocItemAll').addEventListener('click', () => setDocItemFilter([]));
+    if ($('#optSplitItems')) $('#optSplitItems').addEventListener('change', e => {
+      state().settings.doc.splitItems = e.target.checked;
+      BA.save();
+      BA.toast(e.target.checked ? '항목별로 새 페이지에 나눠 인쇄합니다' : '한 장에 이어서 인쇄합니다', 'ok');
+    });
+    if ($('#btnDocItemLabel')) $('#btnDocItemLabel').addEventListener('click', () => {
+      const sel = docItemFilter();
+      if (sel.length !== 1) { BA.toast('라벨로 만들 항목을 한 가지 골라 주세요', 'err'); return; }
+      const it = state().items.find(i => i.name === sel[0]);
+      if (!it) { BA.toast('항목 관리에 없는 이름입니다. 항목 관리에서 코드를 붙여 주세요', 'err'); return; }
+      BA.goTab('labels');
+      const tm = $('#targetMode');
+      if (tm) { tm.value = 'all'; tm.dispatchEvent(new Event('change')); }
+      const pick = $('#itemPickAll');
+      if (pick) pick.value = it.code;
+      BA.toast('라벨 탭에서 [' + sel[0] + '] 항목을 골랐습니다 · 인쇄 또는 담기를 누르세요', 'ok');
+    });
+
     /* 문서 카드 */
     const docList = $('#docList');
     if (docList) {
@@ -841,7 +1019,19 @@
     /* 통계 */
     ['#stFrom', '#stTo'].forEach(sel => { const el = $(sel); if (el) el.addEventListener('change', renderStats); });
     if ($('#stService')) $('#stService').addEventListener('change', renderStats);
-    if ($('#stItem')) $('#stItem').addEventListener('change', renderStats);
+    const stChips = $('#stItemChips');
+    if (stChips) {
+      stChips.addEventListener('click', e => {
+        const b = e.target.closest('button[data-item]');
+        if (!b) return;
+        const name = b.dataset.item;
+        const cur = statItemFilter();
+        if (!cur.length) setStatItemFilter([name]);
+        else if (cur.indexOf(name) >= 0) setStatItemFilter(cur.filter(x => x !== name));
+        else setStatItemFilter(cur.concat([name]));
+      });
+    }
+    if ($('#btnStItemAll')) $('#btnStItemAll').addEventListener('click', () => setStatItemFilter([]));
     $$('[data-speriod]').forEach(b => b.addEventListener('click', () => {
       const p = b.dataset.speriod, d = BA.todayStr();
       if (p === 'today') { $('#stFrom').value = d; $('#stTo').value = d; }
@@ -853,15 +1043,15 @@
     const printStats = () => {
       const list = statEntries();
       if (!list.length) { BA.toast('해당 조건에 헌금 기록이 없습니다', 'err'); return; }
-      const pages = statsPages(list, statsPeriod());
+      const pages = statsPages(list, statsPeriod(), noteOf(statItemFilter()));
       baPrintPages(pages);
     };
     if ($('#btnStatsPrint')) $('#btnStatsPrint').addEventListener('click', printStats);
     if ($('#btnStatsQueue')) $('#btnStatsQueue').addEventListener('click', () => {
       const list = statEntries();
       if (!list.length) { BA.toast('해당 조건에 헌금 기록이 없습니다', 'err'); return; }
-      const item = { kind: 'stats', entries: list, period: statsPeriod(), church: state().church, count: list.length };
-      item.sheet = statsPages(list, item.period).length;
+      const item = { kind: 'stats', entries: list, period: statsPeriod(), church: state().church, count: list.length, note: noteOf(statItemFilter()) };
+      item.sheet = statsPages(list, item.period, item.note).length;
       BA.queueAdd(item);
       BA.toast('통계표를 인쇄 대기함에 담았습니다 · ' + item.sheet + '쪽', 'ok');
     });
@@ -927,6 +1117,8 @@
   }
 
   function onDataChange() {
+    renderDocItemPicker();
+    renderStatItemChips();
     updateDocCount();
     const tab = document.querySelector('#app').dataset.tab;
     if (tab === 'stats') renderStats();
@@ -936,6 +1128,8 @@
   function init() {
     bind();
     renderEnvelopeSelect();
+    renderDocItemPicker();
+    renderStatItemChips();
     if ($('#docFrom') && !$('#docFrom').value) {
       const d = BA.todayStr();
       $('#docFrom').value = d.slice(0, 8) + '01';
@@ -959,9 +1153,11 @@
   window.BarcodeDocs = {
     init,
     renderStats, renderFormPanel, onDataChange,
+    renderDocFilters() { renderDocItemPicker(); },
+    renderDocItemPicker, renderStatItemChips,
     renderEnvelopeSelect,
     previewQueueItem, printQueueItem, printQueueAll, printKind,
-    pagesFor, receiptPages, weeklyPages, reportPages, incomePages, statsPages,
+    pagesFor, receiptPages, weeklyPages, reportPages, incomePages, itemIncomePages, statsPages,
     summaryOf,
     get form() { return FORM; }
   };

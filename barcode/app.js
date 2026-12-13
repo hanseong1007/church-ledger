@@ -202,12 +202,15 @@ function freshState() {
       target: 'one',
       dimode: { cols: defaultCols(), presets: [] },
       lastService: '주일1부',
+      statItems: [],
       doc: {
         title: '수입내역서',
         sign: ['계수', '재정부', '담임목사'],
         withStats: false,
         formBg: false,
-        formTop: 55, formLeft: 18, formWidth: 174, formFont: 9.5
+        formTop: 55, formLeft: 18, formWidth: 174, formFont: 9.5,
+        itemFilter: [],      /* 인쇄 서식에서 고른 헌금 항목 (빈 배열 = 전체) */
+        splitItems: false    /* 항목별로 따로 페이지 나눠 인쇄(별지 분리) */
       }
     }
   };
@@ -321,7 +324,7 @@ function goTab(name) {
   if (name === 'labels') renderLabelSelectors();
   if (name === 'export') { updateExportCount(); renderSyncCard(); }
   if (name === 'members') renderMembers();
-  if (name === 'print') { renderPrintQueue(); renderFormats(); if (window.BarcodeDocs) window.BarcodeDocs.renderFormPanel(); }
+  if (name === 'print') { renderPrintQueue(); renderFormats(); if (window.BarcodeDocs) { window.BarcodeDocs.renderFormPanel(); window.BarcodeDocs.renderDocFilters(); } }
   if (name === 'stats' && window.BarcodeDocs) window.BarcodeDocs.renderStats();
 }
 
@@ -1386,7 +1389,7 @@ function renderAll() {
   renderMembers(); renderItems(); renderLabelSelectors();
   renderEntries(); renderColEditor(); renderPresetSelect(); updateExportCount();
   renderPrintQueue(); renderFormats(); renderSaveBadge('saved'); renderStorageInfo();
-  if (window.BarcodeDocs) { window.BarcodeDocs.renderStats(); window.BarcodeDocs.renderFormPanel(); window.BarcodeDocs.renderEnvelopeSelect(); }
+  if (window.BarcodeDocs) { window.BarcodeDocs.renderStats(); window.BarcodeDocs.renderFormPanel(); window.BarcodeDocs.renderEnvelopeSelect(); window.BarcodeDocs.renderDocFilters(); }
   renderSyncCard();
 }
 
@@ -1442,7 +1445,12 @@ function queueRemove(id) {
   save(); renderPrintQueue();
 }
 
-function queueTitle(q) { return (QUEUE_KIND_LABEL[q.kind] || q.kind) + (q.period && q.period.rawFrom ? ' · ' + q.period.rawFrom + '~' + q.period.rawTo : ''); }
+function queueTitle(q) {
+  const base = QUEUE_KIND_LABEL[q.kind] || q.kind;
+  const split = q.split && q.kind === 'income' ? ' (항목별 따로)' : '';
+  const items = Array.isArray(q.itemFilter) && q.itemFilter.length ? ' · ' + q.itemFilter.join('·') : '';
+  return base + split + items + (q.period && q.period.rawFrom ? ' · ' + q.period.rawFrom + '~' + q.period.rawTo : '');
+}
 
 function renderPrintQueue() {
   const list = $('#queueList');
