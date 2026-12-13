@@ -765,6 +765,13 @@ function renderPreview() {
   setTimeout(() => { const c = $('#previewCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
 }
 
+let previewTimer = null;
+function schedulePreview() {
+  if ($('#previewCard').hidden) return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => { try { renderPreview(); } catch (e) { } }, 260);
+}
+
 function scalePreview() {
   const scroller = $('#previewScroller');
   if (!scroller) return;
@@ -914,10 +921,12 @@ function handleCode(text, format) {
     return;
   }
 
-  const it = item || S.items[0];
+  // 항목을 못 찾았으면 비워 두고 결과 카드에서 고르게 한다
+  const it = item || (S.items.length === 1 ? S.items[0] : null);
   current = {
     member, item: it, raw: text, format: format || '',
-    dupDay: existsToday(member.no, it.code, $('#entryDate').value || todayStr())
+    needItem: !it,
+    dupDay: it ? existsToday(member.no, it.code, $('#entryDate').value || todayStr()) : false
   };
   renderScanResult();
   beep(current.dupDay ? 'warn' : 'ok');
@@ -945,9 +954,11 @@ function renderScanResult() {
       </div>
     </div>
     <div class="what">
-      <span class="item">${esc(it.name)}</span>
+      ${it ? `<span class="item">${esc(it.name)}</span>` : '<span class="item" style="background:#fff6e8;color:#b4551b;border-color:#f3dfb8">항목 확인</span>'}
       <span class="code">${esc(current.raw)}</span>
     </div>
+    ${current.needItem ? `<label class="field block"><span>라벨의 항목을 명단에서 찾지 못했습니다 — 골라 주세요</span>
+        <select id="scanItemPick">${S.items.map(x => `<option value="${esc(x.code)}">${esc(x.code)} ${esc(x.name)}</option>`).join('')}</select></label>` : ''}
     ${current.dupDay ? `<div class="dup">⚠️ ${esc($('#entryDate').value || todayStr())}에 같은 교인·같은 항목이 이미 있습니다. 중복이면 추가하지 마세요.</div>` : ''}`;
   $('#amountBox').hidden = false;
   setAmount('');
@@ -973,7 +984,13 @@ function addEntry() {
   const date = $('#entryDate').value || todayStr();
   const service = $('#entryService').value;
   const memo = $('#scanMemo').value.trim();
-  const m = current.member, it = current.item;
+  const m = current.member;
+  let it = current.item;
+  if (!it) {
+    const pick = $('#scanItemPick');
+    it = pick ? S.items.find(x => x.code === pick.value) : null;
+    if (!it) { toast('헌금 항목을 골라 주세요', 'err'); return; }
+  }
   S.entries.push({
     id: uid(),
     date, service,
@@ -1779,23 +1796,27 @@ function bind() {
   });
 
   // 라벨
-  $('#targetMode').addEventListener('change', () => { applyTargetUI(); renderLabelSelectors(); });
+  $('#targetMode').addEventListener('change', () => { applyTargetUI(); renderLabelSelectors(); schedulePreview(); });
+  ['#memberPick', '#itemPickMember', '#itemPickAll', '#itemPickGroup', '#memberScope', '#groupPick'].forEach(sel => {
+    const el = $(sel); if (el) el.addEventListener('change', schedulePreview);
+  });
   $('#showMode').addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]');
     if (!b) return;
     S.settings.showMode = b.dataset.mode; save();
     $$('#showMode button').forEach(x => x.classList.toggle('on', x === b));
+    schedulePreview();
   });
   ['#optName', '#optRole', '#optNo', '#optItem', '#optChurch', '#optBorder'].forEach(sel => {
     $(sel).addEventListener('change', e => {
       const key = sel.replace('#opt', '').toLowerCase();
-      S.settings.opts[key] = e.target.checked; save();
+      S.settings.opts[key] = e.target.checked; save(); schedulePreview();
     });
   });
   $('#preset').addEventListener('change', e => {
     S.settings.presetId = e.target.value; save();
     $('#customGrid').hidden = e.target.value !== 'custom';
-    updateSizeInfo();
+    updateSizeInfo(); schedulePreview();
   });
   ['#cols', '#rows', '#padX', '#padY', '#gap'].forEach(sel => {
     $(sel).addEventListener('change', e => {
@@ -1810,7 +1831,7 @@ function bind() {
   $('#fontScale').addEventListener('input', e => {
     S.settings.fontScale = Number(e.target.value) || 100;
     $('#fontVal').textContent = S.settings.fontScale + '%';
-    save(); updateSizeInfo();
+    save(); updateSizeInfo(); schedulePreview();
   });
   $('#churchName').addEventListener('input', e => {
     S.church = e.target.value;
