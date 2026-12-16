@@ -39,8 +39,12 @@
     m = m || {};
     var cls = 'v' + (m.mark ? ' mark' : '') + hlClass(m.hl);
     var memo = (m.memo || '').trim() ? '<span class="memo">' + U.esc(m.memo) + '</span>' : '';
+    var x = (g.Comment && g.Comment.hasVerse(S.book, S.ch, n)) ? g.Comment.verse(S.book, S.ch, n) : '';
     return '<div class="' + cls + '" id="v' + n + '" data-v="' + n + '">' +
-      '<span class="vn">' + n + '</span>' + U.esc(t) + memo + '</div>';
+      '<span class="vn">' + n + '</span>' + U.esc(t) + memo +
+      (x ? '<button class="vxc" data-xv="' + n + '" title="이 절 해설">📖</button>' : '') +
+      (x ? '<div class="vx" id="vx' + n + '" hidden><span class="vx-ic">📖</span>' + U.esc(x) + '</div>' : '') +
+      '</div>';
   }
 
   function render() {
@@ -60,6 +64,7 @@
       '<div class="ver-sel">' + verBtns + '</div>' +
       '<span class="grow"></span>' +
       '<button class="icon-btn' + (S.compare ? ' on' : '') + '" id="btnCmp" title="역본 비교">⇄</button>' +
+      '<button class="icon-btn" id="btnTheme" title="화면 테마">🎨</button>' +
       '<button class="icon-btn" id="btnA" title="글자 크기">A</button>' +
       '<button class="icon-btn" id="btnFind" title="찾기">🔍</button>' +
       '</div>';
@@ -87,6 +92,7 @@
   function wireBar() {
     U.$('#btnRef').onclick = pickBookChapter;
     U.$('#btnFind').onclick = function () { App.go('#/search'); };
+    U.$('#btnTheme').onclick = themeSheet;
     U.$('#btnA').onclick = function () {
       var b = U.$('#fzBar'); b.hidden = !b.hidden;
     };
@@ -116,6 +122,44 @@
   function syncFz() {
     var r = U.$('#fzRange'); if (r) r.value = readerSize();
     var v = U.$('#fzVal'); if (v) v.textContent = readerSize();
+  }
+
+  /* ── 화면 테마 빠른 바꿈(종이·크림·다크·큰글씨) ──────────────────────── */
+  var THEMES = [
+    { id: 'cream', icon: '🍦', name: '크림', desc: '밝고 따뜻하게' },
+    { id: 'sepia', icon: '📜', name: '종이', desc: '눈이 편한 미색' },
+    { id: 'dark', icon: '🌙', name: '다크', desc: '밤에 읽기' },
+    { id: 'light', icon: '☀️', name: '밝게', desc: '기본 흰 화면' }
+  ];
+  function themeSheet() {
+    var s = settings();
+    var big = readerSize() >= 26;
+    var html = '<div class="hd"><h3>화면 테마</h3><button class="icon-btn" id="thClose">✕</button></div>' +
+      THEMES.map(function (t) {
+        return '<button class="opt' + (s.theme === t.id && !big ? ' on' : '') + '" data-t="' + t.id + '">' +
+          '<i>' + t.icon + '</i><span><b>' + t.name + '</b>' +
+          '<span class="tiny muted" style="display:block">' + t.desc + '</span></span></button>';
+      }).join('') +
+      '<div class="card" style="box-shadow:none;padding:10px 4px 0">' +
+        '<div class="row"><b class="small grow">큰글씨</b>' +
+        '<button class="chip' + (big ? ' on' : '') + '" id="thBig">' + (big ? '켜짐 · ' + readerSize() + 'px' : '켜기') + '</button></div>' +
+        '<p class="tiny muted" style="margin:6px 0 0">글자를 크게 하고 줄 간격을 넓혀 읽습니다(26px).</p>' +
+      '</div>';
+    var b = U.sheet(html);
+    U.$('#thClose', b).onclick = U.closeSheet;
+    U.$$('[data-t]', b).forEach(function (el) {
+      el.onclick = function () {
+        App.saveSettings('theme', el.getAttribute('data-t'));
+        if (big) setReaderSize(19);
+        U.closeSheet(); render();
+        U.toast('화면을 ' + (el.querySelector('b') ? el.querySelector('b').textContent : '') + '(으)로 바꿨습니다');
+      };
+    });
+    U.$('#thBig', b).onclick = function () {
+      setReaderSize(big ? 19 : 26);
+      U.closeSheet(); render();
+      U.toast(big ? '글자 크기를 되돌렸습니다' : '큰글씨로 바꿨습니다');
+    };
   }
 
   function wireNav() {
@@ -168,9 +212,23 @@
         };
         return;
       }
-      var html = '<h2>' + U.esc(bk.kr) + ' ' + S.ch + '장 <small>' + U.esc(verName(S.ver)) + ' · ' + verses.length + '절</small></h2>' +
+      var html = (g.Study ? Study.bannerHtml(S.book, S.ch, verses, bk.kr) : '') +
+        '<h2>' + U.esc(bk.kr) + ' ' + S.ch + '장 <small>' + U.esc(verName(S.ver)) + ' · ' + verses.length + '절</small></h2>' +
         '<div class="verses">' + verses.map(function (t, i) { return verseHtml(t, i + 1, marks[i + 1]); }).join('') + '</div>';
       p.innerHTML = html;
+      if (g.Study) {
+        Study.bannerWire(p, { book: S.book, ch: S.ch, bookName: bk.kr, verses: verses });
+        U.$$('.vxc', p).forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var n = btn.getAttribute('data-xv');
+            var box = U.$('#vx' + n, p);
+            if (!box) return;
+            box.hidden = !box.hidden;
+            btn.classList.toggle('on', !box.hidden);
+          });
+        });
+      }
       if (S.focus) {
         var e = U.$('#v' + S.focus.v1, p);
         if (e) {
@@ -254,6 +312,7 @@
       var txt = t ? t.textContent.replace(/^\d+/, '').trim() : '';
       var html = '<div class="hd"><h3>' + U.esc(U.bookById(S.book).kr) + ' ' + S.ch + ':' + v + '</h3>' +
         '<button class="icon-btn" id="shClose">✕</button></div>' +
+        (g.Study ? Study.verseSheetHtml(S.book, S.ch, v) : '') +
         '<div class="verse-box" style="margin:0 0 10px">' + U.esc(txt) + '</div>' +
         '<div class="row wrap" style="gap:8px;margin-bottom:10px">' +
         [1, 2, 3, 4, 5].map(function (c) {
@@ -270,6 +329,9 @@
         '<button class="opt" data-act="compare"><i>⇄</i>다른 역본과 비교</button>';
       var b = U.sheet(html);
       U.$('#shClose', b).onclick = U.closeSheet;
+      U.$$('[data-id]', b).forEach(function (el) {
+        el.onclick = function () { Study.entrySheet(el.getAttribute('data-id')); };
+      });
       U.$$('[data-hl]', b).forEach(function (el) {
         el.onclick = function () {
           var c = +el.getAttribute('data-hl');

@@ -20,11 +20,12 @@
     today: { app: 'read', view: 'today' },
     read: { app: 'note', tab: 'read' },
     note: { app: 'note', tab: 'note' },
+    study: { app: 'note', tab: 'study' },
     hymn: { app: 'note', tab: 'hymn' },
     marks: { app: 'note', tab: 'marks' },
     set: { app: 'note', tab: 'set' }
   };
-  var NOTE_HASH = { '#/read': 'read', '#/note': 'note', '#/hymn': 'hymn', '#/marks': 'marks', '#/set': 'set' };
+  var NOTE_HASH = { '#/read': 'read', '#/note': 'note', '#/study': 'study', '#/hymn': 'hymn', '#/marks': 'marks', '#/set': 'set' };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var gate = $('#gate'), shell = $('#shell'), gateBody = $('#gateBody');

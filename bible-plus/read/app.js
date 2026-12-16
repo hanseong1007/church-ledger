@@ -686,14 +686,70 @@
     var html = R.verses.map(function (t, i) {
       var n = i + 1;
       var cls = 'v' + (mark.hl && mark.hl[n] ? ' hl-' + mark.hl[n] : '');
+      var x = (g_cmt() && Comment.hasVerse(R.book, R.ch, n)) ? Comment.verse(R.book, R.ch, n) : '';
       return '<div class="' + cls + '" id="v' + n + '" data-v="' + n + '"><span class="no" data-act="verse-menu" data-v="' + n + '">' + n + '</span>' +
-        esc(t) + (mark.bm && mark.bm[n] ? '<span class="bm">★</span>' : '') + '</div>';
+        esc(t) + (mark.bm && mark.bm[n] ? '<span class="bm">★</span>' : '') +
+        (x ? '<button class="vxc" data-act="xnote" data-v="' + n + '" title="이 절 해설">📖</button>' +
+             '<div class="vx" id="vx' + n + '" hidden><span class="vx-ic">📖</span>' + esc(x) + '</div>' : '') +
+        '</div>';
     }).join('');
-    $('#rBody').innerHTML = html;
+    $('#rBody').innerHTML = summaryBanner(R) + html;
     $('#rPos').textContent = R.verses.length + '절';
     var head = $('#rTitle'); if (head) head.textContent = Plans.BOOK[R.book].kr + ' ' + R.ch + '장';
     var vt = document.querySelector('[data-act="ver-toggle"]');
     if (vt) vt.textContent = verLabel();
+  }
+  function g_cmt() { return !!window.Comment; }
+  /* 본문 위에 놓는 “이 장 3줄 요약 · 핵심 질문” */
+  function summaryBanner(R) {
+    if (!g_cmt()) return '';
+    var bk = Plans.BOOK[R.book] ? Plans.BOOK[R.book].kr : R.book;
+    var sum = null;
+    try { sum = Comment.summary(R.book, R.ch, R.verses, bk); } catch (e) { sum = null; }
+    if (!sum || !sum.lines) return '';
+    var auto = sum.kind === 'auto';
+    var open = false;
+    try { open = localStorage.getItem('bp.sum3') === '1'; } catch (e) {}
+    return '<div class="sum3' + (auto ? ' auto' : '') + (open ? ' open' : '') + '" id="sum3">' +
+      '<button class="sum3-h" data-act="sum3-toggle">' +
+        '<span class="sum3-ic">' + (auto ? '📝' : '📖') + '</span>' +
+        '<b>이 장 3줄 요약' + (auto ? ' (본문에서 자동)' : '') + '</b>' +
+        '<span style="flex:1"></span><span class="sum3-arrow">▾</span>' +
+      '</button>' +
+      '<div class="sum3-b" id="sum3Body"' + (open ? '' : ' hidden') + '>' +
+        '<ol class="sum3-l">' + sum.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ol>' +
+        (sum.q && sum.q.length ? '<div class="sum3-q"><b>핵심 질문</b>' +
+          sum.q.map(function (x) { return '<div>· ' + esc(x) + '</div>'; }).join('') + '</div>' : '') +
+        (sum.bg ? '<div class="sum3-bg"><b>배경</b> ' + esc(sum.bg) + '</div>' : '') +
+        (sum.ap ? '<div class="sum3-ap"><b>적용</b> ' + esc(sum.ap) + '</div>' : '') +
+        (auto ? '<div class="sum3-foot"><button class="chip" data-act="sum3-dict">📚 이 장의 낱말</button>' +
+          '<span class="tiny muted" style="align-self:center">본문 낱말을 세어 만든 요약입니다</span></div>' : '') +
+      '</div></div>';
+  }
+  /* 해설 시트에 넣는 절 해설·장 배경 */
+  function verseCommentBox(book, ch, v) {
+    if (!g_cmt()) return '';
+    var own = Comment.verse(book, ch, v);
+    var chap = Comment.chapter(book, ch);
+    var h = '<div class="vx-sheet">';
+    if (own) h += '<div class="vx-sheet-h">📖 이 절 해설</div><p>' + esc(own) + '</p>';
+    if (chap && chap.bg) h += '<div class="vx-sheet-h">🧭 이 장의 배경</div><p>' + esc(chap.bg) + '</p>';
+    if (!own && !chap) h += '<div class="vx-sheet-h">📖 해설</div><p class="muted">이 절의 내장 해설은 아직 없습니다. 본문 위의 <b>3줄 요약</b>과 사전을 함께 보세요.</p>';
+    h += '</div>';
+    return h;
+  }
+  /* 이 장에 나오는 사전 낱말을 시트로 보여 준다(통독 화면에는 사전 탭이 따로 없다) */
+  function chapterTermsSheet() {
+    var R = UI.reader; if (!R) return;
+    var terms = g_cmt() ? Comment.terms((R.verses || []).join(' ')) : [];
+    var html = '<div class="modal-head"><h3>📚 ' + esc(Plans.BOOK[R.book].kr) + ' ' + R.ch + '장의 낱말</h3>' +
+      '<button class="iconbtn" data-act="close">✕</button></div>';
+    html += terms.length ? terms.map(function (t) {
+      return '<div class="card" style="padding:12px"><b>' + (t.k === '인물' ? '👤 ' : t.k === '지명' ? '📍 ' : '💡 ') +
+        esc(t.n) + ' <span class="tiny muted">· ' + esc(t.k) + '</span></b>' +
+        '<p class="small" style="margin:4px 0 0;line-height:1.65">' + esc(t.s) + '</p></div>';
+    }).join('') : '<div class="empty">이 장에서 사전에 담긴 낱말을 찾지 못했습니다.</div>';
+    openModal(html);
   }
   function loadChapter(book, ch) {
     var R = UI.reader;
@@ -772,6 +828,7 @@
     var isBm = !!(mark.bm || {})[v];
     openModal('<div class="modal-head"><h3>' + Plans.BOOK[R.book].kr + ' ' + R.ch + '장 ' + v + '절</h3><button class="iconbtn" data-act="close">✕</button></div>' +
       '<p class="muted" style="margin-top:0">' + esc((R.verses[v - 1] || '').slice(0, 90)) + '…</p>' +
+      verseCommentBox(R.book, R.ch, v) +
       '<div class="inlinelabel" style="margin:16px 0">형광펜 ' +
         ['y', 'g', 'b', 'p'].map(function (c) {
           var names = { y: '노랑', g: '연두', b: '하늘', p: '분홍' };
@@ -2438,7 +2495,7 @@
             return '<button class="mini-btn' + (cfg.fontSize === f[0] ? ' on' : '') + '" data-act="font" data-v="' + f[0] + '">' + f[1] + '</button>';
           }).join('') + '</div>' +
         '<div class="inlinelabel">화면 ' +
-          [['light', '밝게'], ['dark', '밤에(어둡게)']].map(function (t) {
+          [['cream', '크림'], ['light', '밝게'], ['sepia', '종이'], ['dark', '밤에(어둡게)']].map(function (t) {
             return '<button class="mini-btn' + (cfg.theme === t[0] ? ' on' : '') + '" data-act="theme" data-v="' + t[0] + '">' + t[1] + '</button>';
           }).join('') + '</div></div>' +
       '<div class="card" id="installCard"><h3>앱으로 설치 (주소창 없이 보기)</h3>' +
@@ -2906,6 +2963,23 @@
     if (act === 'prev-ch') { goPrev(); return; }
     if (act === 'next-ch') { goNext(false); return; }
     if (act === 'verse-menu') { verseMenu(Number(t.dataset.v)); return; }
+    if (act === 'xnote') {
+      var vv = t.dataset.v;
+      var box = document.getElementById('vx' + vv);
+      if (box) { box.hidden = !box.hidden; t.classList.toggle('on', !box.hidden); }
+      return;
+    }
+    if (act === 'sum3-toggle') {
+      var sb = document.getElementById('sum3Body');
+      var sw = document.getElementById('sum3');
+      if (sb) {
+        sb.hidden = !sb.hidden;
+        if (sw) sw.classList.toggle('open', !sb.hidden);
+        try { localStorage.setItem('bp.sum3', sb.hidden ? '0' : '1'); } catch (e) {}
+      }
+      return;
+    }
+    if (act === 'sum3-dict') { chapterTermsSheet(); return; }
     if (act === 'hl') { setHl(Number(t.dataset.v), t.dataset.c); return; }
     if (act === 'bm') { toggleBm(Number(t.dataset.v)); return; }
     if (act === 'copy-v') {

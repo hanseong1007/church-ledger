@@ -396,6 +396,9 @@ body[data-font=xlarge]{--reader-size:26px}
 
 /* 밤에 보기 */
 body[data-theme=dark]{--ivory:#1b211d;--ivory-2:#222a24;--line:#33403a;--ink:#e8ece6;--ink-2:#a6b3aa;--sage-soft:#26332b;--sage-3:#40584a;--shadow:0 10px 30px rgba(0,0,0,.4)}
+/* 크림 · 종이 */
+body[data-theme=cream]{--ivory:#faf5ea;--ivory-2:#fffdf7;--line:#eee3d0;--ink:#2c2620;--ink-2:#5b5045;--sage-soft:#f4ecdb;--sage-3:#e6d8bd}
+body[data-theme=sepia]{--ivory:#f0e6d4;--ivory-2:#fbf5e9;--line:#e0d3bd;--ink:#3a2f22;--ink-2:#5a4a36;--sage-soft:#f3ebdc;--sage-3:#e3d4bb}
 body[data-theme=dark] .topbar{background:rgba(27,33,29,.95)}
 body[data-theme=dark] .today-card{background:linear-gradient(180deg,#243128,#202a24);border-color:#37473d}
 body[data-theme=dark] input,body[data-theme=dark] select,body[data-theme=dark] textarea,

@@ -8,7 +8,7 @@
     ver: 'NKRV', readerSize: 19, theme: 'light', penOnly: false, noteBg: 'line',
     noteMode: 'pen', noteKbSize: 17, lastRef: 'GEN.1', ttsRate: 1
   };
-  var TABS = ['read', 'note', 'hymn', 'marks', 'set'];
+  var TABS = ['read', 'note', 'hymn', 'study', 'marks', 'set'];
   var U_ = window.U;
   var userVersions = [];
   var curTab = 'read';
@@ -189,6 +189,11 @@
             /* 서버 값이 더 새로우면 설정 반영(테마·글자 크기) */
             if (doc.theme) S.theme = doc.theme;
             if (doc.readerSize) S.readerSize = doc.readerSize;
+            /* 학습 기록(퀴즈 점수·큐티 아멘)은 더 최근 것만 받는다 */
+            if (doc.study && (doc.study.at || 0) > ((S.study && S.study.at) || 0)) {
+              S.study = doc.study;
+              try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+            }
             applyTheme();
             document.documentElement.style.setProperty('--reader', S.readerSize + 'px');
           }
@@ -262,6 +267,9 @@
       else Hymn.listView();
     } else if (name === 'marks') {
       marksView();
+    } else if (name === 'study') {
+      if (window.Study) Study.render(parts[1]);
+      else Reader.open('GEN', 1);
     } else if (name === 'set') {
       setView();
     } else if (name === 'versions') {
@@ -372,7 +380,7 @@
 
       '<div class="card"><h3>보기</h3>' +
       '<div class="field"><label>테마</label><div class="chips" id="stTheme">' +
-      [['light', '밝게'], ['sepia', '종이(세피아)'], ['dark', '어둡게']].map(function (t) {
+      [['cream', '크림'], ['light', '밝게'], ['sepia', '종이(세피아)'], ['dark', '어둡게']].map(function (t) {
         return '<span class="chip' + (S.theme === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</span>';
       }).join('') + '</div></div>' +
       '<div class="field"><label>본문 글자 크기 <span id="stSizeV" class="muted">' + S.readerSize + 'px</span></label>' +
