@@ -14,6 +14,8 @@
   var curTab = 'read';
   var pulling = false;
   var pullTimer = null;
+  var settingsPulled = false;    /* 이 기기에서 첫 동기화가 끝났는지 */
+  var settingsPending = false;   /* 첫 동기화 전에 생긴 설정 변경(나중에 한꺼번에 보낸다) */
 
   /* ── 설정 ───────────────────────────────────────────────────────────── */
   function loadSettings() {
@@ -30,8 +32,21 @@
     if (key) S[key] = val;
     try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
     if (key === 'theme') applyTheme();
-    if (key) Sync.save('setting', 'main', S);
+    if (key) {
+      /* 첫 동기화 전에 보내면 서버의 학습 기록을 빈 값으로 덮어쓰게 된다 — 끝난 뒤에 보낸다 */
+      if (!settingsPulled) settingsPending = true;
+      else Sync.save('setting', 'main', S);
+    }
     return S;
+  }
+  /* 첫 동기화가 끝난 뒤(성공·실패 모두) — 미뤄 둔 설정을 한 번 보낸다 */
+  function markSettingsPulled() {
+    if (settingsPulled) return;
+    settingsPulled = true;
+    if (settingsPending) {
+      settingsPending = false;
+      try { Sync.save('setting', 'main', S); } catch (e) {}
+    }
   }
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', S.theme || 'light');
@@ -192,7 +207,7 @@
     var tookStudy = false;
     return Sync.pull(0).then(function (j) {
       pulling = false;
-      if (!j.ok) return false;
+      if (!j.ok) { markSettingsPulled(); return false; }
       var groups = {};
       (j.docs || []).forEach(function (d) {
         (groups[d.kind] = groups[d.kind] || []).push(d);
@@ -230,10 +245,11 @@
         setSyncBadge(true);
         /* 서버 기록을 받아 합쳤으면 이 기기 기준으로 다시 올려 둔다(두 기기가 같아지게) */
         if (tookStudy) { try { Sync.save('setting', 'main', S); } catch (e) {} }
+        markSettingsPulled();
         if (first) route();
         return true;
       });
-    }).catch(function () { pulling = false; setSyncBadge(false); return false; });
+    }).catch(function () { pulling = false; setSyncBadge(false); markSettingsPulled(); return false; });
   }
 
   function applyVersions(docs) {    var pend = docs.filter(function (d) { return !d.deleted; }).map(function (d) {
