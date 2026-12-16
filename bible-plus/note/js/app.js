@@ -185,11 +185,14 @@
         if (groups.setting) {
           var doc = null;
           groups.setting.forEach(function (d) { if (d.id === 'main' && !d.deleted) doc = d.doc; });
-          if (doc && !first) {
-            /* 서버 값이 더 새로우면 설정 반영(테마·글자 크기) */
-            if (doc.theme) S.theme = doc.theme;
-            if (doc.readerSize) S.readerSize = doc.readerSize;
-            /* 학습 기록(퀴즈 점수·큐티 아멘)은 더 최근 것만 받는다 */
+          if (doc) {
+            /* 서버 값이 더 새로우면 설정 반영(테마·글자 크기는 처음 동기화 때는 그대로 둔다) */
+            if (!first) {
+              if (doc.theme) S.theme = doc.theme;
+              if (doc.readerSize) S.readerSize = doc.readerSize;
+            }
+            /* 학습 기록(퀴즈 점수·큐티 아멘)은 처음 동기화든 아니든 더 최근 것만 받는다
+               — 새 기기에서 빈 기록을 서버에 덮어쓰지 않게 한다 */
             if (doc.study && (doc.study.at || 0) > ((S.study && S.study.at) || 0)) {
               S.study = doc.study;
               try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
