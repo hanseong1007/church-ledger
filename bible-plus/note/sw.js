@@ -21,7 +21,8 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k.indexOf('bible-plus-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    /* 내 캐시(bible-plus-note-…)만 지운다 — 껍데기·통독 캐시까지 지우면 오프라인에서 빈 화면이 된다 */
+    return Promise.all(ks.filter(function (k) { return k.indexOf('bible-plus-note-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
