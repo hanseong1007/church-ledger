@@ -36,7 +36,27 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', S.theme || 'light');
     var meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.setAttribute('content', S.theme === 'dark' ? '#10141b' : (S.theme === 'sepia' ? '#efe6d6' : '#2b4a6f'));
+    if (meta) meta.setAttribute('content', S.theme === 'dark' ? '#10141b' : (S.theme === 'sepia' ? '#efe6d6' : (S.theme === 'cream' ? '#faf5ea' : '#2b4a6f')));
+  }
+
+  /* ── 학습 기록(study) 합치기 ────────────────────────────────────────── */
+  /* 퀴즈는 날짜별, 아멘은 날짜 합집합, 연속일수는 더 큰 기록을 남긴다. */
+  function mergeStudy(local, remote) {
+    if (!remote) return { changed: false, value: local };
+    if (!local) return { changed: true, value: remote };
+    var out = { at: Math.max(local.at || 0, remote.at || 0), quiz: {}, streak: {}, amen: {} };
+    var qa = local.quiz || {}, qb = remote.quiz || {};
+    Object.keys(qa).forEach(function (k) { out.quiz[k] = qa[k]; });
+    Object.keys(qb).forEach(function (k) {
+      if (!out.quiz[k] || ((qb[k] && qb[k].at) || 0) > ((out.quiz[k] && out.quiz[k].at) || 0)) out.quiz[k] = qb[k];
+    });
+    var aa = local.amen || {}, ab = remote.amen || {};
+    Object.keys(aa).forEach(function (k) { out.amen[k] = 1; });
+    Object.keys(ab).forEach(function (k) { out.amen[k] = 1; });
+    var s1 = local.streak || {}, s2 = remote.streak || {};
+    out.streak = ((s2.n || 0) > (s1.n || 0) || ((s2.best || 0) > (s1.best || 0))) ? s2 : s1;
+    var changed = JSON.stringify(out) !== JSON.stringify(local);
+    return { changed: changed, value: out };
   }
 
   /* ── 화면 기본기 ────────────────────────────────────────────────────── */
@@ -169,6 +189,7 @@
   function pullNow(first) {
     if (pulling || !Sync.token()) return Promise.resolve(false);
     pulling = true;
+    var tookStudy = false;
     return Sync.pull(0).then(function (j) {
       pulling = false;
       if (!j.ok) return false;
@@ -191,11 +212,15 @@
               if (doc.theme) S.theme = doc.theme;
               if (doc.readerSize) S.readerSize = doc.readerSize;
             }
-            /* 학습 기록(퀴즈 점수·큐티 아멘)은 처음 동기화든 아니든 더 최근 것만 받는다
-               — 새 기기에서 빈 기록을 서버에 덮어쓰지 않게 한다 */
-            if (doc.study && (doc.study.at || 0) > ((S.study && S.study.at) || 0)) {
-              S.study = doc.study;
-              try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+            /* 학습 기록(퀴즈 점수·큐티 아멘)은 날짜별로 합친다
+               — 새 기기에서 빈 기록을 서버에 덮어쓰지 않고, 두 기기 기록을 잃지 않는다 */
+            if (doc.study) {
+              var mg = mergeStudy(S.study, doc.study);
+              if (mg.changed) {
+                S.study = mg.value;
+                tookStudy = true;
+                try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+              }
             }
             applyTheme();
             document.documentElement.style.setProperty('--reader', S.readerSize + 'px');
@@ -203,14 +228,15 @@
         }
         if (j.user) { Sync.setUser(j.user); }
         setSyncBadge(true);
+        /* 서버 기록을 받아 합쳤으면 이 기기 기준으로 다시 올려 둔다(두 기기가 같아지게) */
+        if (tookStudy) { try { Sync.save('setting', 'main', S); } catch (e) {} }
         if (first) route();
         return true;
       });
     }).catch(function () { pulling = false; setSyncBadge(false); return false; });
   }
 
-  function applyVersions(docs) {
-    var pend = docs.filter(function (d) { return !d.deleted; }).map(function (d) {
+  function applyVersions(docs) {    var pend = docs.filter(function (d) { return !d.deleted; }).map(function (d) {
       return Versions.list().then(function (l) {
         if (l.some(function (m) { return m.id === d.id; })) return null;
         var meta = d.doc;
