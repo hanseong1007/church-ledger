@@ -101,7 +101,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   flex:1 1 0; min-width:0; height:var(--tab-h);
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
   font-size:10.5px; letter-spacing:-.3px; color:var(--muted); font-weight:600;
-  transition:color .12s;
+  transition:color .12s; white-space:nowrap;
 }
 .tab span{font-size:19px; line-height:1.15; filter:grayscale(.75) opacity(.72)}
 .tab.on{color:var(--brand)}
