@@ -34,9 +34,9 @@
     try { s = JSON.parse(localStorage.getItem(SSO_KEY) || 'null'); } catch (e) { s = null; }
     if (!s || !s.userId) return null;
     if (s.exp && Number(s.exp) < Date.now()) return null;
+    /* 포털은 아직 바코드 앱을 앱 목록에 두지 않았으므로, 포털 관리자(role=admin)면
+       이미 인증된 것으로 보고 관리자로 들여보냅니다. */
     if (s.role !== 'admin') return null;
-    const apps = Array.isArray(s.apps) ? s.apps : [];
-    if (apps.length && apps.indexOf('barcode') < 0 && apps.indexOf('all') < 0) return null;
     return s;
   }
 
