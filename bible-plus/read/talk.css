@@ -1,0 +1,157 @@
+/* ============================================================================
+   말씀 묵상 나눔방 (talk.css) — 성경통독 · 성경통독노트 공통
+   채팅형 묵상 나눔: 공지 카드 · 말풍선(답장/수정/삭제/이모지 반응) ·
+   큰 이모티콘·공개 이모티콘 판 · 오늘 읽은 본문 칩
+   ========================================================================== */
+#view-talk{padding:0!important}
+.talkwrap{display:flex;flex-direction:column;overflow:hidden;background:#e9efe8;
+  height:calc(100vh - var(--talk-top,96px));height:calc(100dvh - var(--talk-top,96px))}
+
+/* ── 머리말 ─────────────────────────────────────────────────────────── */
+.talk-top{flex:0 0 auto;padding:8px 10px 0}
+.tk-h{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.92);border:1px solid var(--line);
+  border-radius:16px;padding:9px 10px;box-shadow:0 1px 3px rgba(38,48,42,.05)}
+.tk-ava{width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto}
+.tk-t{min-width:0;flex:1 1 auto}
+.tk-t b{display:block;font-family:var(--serif);font-size:16px;letter-spacing:-.2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-t span{display:block;font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-btns{display:flex;gap:4px;flex:0 0 auto;align-items:center}
+.tk-btns button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 8px;
+  font-size:11.5px;color:var(--ink-2);font-weight:700;white-space:nowrap}
+.tk-btns button:active{background:#f0efe7}
+.tk-btns .tk-noticebtn{background:#ffe680;border-color:#efd45c;color:#5c4a12}
+.tk-btns .tk-refresh{padding:6px 7px;font-size:13px}
+
+/* ── 공지사항 ───────────────────────────────────────────────────────── */
+.tk-notice{background:#fff;border:1px solid var(--line);border-radius:14px;padding:9px 11px;margin:7px 1px 0;
+  box-shadow:0 1px 3px rgba(38,48,42,.05)}
+.tk-notice.empty{border-style:dashed;background:rgba(255,255,255,.7);cursor:pointer}
+.tn-h{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+.tn-h b{font-family:var(--serif);font-size:13.5px;color:var(--ink)}
+.tn-h span{margin-left:auto;font-size:11px;color:var(--ink-2)}
+.tn-h span:first-of-type{}
+.tk-notice.empty .tn-h span{margin-left:auto;color:#8b948b}
+.tn-edit{border:0;background:transparent;color:var(--sage);font-size:11.5px;font-weight:700;padding:0 2px}
+.tn-b{font-size:13.5px;line-height:1.55;color:#3c463e;white-space:pre-wrap;word-break:break-word}
+.tn-b.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tn-more{border:0;background:transparent;color:var(--sage);font-size:11.5px;font-weight:700;padding:3px 0 0}
+
+/* ── 말풍선 ─────────────────────────────────────────────────────────── */
+.talk-msgs{flex:1 1 auto;min-height:0;overflow-y:auto;padding:10px 10px 12px;
+  display:flex;flex-direction:column;gap:9px;-webkit-overflow-scrolling:touch}
+.tk-day{display:flex;align-items:center;justify-content:center;margin:4px 0 2px}
+.tk-day span{font-size:11px;color:#6f7c70;background:rgba(255,255,255,.75);border:1px solid var(--line);
+  border-radius:999px;padding:2px 10px}
+.tk-empty{margin:auto;text-align:center;color:var(--ink-2);padding:24px 10px}
+.tk-empty .e{font-size:38px;line-height:1.1;margin-bottom:6px}
+.tk-empty b{display:block;font-family:var(--serif);font-size:16px;color:var(--ink);margin-bottom:4px}
+.tk-empty p{font-size:13px;line-height:1.6;margin:0}
+
+.tmsg{display:flex;gap:6px;align-items:flex-start}
+.tmsg.me{flex-direction:row-reverse}
+.tm-ava{width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid var(--line);flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--sage);margin-top:2px}
+.tm-col{max-width:80%;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tmsg.me .tm-col{align-items:flex-end}
+.tm-name{font-size:11.5px;color:#5d6b60;font-weight:700;padding:0 2px}
+.tm-bubble{background:#fff;border:1px solid #dde5da;border-radius:14px 14px 14px 4px;padding:8px 11px;
+  font-size:14.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;
+  box-shadow:0 1px 2px rgba(38,48,42,.05)}
+.tmsg.me .tm-bubble{background:#d8e9d6;border-color:#c2dabe;border-radius:14px 14px 4px 14px}
+.tm-text{}
+.tm-quote{border-left:3px solid #b9cdb5;background:rgba(59,93,68,.06);border-radius:6px;padding:4px 7px;
+  font-size:12px;color:#5d6b60;margin-bottom:5px;white-space:normal}
+.tm-quote b{display:block;font-size:11px;color:var(--sage);margin-bottom:1px}
+.tm-bubble.sticker{background:#fffdf3;border-color:#efe4c4;padding:8px 14px;text-align:center}
+.tmsg.me .tm-bubble.sticker{background:#fdf7e0;border-color:#ecdfb6}
+.tm-sticker{display:flex;flex-direction:column;align-items:center;gap:1px}
+.tm-sticker .e{font-size:40px;line-height:1.12}
+.tm-sticker .l{font-size:13px;font-weight:800;color:#4b5548;white-space:nowrap}
+.tm-ref{display:inline-flex;align-items:center;gap:3px;margin-top:6px;font-size:11.5px;font-weight:700;
+  background:#eef4ea;border:1px solid #d3e2cf;color:#33573c;border-radius:999px;padding:1px 8px;white-space:normal}
+.tm-reacts{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.re-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 7px;font-size:12px;
+  color:var(--ink-2);line-height:1.5}
+.re-chip b{font-weight:700;font-size:11px}
+.re-chip.on{background:#fff3c4;border-color:#eed86f;color:#5c4a12}
+.tm-acts{display:flex;gap:7px;align-items:center;font-size:11px;color:#7c887d;flex-wrap:wrap;padding:0 2px}
+.tm-acts button{border:0;background:transparent;color:#7c887d;font-size:11px;padding:0;font-weight:600}
+.tm-acts button:active{color:var(--sage)}
+.tm-acts .tm-emo{font-size:12px;color:#8b948b}
+.tm-acts .tm-time{color:#98a398;font-weight:500}
+.tmsg.me .tm-acts{justify-content:flex-end}
+.tmsg.me .tm-acts .tm-time{order:-1}
+
+/* ── 이모티콘 판 ────────────────────────────────────────────────────── */
+.tk-panel{flex:0 0 auto;background:#fff;border-top:1px solid var(--line);max-height:42vh;overflow-y:auto;padding:7px 11px 9px}
+.tk-panel-tabs{display:flex;gap:4px;align-items:center;margin-bottom:7px}
+.tk-panel-tabs button{border:0;background:transparent;font-size:12.5px;font-weight:700;color:var(--ink-2);
+  padding:5px 9px;border-radius:8px}
+.tk-panel-tabs button.on{background:#ffe680;color:#5c4a12}
+.tk-panel-tabs .tk-x{margin-left:auto;font-size:16px;color:#9aa39a;padding:2px 6px}
+.stk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.stk{border:1px solid var(--line);border-radius:14px;padding:9px 3px 8px;text-align:center;background:#fffdf5;
+  display:flex;flex-direction:column;align-items:center;gap:2px}
+.stk:active{transform:scale(.97)}
+.stk .e{font-size:29px;line-height:1.15}
+.stk .l{font-size:11px;font-weight:800;color:#4b5548;letter-spacing:-.2px;white-space:nowrap}
+.emo-cat{font-size:11px;font-weight:800;color:#8a948a;margin:6px 0 3px;letter-spacing:.02em}
+.emo-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:1px}
+.emo-grid button{border:0;background:transparent;font-size:21px;padding:5px 0;border-radius:9px;line-height:1.25}
+.emo-grid button:active{background:#eef4ea}
+
+/* ── 입력칸 ─────────────────────────────────────────────────────────── */
+.talk-compose{flex:0 0 auto;background:#fff;border-top:1px solid var(--line);
+  padding:7px 9px calc(7px + env(safe-area-inset-bottom))}
+.tk-replybanner{display:flex;align-items:center;gap:6px;background:#f2f6ef;border:1px solid #dde5da;
+  border-left:3px solid var(--sage-2);border-radius:8px;padding:4px 7px;margin-bottom:6px;font-size:11.5px;color:var(--ink-2)}
+.tk-replybanner .rb{font-weight:800;color:var(--sage);white-space:nowrap}
+.tk-replybanner .rt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-replybanner button{border:0;background:transparent;color:#9aa39a;font-size:13px;padding:0 2px}
+.tk-inputbox{border:1px solid #d8e2d5;border-radius:14px;padding:4px 8px 5px;background:#fff}
+.tk-inputbox input{border:0;background:transparent;padding:7px 2px;font-size:15px;width:100%;color:var(--ink)}
+.tk-inputbox input:focus{outline:0;border:0;box-shadow:none}
+.tk-tools{display:flex;align-items:center;gap:6px}
+.tk-emoji-btn{border:0;background:transparent;font-size:20px;line-height:1;padding:2px 2px;color:#8b948b}
+.tk-emoji-btn:active{background:#eef4ea;border-radius:50%}
+.tk-chip{display:inline-flex;align-items:center;gap:3px;border:1px solid #d3e2cf;background:#eef4ea;color:#33573c;
+  border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:700;max-width:52%;overflow:hidden}
+.tk-chip b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-chip.on{background:#d8e9d6;border-color:#a9c9a9;color:#2c4c34}
+.tk-sp{flex:1 1 auto}
+.tk-send{border:0;border-radius:10px;padding:7px 15px;background:var(--sage);color:#fff;font-weight:800;font-size:13px}
+.tk-send:active{background:var(--sage-2)}
+.tk-phrases{display:flex;flex-direction:column;gap:6px;margin:4px 0 2px}
+.tk-phrase{text-align:left;border:1px solid var(--line);background:#fff;border-radius:11px;padding:10px 12px;
+  font-size:13.5px;color:var(--ink);line-height:1.45}
+.tk-phrase:active{background:#f2f6ef}
+
+/* 다크 모드 */
+body[data-theme=dark] .talkwrap{background:#20281f}
+body[data-theme=dark] .tk-h,body[data-theme=dark] .tk-notice{background:#2b352b;border-color:#3b463a}
+body[data-theme=dark] .tk-t b,body[data-theme=dark] .tn-b{color:#e7ece3}
+body[data-theme=dark] .tm-bubble{background:#2e3930;border-color:#3d4a3c;color:#e7ece3}
+body[data-theme=dark] .tmsg.me .tm-bubble{background:#355140;border-color:#43614c;color:#eef3ea}
+body[data-theme=dark] .talk-compose,body[data-theme=dark] .tk-panel{background:#242d24;border-color:#37412f}
+body[data-theme=dark] .tk-inputbox{border-color:#3d4a3c;background:#1e251e}
+body[data-theme=dark] .tk-inputbox input{color:#e7ece3}
+body[data-theme=dark] .tk-day span{background:rgba(40,50,40,.85);border-color:#3d4a3c;color:#b9c4b7}
+body[data-theme=dark] .re-chip{background:#2b352b;border-color:#3d4a3c;color:#cfd8cc}
+body[data-theme=dark] .stk{background:#2b352b;border-color:#3d4a3c}
+body[data-theme=dark] .stk .l{color:#dfe6dc}
+body[data-theme=dark] .tk-phrase{background:#2b352b;border-color:#3d4a3c;color:#e7ece3}
+
+@media (max-width:360px){
+  .tk-btns .lbl{display:none}
+  .tk-btns button{padding:6px 7px}
+  .tk-t b{font-size:14.5px}
+  .tk-chip{max-width:46%}
+}
+@media (max-width:380px){
+  .tk-btns button{padding:6px 6px;font-size:11px}
+  .tk-t b{font-size:15px}
+  .tm-col{max-width:84%}
+  .stk .l{font-size:10px}
+}

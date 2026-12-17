@@ -372,7 +372,7 @@
         warmAhead();
         var q = new URLSearchParams(location.search).get('join');
         var vq = new URLSearchParams(location.search).get('view');
-        if (vq && ['today', 'plan', 'progress', 'share', 'event', 'me'].indexOf(vq) >= 0) UI.view = vq;
+        if (vq && ['today', 'plan', 'progress', 'share', 'talk', 'event', 'me'].indexOf(vq) >= 0) UI.view = vq;
         if (q) { UI.view = 'me'; renderMe(); openJoin(q); }
         else if (!had && j && j.ok && !myPlans().length && (!S.me || S.me.role !== 'admin') && !cfg.wizardSeen && !modeId()) {
           setTimeout(function () {
@@ -435,7 +435,7 @@
 
   function route(view) {
     UI.view = view;
-    ['today', 'plan', 'progress', 'share', 'event', 'me'].forEach(function (v) {
+    ['today', 'plan', 'progress', 'share', 'talk', 'event', 'me'].forEach(function (v) {
       var el = $('#view-' + v); if (el) el.classList.toggle('hidden', v !== view);
     });
     $$('.mainnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === view); });
@@ -444,6 +444,7 @@
     else if (view === 'plan') renderPlans();
     else if (view === 'progress') renderProgress();
     else if (view === 'share') renderShare();
+    else if (view === 'talk') { if (window.Talk) window.Talk.render(); }
     else if (view === 'event') renderEvent();
     else if (view === 'me') renderMe();
   }
@@ -1685,6 +1686,8 @@
     mine.concat(comm).forEach(function (r) {
       if (r.kind !== 'note' && r.kind !== 'prayer') return;
       if (r.doc && (r.doc.type === 'gmsg' || r.doc.type === 'gmsgread')) return;   /* 쪽지는 나눔 목록에서 뺀다 */
+      if (r.doc && String(r.doc.type || '').indexOf('talk') === 0) return;          /* 말씀 묵상 나눔방 글은 나눔방에서만 */
+      if (r.doc && r.doc.type === 'tnotice') return;
       var k = r.kind + ':' + r.id;
       if (seen[k]) return; seen[k] = 1;
       var gid = (r.doc && r.doc.gid) || '';
@@ -3352,6 +3355,33 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) closeModal(); }
   });
+  /* ------------------------------------------------ 말씀 묵상 나눔방 다리 (talk.js) */
+  window.__BIBLE_TALK__ = {
+    toast: toast,
+    openModal: openModal,
+    closeModal: closeModal,
+    esc: esc,
+    nowIso: nowIso,
+    modeId: modeId,
+    modeName: modeName,
+    isAdmin: function () { var m = S.me || {}; return m.role === 'admin' || isAdminHash(m.id); },
+    memberCount: function () {
+      var g = modeId();
+      if (g) return memberships(g).length;
+      return (S.team || []).length || 0;
+    },
+    todayRef: function () {
+      var p = activePlan();
+      if (!p || !p.built) return '';
+      var i = Plans.todayIndex(p.built, Plans.todayYmd());
+      if (i < 0) return '';
+      var d = p.built.days[i];
+      return (d && d.items && d.items.length) ? Plans.refRange(d.items) : '';
+    },
+    sync: function () { return Store.sync(); },
+    route: route
+  };
+
   /* 검증용 */
   window.__bible = {
     reader: function () { return UI.reader; },

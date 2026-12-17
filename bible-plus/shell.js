@@ -20,6 +20,7 @@
     today: { app: 'read', view: 'today' },
     read: { app: 'note', tab: 'read' },
     note: { app: 'note', tab: 'note' },
+    talk: { app: 'read', view: 'talk' },
     study: { app: 'note', tab: 'study' },
     hymn: { app: 'note', tab: 'hymn' },
     marks: { app: 'note', tab: 'marks' },

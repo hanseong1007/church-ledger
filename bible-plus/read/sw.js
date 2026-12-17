@@ -1,8 +1,8 @@
 /* 성경통독 서비스워커 — 화면은 네트워크 먼저(실패하면 캐시),
    본문 팩(text/…/책.bin)은 한 번 받으면 바뀌지 않으므로 캐시 먼저 */
-var CACHE = 'bible-plus-read-v4';
+var CACHE = 'bible-plus-read-v5';
 var TEXT_CACHE = 'bible-plus-text-v1';
-var FILES = ['./', 'index.html', 'style.css', 'canon.js', 'lunar.js', 'plans.js', 'store.js', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
+var FILES = ['./', 'index.html', 'style.css', 'canon.js', 'lunar.js', 'plans.js', 'store.js', 'app.js', 'talk.js', 'talk.css', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   /* 본문 해설(3줄 요약·절 해설)과 사전 — 오프라인에서도 열리게 함께 받아 둔다 */
   '../study/study.css', '../study/comment.js', '../study/data-dict.js', '../study/data-comment.js'];
 

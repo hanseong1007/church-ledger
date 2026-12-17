@@ -15,6 +15,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="talk.css">
 </head>
 <body>
 <div id="app">
@@ -64,6 +65,7 @@
           <button data-view="plan">읽기 계획</button>
           <button data-view="progress">통독 현황</button>
           <button data-view="share">묵상·기도</button>
+          <button data-view="talk">나눔방</button>
           <button data-view="event">일정</button>
           <button data-view="me">내 정보</button>
         </nav>
@@ -80,6 +82,7 @@
       <section id="view-plan" class="view hidden"></section>
       <section id="view-progress" class="view hidden"></section>
       <section id="view-share" class="view hidden"></section>
+      <section id="view-talk" class="view hidden"></section>
       <section id="view-event" class="view hidden"></section>
       <section id="view-me" class="view hidden"></section>
     </main>
@@ -95,6 +98,7 @@
 <script src="plans.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
+<script src="talk.js"></script>
 <script>
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function(){}); }
 /* 세로 화면 고정 — 설치 앱(standalone)·전용 APK에서 동작. 일반 브라우저 탭은 브라우저 정책상 막을 수 없습니다. */
