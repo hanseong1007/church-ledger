@@ -32,11 +32,13 @@
   function load() {
     let o = {};
     try { o = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { o = {}; }
-    return {
+    /* 이번 판부터 자동 동기화를 한 번은 켜 둔다 — 예전에 설정 창을 저장하며 꺼졌던 기기도 바로 연결되게 */
+    const autoV2 = o.autoV2 === true;
+    const cfg = {
       url: o.url || DEFAULT_SYNC_URL || '',
       key: o.key || DEFAULT_SYNC_KEY || '',
-      /* 처음 설치한 기기도 저절로 연결되게 자동 동기화는 기본 켜짐 (끈 적이 있으면 그대로) */
-      auto: o.auto === false ? false : true,
+      auto: autoV2 ? (o.auto !== false) : true,
+      autoV2: true,
       rev: Number(o.rev || 0),
       lastAt: Number(o.lastAt || 0),
       pushedAt: Number(o.pushedAt || 0),
@@ -44,6 +46,8 @@
       modeDown: o.modeDown === 'overwrite' ? 'overwrite' : 'merge',
       off: !!o.off
     };
+    try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) { }
+    return cfg;
   }
   function saveCfg() {
     try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) { }
