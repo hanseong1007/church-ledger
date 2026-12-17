@@ -19,7 +19,21 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="locked">
+
+<!-- ═══════════════ 이름 입장 잠금 ═══════════════ -->
+<div class="gate" id="gate" hidden>
+  <div class="gateBox">
+    <div class="gateBrand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><rect x="2.5" y="2.5" width="35" height="35" rx="9" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="10" y="10" width="7" height="7" fill="currentColor"/><rect x="23" y="10" width="7" height="7" fill="currentColor"/><rect x="10" y="23" width="7" height="7" fill="currentColor"/><rect x="23" y="23" width="4" height="4" fill="currentColor"/></svg>
+      </span>
+      <b>덕신교회 헌금 바코드</b>
+      <small>교회 재정 · 헌금 집계</small>
+    </div>
+    <div id="gateBody"></div>
+  </div>
+</div>
 
 <div class="app" id="app" data-tab="scan">
 
@@ -34,6 +48,7 @@
       </div>
     </div>
     <button class="iconbtn" id="btnHelp" type="button" aria-label="도움말">?</button>
+    <button class="adminPill" id="adminPill" type="button" hidden>🔐 관리자</button>
     <div class="savebar" id="savebar">
       <span class="svState" id="saveState" role="status" aria-live="polite">불러오는 중…</span>
       <button class="svBtn" id="btnSaveNow" type="button">💾 지금 저장</button>
@@ -145,6 +160,99 @@
         <div class="btnRow">
           <button class="btn ghost small" id="btnClearToday" type="button">이 날짜 기록 비우기</button>
         </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 저장 내역 (불러와서 고치기) ═══════════════ -->
+    <section class="tab" data-tab="records" id="tab-records" hidden>
+
+      <div class="card">
+        <div class="cardHead">
+          <h2>📅 주간 전체 불러오기</h2>
+          <span class="pill" id="wkState">—</span>
+        </div>
+        <p class="hintLine">주일(일)~토요일 한 주에 저장된 헌금 내역을 <b>빠짐없이</b> 불러옵니다. 기준 날짜는 그 주의 아무 날이나 괜찮습니다.</p>
+        <div class="wkNav">
+          <button class="btn small ghost" id="wkPrev" type="button" aria-label="이전 주">◀</button>
+          <label class="field"><span>기준 날짜</span><input type="date" id="wkAnchor"></label>
+          <button class="btn small ghost" id="wkNext" type="button" aria-label="다음 주">▶</button>
+        </div>
+        <div class="wkText" id="wkText">—</div>
+        <div class="btnRow">
+          <button class="btn primary" id="btnLoadWeek" type="button">📥 이 주 전체 불러오기</button>
+          <button class="btn" id="btnLoadThisWeek" type="button">이번 주</button>
+        </div>
+        <div class="wkListHead"><b>기록이 있는 최근 주</b><span class="count" id="wkListCount"></span></div>
+        <div class="wkList" id="wkList"></div>
+      </div>
+
+      <div class="card">
+        <div class="cardHead">
+          <h2>🔎 선택 항목 불러오기</h2>
+          <span class="count" id="pickCount">전체</span>
+        </div>
+        <p class="hintLine">기간·예배·헌금 항목·성도명으로 골라서 불러옵니다. <b>비워 두면 그 조건은 전체</b>입니다.</p>
+        <div class="grid2">
+          <label class="field"><span>시작일</span><input type="date" id="pkFrom"></label>
+          <label class="field"><span>끝일</span><input type="date" id="pkTo"></label>
+        </div>
+        <div class="quickRow period" data-pkperiod>
+          <button type="button" data-pkperiod="today">오늘</button>
+          <button type="button" data-pkperiod="week">이번 주</button>
+          <button type="button" data-pkperiod="month">이번 달</button>
+          <button type="button" data-pkperiod="all">전체</button>
+        </div>
+        <div class="filters" style="margin-top:10px">
+          <label class="field"><span>예배</span>
+            <select id="pkService">
+              <option value="__all">모든 예배</option>
+              <option>주일1부</option><option>주일2부</option><option>주일3부</option>
+              <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
+            </select>
+          </label>
+          <label class="field"><span>성도명·교인번호</span>
+            <input id="pkName" type="search" placeholder="예: 박한성" autocomplete="off">
+          </label>
+        </div>
+        <div class="itemPickBox">
+          <div class="itemPickHead">
+            <b>헌금 항목 (여러 개 고르기)</b>
+            <span class="count" id="pkItemCount"></span>
+          </div>
+          <div class="itemChips" id="pkItems"></div>
+          <div class="itemPickFoot">
+            <button class="btn small ghost" id="btnPkItemAll" type="button">전체/해제</button>
+          </div>
+        </div>
+        <div class="btnRow">
+          <button class="btn primary wide" id="btnLoadPick" type="button">🔎 선택 항목 불러오기</button>
+          <button class="btn ghost" id="btnClearPick" type="button">조건 지우기</button>
+        </div>
+      </div>
+
+      <div class="card" id="recCard">
+        <div class="cardHead">
+          <h2>📋 불러온 내역</h2>
+          <span class="count" id="recCount">0건</span>
+        </div>
+        <div class="recSource" id="recSource">아직 불러오지 않았습니다.</div>
+        <div class="sumStrip" id="recSummary"></div>
+        <div class="recTools">
+          <label class="chkInline"><input type="checkbox" id="recAll"><span>전체 선택</span></label>
+          <span class="recSelNote" id="recSelCount"></span>
+          <div class="segmented small" id="recSort">
+            <button type="button" data-sort="date" class="on">날짜순</button>
+            <button type="button" data-sort="name">이름순</button>
+            <button type="button" data-sort="amount">금액순</button>
+          </div>
+        </div>
+        <div class="recList" id="recList"></div>
+        <div class="btnRow wrap">
+          <button class="btn small ghost danger" id="btnRecDelSel" type="button">🗑 선택 삭제</button>
+          <button class="btn small ghost" id="btnRecUndo" type="button">↶ 되돌리기</button>
+          <button class="btn small" id="btnRecSave" type="button">☁️ 지금 저장·동기화</button>
+        </div>
+        <p class="hintLine">행을 누르면 <b>교인·헌금항목·금액·예배·날짜·적요</b>를 고칠 수 있습니다. 고치면 이 기기에 바로 저장되고, 자동 동기화가 켜져 있으면 시트에도 함께 올라갑니다.</p>
       </div>
     </section>
 
@@ -614,14 +722,22 @@
 
       <div class="card" id="syncCard">
         <div class="cardHead"><h2>☁️ 폰 ↔ PC 동기화</h2><span class="pill" id="syncPill">연결 안 됨</span></div>
-        <p class="hintLine">명단·항목·집계·인쇄 대기함·내 서식을 <b>암호화(AES-GCM)</b>해 구글 시트에 올립니다. 시트에는 <b>암호문만</b> 남습니다.</p>
+        <p class="hintLine">명단·항목·집계·인쇄 대기함·내 서식·<b>입장 명단</b>을 <b>암호화(AES-GCM)</b>해 구글 시트에 올립니다. 시트에는 <b>암호문만</b> 남습니다.</p>
         <p class="hintLine" id="syncMeta">마지막 동기화 —</p>
         <div class="btnRow wrap">
-          <button class="btn primary" id="btnSyncUp" type="button">☁️ 올리기</button>
-          <button class="btn" id="btnSyncDown" type="button">☁️ 내려받기</button>
+          <button class="btn primary" id="btnSyncNow" type="button">☁️ 지금 동기화</button>
+          <button class="btn" id="btnSyncUp" type="button">⬆️ 올리기</button>
+          <button class="btn" id="btnSyncDown" type="button">⬇️ 내려받기</button>
           <button class="btn ghost" id="btnSyncSetup" type="button">⚙️ 설정</button>
         </div>
         <label class="switchLine" style="margin-top:10px"><input type="checkbox" id="chkAutoSync"><span>자동 동기화 (앱을 열었을 때 · 60초마다)</span></label>
+        <p class="hintLine">처음부터 연결되어 있습니다. 폰과 PC가 같은 시트를 쓰며, 자동 동기화는 화면에 문구를 띄우지 않고 조용히 돕니다. 암호를 바꿀 때만 <b>⚙️ 설정</b>을 엽니다.</p>
+      </div>
+
+      <div class="card" id="adminCard" hidden>
+        <div class="cardHead"><h2>🔐 입장 관리 (관리자)</h2><span class="count" id="adminNameCount"></span></div>
+        <p class="hintLine">앱을 열 때 들어올 수 있는 <b>이름</b>을 관리합니다. 명단은 암호화되어 다른 기기와 함께 동기화됩니다.</p>
+        <button class="btn wide" id="btnOpenAdmin" type="button">입장 명단 관리</button>
       </div>
 
       <div class="card">
@@ -634,8 +750,15 @@
     </section>
   </main>
 
+  <div class="recBar" id="recBar" hidden>
+    <span class="recBarText" id="recBarText">이번에 0건 고쳤습니다</span>
+    <button class="btn small ghost" id="recBarUndo" type="button">↶ 되돌리기</button>
+    <button class="btn small primary" id="recBarSave" type="button">💾 저장·동기화</button>
+  </div>
+
   <nav class="tabbar" id="tabbar">
     <button type="button" data-go="scan" class="on"><span class="ic">📷</span><span>스캔</span></button>
+    <button type="button" data-go="records"><span class="ic">📚</span><span>내역</span></button>
     <button type="button" data-go="members"><span class="ic">👥</span><span>명단</span></button>
     <button type="button" data-go="labels"><span class="ic">🏷️</span><span>라벨</span></button>
     <button type="button" data-go="print"><span class="ic">📥</span><span>인쇄함</span></button>
@@ -669,6 +792,8 @@
 <script src="app.js"></script>
 <script src="docs.js"></script>
 <script src="sync.js"></script>
+<script src="records.js"></script>
+<script src="gate.js"></script>
 <!-- Apps Script Code.gs (동기화 설정 창에서 보여 주는 원본) -->
 <script type="text/plain" id="appsScriptSource">
 /**

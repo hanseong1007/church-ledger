@@ -21,7 +21,9 @@
 
   /* 이미 배포해 둔 동기화 웹앱 주소가 있으면 여기에 둡니다(없으면 앱에서 입력). */
   const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycby2ipS2-Q29SGVkNjsXUiZ0vF6jy4n8meV5m7xVdpURdz4tTVEhOTI0vMBt216nWpzcSw/exec';
-  const DEFAULT_SYNC_KEY = '';   /* 공유 암호는 코드에 그대로 적지 않습니다 */
+  /* 덕신교회 헌금 바코드 전용 시트의 동기화 암호 — 폰·PC가 처음부터 같은 자료를 쓰도록 내장.
+     시트에는 이 암호로 잠근 암호문(enc1:…)만 남습니다. 바꿀 때는 ⚙️ 설정에서. */
+  const DEFAULT_SYNC_KEY = 'deoksin2026';
 
   let cfg = load();
   let busy = false, timer = null, keyCache = null, keyCacheFor = '';
@@ -33,7 +35,8 @@
     return {
       url: o.url || DEFAULT_SYNC_URL || '',
       key: o.key || DEFAULT_SYNC_KEY || '',
-      auto: !!o.auto,
+      /* 처음 설치한 기기도 저절로 연결되게 자동 동기화는 기본 켜짐 (끈 적이 있으면 그대로) */
+      auto: o.auto === false ? false : true,
       rev: Number(o.rev || 0),
       lastAt: Number(o.lastAt || 0),
       pushedAt: Number(o.pushedAt || 0),
@@ -112,6 +115,7 @@
       printFormats: clone(s.printFormats || []),
       printQueue: clone(s.printQueue || []),
       trash: clone(s.trash || {}),
+      access: clone(s.access || {}),
       doc: clone((s.settings && s.settings.doc) || {}),
       savedAt: s.savedAt || 0,
       at: Date.now()
@@ -226,6 +230,23 @@
 
     /* 교회 이름 */
     if (!out.church && remote.church) { out.church = remote.church; changed = true; }
+
+    /* 입장 명단·관리자 설정 — 더 최근에 고친 쪽을 그대로 쓴다(지운 이름이 되살아나지 않게) */
+    if (remote.access && typeof remote.access === 'object') {
+      const ra = remote.access, la = out.access || {};
+      const ru = Number(ra.upd || 0), lu = Number(la.upd || 0);
+      const rNames = Array.isArray(ra.names) ? ra.names.filter(Boolean) : null;
+      if (rNames && (ru > lu || !Array.isArray(la.names) || !la.names.length)) {
+        out.access = {
+          on: ra.on === false ? false : true,
+          names: rNames.slice(),
+          admin: String(ra.admin || la.admin || '박한성'),
+          pin: String(ra.pin || ''),
+          upd: ru
+        };
+        changed = true;
+      }
+    }
 
     /* 수입내역서 서식 이름·결재란 — 더 최근에 정한 쪽은 따로 저장하지 않으므로 비어 있으면 채움 */
     if (remote.doc && out.settings && out.settings.doc) {
@@ -409,8 +430,10 @@
     if (!haveCrypto()) return;
     busy = true; setStatus('syncing');
     let hadErr = false;
+    /* getRemote 가 cfg.rev 를 새로 써 버리므로, 받기 전 값을 따로 기억해 둔다 */
+    const revBefore = Number(cfg.rev || -1);
     getRemote().then(res => {
-      if (res && res.data && Number(res.rev || 0) !== Number(cfg.rev || -1)) {
+      if (res && res.data && (Number(res.rev || 0) !== revBefore || !cfg.lastAt)) {
         return applyRemote(res, cfg.modeDown || 'merge', true).then(() => true);
       }
       return false;
@@ -427,6 +450,71 @@
     timer = setInterval(autoTick, POLL_MS);
   }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+  /* ─────────── 한 번에 맞추기 (내려받아 합치고, 다르면 올리기) ─────────── */
+  function syncNow(opts) {
+    const quiet = !!(opts && opts.quiet);
+    if (!configured()) { openSetup(); return Promise.resolve({ ok: false, needSetup: true }); }
+    if (!haveCrypto()) {
+      if (!quiet) toast('이 브라우저는 암호화를 지원하지 않습니다(https에서 열어 주세요)', 'err');
+      return Promise.resolve({ ok: false, msg: 'https 에서 열어 주세요' });
+    }
+    if (busy) return Promise.resolve({ ok: false, msg: '이미 동기화 중입니다' });
+    busy = true; setStatus('syncing');
+    const done = (r) => {
+      busy = false;
+      setStatus(r && r.ok ? 'ok' : 'err', r && r.ok ? undefined : '오류');
+      render();
+      if (!quiet) {
+        if (r && r.ok) toast('☁️ 동기화했습니다 · 집계 ' + (BA.state.entries || []).length + '건', 'ok');
+        else toast('동기화하지 못했습니다' + (r && r.msg ? ': ' + r.msg : ''), 'err');
+      }
+      return r;
+    };
+    return getRemote().then(res => {
+      return applyRemote(res, 'merge', true).then(() => {
+        const needPush = dirty() || !res.data;
+        if (!needPush) return { ok: true, entries: (BA.state.entries || []).length };
+        return pushRemote(false).then(r2 => {
+          if (r2 && r2.ok) {
+            cfg.rev = Number(r2.rev || cfg.rev + 1);
+            cfg.lastAt = Date.now(); cfg.pushedAt = BA.state.savedAt || Date.now(); saveCfg();
+            return { ok: true, entries: (BA.state.entries || []).length };
+          }
+          if (r2 && r2.conflict && r2.data) {
+            /* 다른 기기가 먼저 올림 — 그 자료를 합친 뒤 한 번만 더 */
+            return decrypt(r2.data, cfg.key).then(txt => {
+              const remote2 = JSON.parse(txt);
+              const m = mergeState(BA.state, remote2);
+              if (m.changed) BA.replaceState(m.state);
+              cfg.rev = Number(r2.rev || 0); saveCfg();
+              return pushRemote(false).then(r3 => {
+                if (r3 && r3.ok) {
+                  cfg.rev = Number(r3.rev || cfg.rev + 1);
+                  cfg.lastAt = Date.now(); cfg.pushedAt = BA.state.savedAt || Date.now(); saveCfg();
+                  return { ok: true, entries: (BA.state.entries || []).length };
+                }
+                return { ok: false, msg: (r3 && r3.message) || '다른 기기와 겹칩니다' };
+              });
+            });
+          }
+          return { ok: false, msg: (r2 && r2.message) || '올리지 못했습니다' };
+        });
+      });
+    }).catch(e => ({ ok: false, msg: (e && e.message) || String(e) })).then(done);
+  }
+
+  /* ─────────── 시트에 올라온 최신 입장 명단만 슬쩍 보기 (상태는 건드리지 않음) ─────────── */
+  function peekAccess() {
+    if (!configured() || !haveCrypto()) return Promise.resolve(null);
+    return fetchJson(cfg.url, { action: 'get', key: cfg.key }).then(res => {
+      if (!res || !res.ok || !res.data) return null;
+      return decrypt(res.data, cfg.key).then(txt => {
+        const remote = JSON.parse(txt);
+        return (remote && remote.access && Array.isArray(remote.access.names)) ? remote.access : null;
+      });
+    }).catch(() => null);
+  }
 
   /* ─────────── Apps Script 코드 ─────────── */
   function codeText() {
@@ -473,6 +561,7 @@
     BA.openModal({
       title: '☁️ 동기화 설정',
       body: `
+        ${configured() ? '<div class="mSum">✅ 이 기기는 <b>이미 연결</b>되어 있습니다. 그대로 쓰시면 되고, 아래는 암호를 바꿀 때만 고칩니다.</div>' : '<div class="mSum">아래 주소와 암호를 넣으면 폰·PC가 같은 자료를 씁니다.</div>'}
         <label class="field block"><span>웹앱 주소 (/exec)</span>
           <input id="syncUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${BA.esc(cfg.url)}"></label>
         <label class="field block"><span>동기화 암호</span>
@@ -539,6 +628,8 @@
     const up = $('#btnSyncUp'), down = $('#btnSyncDown'), setup = $('#btnSyncSetup'), auto = $('#chkAutoSync');
     if (up) up.addEventListener('click', () => push(cfg.modeUp || 'merge'));
     if (down) down.addEventListener('click', () => pull(cfg.modeDown || 'merge'));
+    const now = $('#btnSyncNow');
+    if (now) now.addEventListener('click', () => syncNow());
     if (setup) setup.addEventListener('click', openSetup);
     if (auto) auto.addEventListener('change', () => {
       cfg.auto = !!auto.checked;
@@ -569,7 +660,7 @@
   }
 
   window.BarcodeSync = {
-    init, render, openSetup, openCode, push, pull, autoTick,
+    init, render, openSetup, openCode, push, pull, autoTick, syncNow, peekAccess,
     encrypt, decrypt, mergeState, snapshot,
     get cfg() { return cfg; },
     onLocalSave

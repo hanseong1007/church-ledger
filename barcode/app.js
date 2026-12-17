@@ -191,6 +191,7 @@ function freshState() {
     printFormats: [],
     printQueue: [],
     trash: { member: {}, item: {}, entry: {}, format: {}, queue: {} },
+    access: { on: true, names: ['박한성'], admin: '박한성', pin: '', upd: 0 },
     savedAt: 0,
     settings: {
       showMode: 'both',
@@ -251,7 +252,25 @@ function normalizeState(raw) {
     Object.keys(st.trash[k]).forEach(id => { if (!(+st.trash[k][id] > cutoff)) delete st.trash[k][id]; });
   });
   st.church = raw.church || base.church;
+  st.access = normalizeAccess(raw.access, base.access);
   return st;
+}
+
+/* 입장 명단 — 이름이 곧 입장 암호입니다 */
+function normalizeAccess(raw, base) {
+  const a = (raw && typeof raw === 'object') ? raw : {};
+  const admin = String(a.admin || base.admin || '박한성').trim() || '박한성';
+  let names = Array.isArray(a.names) ? a.names.map(n => String(n || '').trim()).filter(Boolean) : [];
+  names = Array.from(new Set(names));
+  if (!names.length) names = [admin];
+  if (names.indexOf(admin) < 0) names.unshift(admin);
+  return {
+    on: a.on === false ? false : true,
+    names: names.slice(0, 300),
+    admin: admin,
+    pin: String(a.pin || ''),
+    upd: Number(a.upd || 0)
+  };
 }
 
 /* ─────────── 저장 상태 · 즉시 저장 ─────────── */
@@ -326,6 +345,7 @@ function goTab(name) {
   $('#app').dataset.tab = name;
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
   window.scrollTo(0, 0);
+  if (name === 'records' && window.BarcodeRecords) window.BarcodeRecords.render();
   if (name === 'labels') renderLabelSelectors();
   if (name === 'export') { updateExportCount(); renderSyncCard(); }
   if (name === 'members') renderMembers();
@@ -1588,6 +1608,7 @@ function renderAll() {
   renderEntries(); renderColEditor(); renderPresetSelect(); updateExportCount();
   renderPrintQueue(); renderFormats(); renderSaveBadge('saved'); renderStorageInfo();
   if (window.BarcodeDocs) { window.BarcodeDocs.renderStats(); window.BarcodeDocs.renderFormPanel(); window.BarcodeDocs.renderEnvelopeSelect(); window.BarcodeDocs.renderDocFilters(); }
+  if (window.BarcodeRecords) { try { window.BarcodeRecords.render(); } catch (e) { } }
   renderSyncCard();
 }
 
@@ -2421,9 +2442,23 @@ function bind() {
     });
   });
   $('#btnSyncChip').addEventListener('click', () => {
-    goTab('export');
-    renderSyncCard();
-    if (window.BarcodeSync) window.BarcodeSync.openSetup();
+    if (!window.BarcodeSync) { goTab('export'); return; }
+    if (!window.BarcodeSync.cfg || !window.BarcodeSync.cfg.key) { window.BarcodeSync.openSetup(); return; }
+    window.BarcodeSync.syncNow().then(r => {
+      if (r && r.ok) return;
+      if (r && r.needSetup) return;
+      /* 연결이 안 되면 이유를 보여 주고 바로 설정을 열 수 있게 */
+      const msg = (r && r.msg) || '연결을 확인해 주세요';
+      openModal({
+        title: '☁️ 동기화',
+        body: `<div class="mSum">지금 동기화하지 못했습니다.<br><b>${esc(msg)}</b></div>
+          <p class="hintLine">전화기·PC가 인터넷에 연결되어 있는지 확인하고, 계속 안 되면 <b>설정</b>에서 주소·암호를 확인해 주세요.</p>`,
+        actions: [
+          { label: '닫기', cls: 'ghost' },
+          { label: '⚙️ 설정', cls: 'primary', onClick: () => { closeModal(); window.BarcodeSync.openSetup(); } }
+        ]
+      });
+    });
   });
 
   /* ── 인쇄 대기함 ── */
@@ -2523,9 +2558,11 @@ function showHelp() {
         <li><b>3. 스캔</b> — 라벨을 카메라로 비추면 교인과 항목이 자동으로 잡히고, 금액을 눌러 <b>집계에 추가</b>합니다. 사진으로 읽기, USB 스캐너도 됩니다.</li>
         <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
         <li><b>5. 통계</b> — 기간·예배·항목별 건수·금액·비율을 막대그래프로 보여 주고 A4로 인쇄합니다.</li>
-        <li><b>6. 내보내기</b> — 디모데 재정에 올릴 엑셀을 만듭니다. 열 이름·순서는 디모데 양식에 맞게 바꿔 <b>프리셋</b>으로 저장하세요. 여기서 <b>폴↔PC 동기화</b>(암호화 구글 시트)도 연결합니다.</li>
+        <li><b>6. 내보내기</b> — 디모데 재정에 올릴 엑셀을 만듭니다. 열 이름·순서는 디모데 양식에 맞게 바꿔 <b>프리셋</b>으로 저장하세요. 여기서 <b>폰↔PC 동기화</b>(암호화 구글 시트)도 연결합니다.</li>
+        <li><b>7. 내역</b> — 저장된 헌금 기록을 <b>주간 전체</b>나 <b>선택 항목</b>(기간·예배·항목·성도명)으로 불러와 바로 고치고 지우고 다시 저장합니다.</li>
       </ul>
       <div class="mSum">QR에는 <b>이름|항목|교인번호</b>, 막대 바코드에는 <b>교인번호-항목코드</b>가 들어 있습니다. 둘 다 폰 카메라로 읽힙니다.</div>
+      <p class="hintLine">앱을 열면 <b>이름</b>을 넣고 들어갑니다. 들어올 수 있는 이름은 관리자가 <b>🔐 관리자</b> 메뉴에서 더하거나 지우며, 그 명단도 다른 기기와 함께 동기화됩니다.</p>
       <p class="hintLine">자료는 이 기기에 저장되고, 위 <b>저장됨 · 시각</b>으로 저장 상태를 확인할 수 있습니다. 기기를 바꾸기 전에 ☁️ 동기화나 <b>백업 파일 저장</b>을 해 두세요.</p>`,
     actions: [{ label: '알겠습니다', cls: 'primary' }]
   });
@@ -2544,6 +2581,7 @@ window.BarcodeApp = {
   currentSpec, specFromSnapshot, buildLabel, labelSnapshot, formatPresetName,
   fillGridPages, paginate, PRESETS,
   entriesInRange, exportRangeEntries, queueAdd, goTab,
+  normalizeAccess,
   setPrintRoot(html) { const r = $('#printRoot'); r.innerHTML = html; },
   doPrint() { setTimeout(() => window.print(), 120); },
   afterprint(fn) { window.addEventListener('afterprint', fn, { once: true }); }
@@ -2554,14 +2592,20 @@ async function init() {
   initQR();
   const raw = await Store.get();
   S = normalizeState(raw);
+  /* 이름 입장 잠금 — 들어야 나머지 화면을 그립니다 */
+  if (window.BarcodeGate) {
+    try { await window.BarcodeGate.guard(); } catch (e) { console.warn(e); }
+  }
   applySettingsToUI();
   bind();
   renderAll();
   $('#saveState') && renderSaveBadge(S.savedAt ? 'saved' : 'idle');
   const qt = new URLSearchParams(location.search).get('t');
-  goTab(['scan', 'members', 'labels', 'print', 'stats', 'export'].indexOf(qt) >= 0 ? qt : 'scan');
+  goTab(['scan', 'records', 'members', 'labels', 'print', 'stats', 'export'].indexOf(qt) >= 0 ? qt : 'scan');
   if (window.BarcodeDocs && window.BarcodeDocs.init) { try { window.BarcodeDocs.init(); } catch (e) { console.warn(e); } }
   if (window.BarcodeSync) { try { window.BarcodeSync.init(); } catch (e) { console.warn(e); } }
+  if (window.BarcodeRecords) { try { window.BarcodeRecords.init(); } catch (e) { console.warn(e); } }
+  if (window.BarcodeGate) { try { window.BarcodeGate.afterEnter(); } catch (e) { } }
 
   // 서비스워커 (https/localhost에서만)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
