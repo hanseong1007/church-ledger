@@ -318,11 +318,13 @@
   }
 
   function paintPickCount() {
-    const el = $('#pickCount');
-    if (!el) return;
     const on = $$('#pkItems .itemChip.on').length;
     const all = $$('#pkItems .itemChip').length;
-    el.textContent = on && on < all ? on + '가지 선택' : '전체 ' + all + '가지';
+    const text = on && on < all ? on + '가지 선택' : '전체 ' + all + '가지';
+    ['#pickCount', '#pkItemCount'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.textContent = text;
+    });
   }
 
   /* ─────────── 고치기 ─────────── */
