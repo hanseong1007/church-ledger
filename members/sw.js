@@ -3,7 +3,7 @@
  * 교회 시트(Apps Script) 동기화 요청은 다른 출처라 손대지 않습니다.
  * 화면 이동은 네트워크 우선 → 끊겼을 때만 저장본(오프라인에서도 명부가 열립니다).
  */
-const VERSION = 'deoksin-members-v1.0.0';
+const VERSION = 'deoksin-members-v1.0.1';
 const SHELL = [
   './',
   './index.html',
@@ -29,7 +29,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.indexOf('deoksin-members-') === 0 && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

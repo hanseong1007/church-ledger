@@ -2,7 +2,7 @@
  * 포털 화면(/portal/)만 다룹니다. 금전출납부·재정보고·중보기도문 앱과
  * 구글 시트 동기화 요청은 손대지 않습니다(범위가 /portal/ 밖이라 애초에 오지 않습니다).
  */
-const VERSION = 'deoksin-portal-v2.0.6';
+const VERSION = 'deoksin-portal-v2.0.7';
 const SHELL = [
   './',
   './index.html',
@@ -25,7 +25,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.indexOf('deoksin-portal-') === 0 && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

@@ -1,7 +1,7 @@
 /* 덕신교회 부서업무 서비스워커
  * /edu/ 화면 파일만 캐시합니다. 구글 시트 동기화(script.google.com)는 손대지 않습니다.
  */
-const VERSION = 'deoksin-edu-v5.0.22';
+const VERSION = 'deoksin-edu-v5.0.23';
 const SHELL = [
   './',
   './index.html',
@@ -37,7 +37,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.indexOf('deoksin-edu-') === 0 && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

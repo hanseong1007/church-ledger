@@ -154,8 +154,24 @@
     return p;
   }
 
+  /* PDF 도구(320KB)는 PDF를 골랐을 때만 불러온다 — 첫 화면을 가볍게 */
+  var _pdfPromise = null;
+  function ensurePdfJs() {
+    if (global.pdfjsLib) return Promise.resolve(global.pdfjsLib);
+    if (!_pdfPromise) {
+      _pdfPromise = new Promise(function (res, rej) {
+        var s = document.createElement('script');
+        s.src = S.assetBase.replace(/img\/$/, '') + 'lib/pdf.min.js'; s.async = true;
+        s.onload = function () { global.pdfjsLib ? res(global.pdfjsLib) : rej(new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)')); };
+        s.onerror = function () { _pdfPromise = null; rej(new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)')); };
+        document.head.appendChild(s);
+      });
+    }
+    return _pdfPromise;
+  }
+
   async function loadPdf(file, onProgress) {
-    if (!global.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)');
+    await ensurePdfJs();
     global.pdfjsLib.GlobalWorkerOptions.workerSrc = S.pdfWorker || (S.assetBase.replace(/img\/$/, '') + 'lib/pdf.worker.min.js');
     var buf = await file.arrayBuffer();
     var pdf = await global.pdfjsLib.getDocument({ data: buf }).promise;

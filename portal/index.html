@@ -294,7 +294,7 @@
       <form id="setup-form" autocomplete="on">
         <div class="field">
           <label class="lbl" for="su-id">금전출납부 관리자 아이디</label>
-          <input class="inp" id="su-id" type="text" value="admin" autocomplete="username"
+          <input class="inp" id="su-id" type="text" autocomplete="username" placeholder="관리자 아이디"
                  autocapitalize="none" autocorrect="off" spellcheck="false">
         </div>
         <div class="field">
@@ -584,8 +584,8 @@
   }
   function normIdRaw(v){ return String(v == null ? '' : v).trim().toLowerCase(); }
   function isAdminHash(id){ return sha256hex(normIdRaw(id)) === ADMIN_ID_HASH; }
-  /* 관리자 계정 아이디 — 2026-11-27 관리자 계정으로 통일 (옛 admin 도 관리자로 본다) */
-  function isAdminId(v) { var n = normId(v); return n === 'admin' || isAdminHash(n); }
+  /* 관리자 계정 아이디 — 해시로만 비교한다 (옛 기본 아이디 admin 은 인정하지 않는다) */
+  function isAdminId(v) { return isAdminHash(v); }
   function toast(msg, isErr) {
     var t = $('#toast');
     if (!t) return;
@@ -1412,7 +1412,6 @@
     (state.doc.deletedIds || []).forEach(function (x) { del[normId(x)] = 1; });
     del[id] = 1;
     Object.keys(del).forEach(function (k) { if (isAdminId(k)) delete del[k]; });
-    delete del['admin'];
     state.doc.deletedIds = Object.keys(del);
     if (u.prov && u.prov.ledger && state.adminTok) {
       try { await ledgerCall({ action:'user_delete', token:state.adminTok, id:id }); } catch (e) {}
@@ -1741,6 +1740,14 @@
     pass: function () { return jget(K_PASS, null); }
   };
 })();
+</script>
+<script>
+/* 서비스 워커 — 포털 껍데기를 저장해 두어 끊겨도 오프라인 안내가 열립니다 */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
 </script>
 </body>
 </html>

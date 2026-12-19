@@ -625,7 +625,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   /* ================= 유틸 ================= */
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.prototype.slice.call(r.querySelectorAll(s));
-  const DEFAULT_PW_SHA = '6412a41f53be0c957da1f68aa496f7ee20d738697a22cba6c89e595672680883';
   const VAULT_KEY = 'dfp.vault.v1';
   const ITERS = 210000;
   const CHECK = 'deoksin-finance-report-v1';
@@ -871,14 +870,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     // first run
     if (lockMode === 'setup') {
-      if (await sha256Hex(pw) === DEFAULT_PW_SHA) {
-        $('#lockBtn').disabled = true;
-        const r = await createVault(pw);
-        $('#lockBtn').disabled = false;
-        state.key = r.key; state.vault = r.vault; state.data = r.data;
-        await enterApp(pw);
-        return;
-      }
       if (pw.length < 6) { err.textContent = '6자 이상으로 정해 주세요.'; return; }
       setLockMode('confirm');
       $('#pw').value = pw;

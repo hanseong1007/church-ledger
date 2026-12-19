@@ -20,6 +20,7 @@
   function $(s, r) { return (r || document).querySelector(s); }
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function uid() { return 'b' + Math.random().toString(36).slice(2, 9); }
 
   function page() { return S.pages[S.index] || null; }
@@ -367,7 +368,7 @@
       imgs.push(cv ? cv.toDataURL('image/jpeg', 0.92) : S.pages[i].src);
     }
     var w = window.open('', '_blank');
-    var html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + (title || '악보') + '</title>' +
+    var html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + escHtml(title || '악보') + '</title>' +
       '<style>@page{size:A4 portrait;margin:10mm}body{margin:0;font-family:sans-serif}' +
       '.sheet{page-break-after:always;display:flex;align-items:flex-start;justify-content:center}' +
       '.sheet:last-child{page-break-after:auto}.sheet img{width:100%;max-height:277mm;object-fit:contain}' +
@@ -398,8 +399,24 @@
     });
   }
 
+  /* PDF 도구(320KB)는 PDF를 골랐을 때만 불러온다 — 첫 화면을 가볍게 */
+  let _pdfPromise = null;
+  function ensurePdfJs() {
+    if (global.pdfjsLib) return Promise.resolve(global.pdfjsLib);
+    if (!_pdfPromise) {
+      _pdfPromise = new Promise(function (res, rej) {
+        var s = document.createElement('script');
+        s.src = 'lib/pdf.min.js'; s.async = true;
+        s.onload = function () { global.pdfjsLib ? res(global.pdfjsLib) : rej(new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)')); };
+        s.onerror = function () { _pdfPromise = null; rej(new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)')); };
+        document.head.appendChild(s);
+      });
+    }
+    return _pdfPromise;
+  }
+
   async function loadPdfFile(file, onProgress) {
-    if (!global.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했습니다 (인터넷 연결 후 다시 시도)');
+    await ensurePdfJs();
     global.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
     var buf = await file.arrayBuffer();
     var pdf = await global.pdfjsLib.getDocument({ data: buf }).promise;

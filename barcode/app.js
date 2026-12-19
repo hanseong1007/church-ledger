@@ -19,6 +19,24 @@ const todayStr = () => { const d = new Date(), z = n => String(n).padStart(2, '0
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); const z = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+/* 무거운 라이브러리(엑셀 1MB · 바코드 판독 330KB)는 필요할 때 한 번만 불러온다 — 첫 화면을 가볍게 */
+const _libPromises = {};
+function loadVendorScript(globalName, src) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+  if (!_libPromises[globalName]) {
+    _libPromises[globalName] = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = () => window[globalName] ? res(window[globalName]) : rej(new Error('불러오지 못했습니다: ' + src));
+      s.onerror = () => { delete _libPromises[globalName]; rej(new Error('인터넷에 연결한 뒤 다시 시도해 주세요')); };
+      document.head.appendChild(s);
+    });
+  }
+  return _libPromises[globalName];
+}
+const ensureXlsx = () => loadVendorScript('XLSX', 'vendor/xlsx.full.min.js');
+const ensureZXing = () => loadVendorScript('ZXing', 'vendor/zxing.min.js');
+
 /* 토스트 */
 let toastTimer = null;
 function toast(msg, kind) {
@@ -540,6 +558,7 @@ function importRecords(records) {
 
 async function handleExcel(file) {
   try {
+    await ensureXlsx();
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array', cellDates: true });
     const rows = rowsFromWorkbook(wb);
@@ -575,7 +594,8 @@ async function handleExcel(file) {
   }
 }
 
-function downloadTemplate() {
+async function downloadTemplate() {
+  try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
   const aoa = [
     ['교인번호', '성명', '직분', '구역', '연락처', '비고'],
     ['0001', '박한성', '집사', '1구역', '010-0000-0001', ''],
@@ -1435,7 +1455,8 @@ function updateExportCount() {
   $('#expCount').textContent = n ? `${n}건 내보낼 수 있습니다` : '아직 내보낼 기록이 없습니다';
 }
 
-function buildExcel() {
+async function buildExcel() {
+  try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
   const entries = exportRangeEntries();
   if (!entries.length) { toast('해당 기간에 기록이 없습니다', 'err'); return; }
   const cols = S.settings.dimode.cols;
@@ -1849,8 +1870,8 @@ async function startCamera() {
   }
   // ZXing 폴백
   try {
+    const Z = await ensureZXing();
     const hints = new Map();
-    const Z = window.ZXing;
     hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [
       Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39,
       Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.ITF
@@ -1993,6 +2014,7 @@ async function zxingTryUrl(url, single) {
 
 /* 사진·화면 한 장을 여러 방법으로 읽기 */
 async function decodeImageDeep(img) {
+  await ensureZXing();
   const w = img.naturalWidth || img.width;
   const small = Math.max(w, img.naturalHeight || img.height) < 900;
   const urls = [];

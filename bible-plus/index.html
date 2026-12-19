@@ -61,7 +61,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="shell.js"></script>
+<script src="shell.js" defer></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(function () {});

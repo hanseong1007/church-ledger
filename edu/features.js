@@ -798,6 +798,22 @@ async function zipRead(zi, entry) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+/* 아주 예전 브라우저(DecompressionStream 없음)에서만 JSZip 을 그때 한 장 불러온다 — 첫 화면을 가볍게 */
+let _jszipPromise = null;
+function loadJSZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  if (!_jszipPromise) {
+    _jszipPromise = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'jszip.min.js'; s.async = true;
+      s.onload = () => window.JSZip ? res(window.JSZip) : rej(new Error('압축 도구를 불러오지 못했습니다'));
+      s.onerror = () => { _jszipPromise = null; rej(new Error('압축 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요')); };
+      document.head.appendChild(s);
+    });
+  }
+  return _jszipPromise;
+}
+
 /* .hwpx 안의 본문 XML 문자열들 */
 async function hwpxSections(buf) {
   const zi = zipEntries(buf);
@@ -810,7 +826,8 @@ async function hwpxSections(buf) {
     let raw;
     try { raw = await zipRead(zi, entry); }
     catch (e) {
-      if (e && e.message === 'no-inflate' && window.JSZip) {
+      if (e && e.message === 'no-inflate') {
+        await loadJSZip();
         const zip = await JSZip.loadAsync(buf);
         raw = await zip.file(nm).async('uint8array');
       } else throw e;

@@ -911,7 +911,8 @@
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
-      window.open(url, '_blank');
+      const w = window.open(url, '_blank');
+      if (w) { try { w.opener = null; } catch (e) {} } else BA.toast('팝업이 막혔습니다. 브라우저에서 팝업을 허용해 주세요', 'err');
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) { BA.toast('PDF를 열지 못했습니다', 'err'); }
   }

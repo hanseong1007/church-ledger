@@ -1,5 +1,5 @@
 /* 성경노트 서비스 워커 — 앱 껍데기만 저장해 두고, 본문·자료는 앱이 따로 캐시한다 */
-var CACHE = 'bible-app-v17';
+var CACHE = 'bible-app-v18';
 var FILES = [
   './', 'index.html', 'css/app.css',
   'js/config.js', 'js/util.js', 'js/db.js', 'js/marks.js', 'js/sync.js', 'js/text.js',
@@ -18,7 +18,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return k.indexOf('bible-app-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 

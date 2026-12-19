@@ -14,20 +14,26 @@
  *   · 깨지는 스트림 프록시나 우회 다운로드는 넣지 않습니다.
  */
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Cache-Control': 'public, max-age=600'
-};
+const ALLOWED_ORIGIN = /^https:\/\/([a-z0-9-]+\.)?deoksin-church\.pages\.dev$|^https:\/\/hanseong1007\.github\.io$|^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
+function corsHeaders(request) {
+  const origin = (request && request.headers.get('Origin')) || '';
+  const allow = ALLOWED_ORIGIN.test(origin) ? origin : 'https://deoksin-church.pages.dev';
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Vary': 'Origin',
+    'Access-Control-Allow-Methods': 'GET,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Cache-Control': 'public, max-age=600'
+  };
+}
 
 const UA_MOBILE = 'Mozilla/5.0 (Linux; Android 13; SM-S908N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
 const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-function json(obj, status = 200) {
+function json(obj, status = 200, request = null) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, CORS)
+    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, corsHeaders(request))
   });
 }
 
@@ -265,7 +271,7 @@ async function fromOembed(id) {
 export async function onRequestGet(context) {
   const u = new URL(context.request.url);
   const id = videoId(u.searchParams.get('url') || u.searchParams.get('v') || u.searchParams.get('id') || '');
-  if (!id) return json({ ok: false, reason: 'NO_ID', message: '유튜브 주소나 영상 ID를 넣어 주세요.' }, 400);
+  if (!id) return json({ ok: false, reason: 'NO_ID', message: '유튜브 주소나 영상 ID를 넣어 주세요.' }, 400, context.request);
 
   const metaOnly = u.searchParams.get('meta') === '1';
   const debug = u.searchParams.get('debug') === '1';
@@ -313,7 +319,7 @@ export async function onRequestGet(context) {
       paragraphs: toParagraphs(segments),
       text: segments.map((s) => s.text).join(' ').replace(/\s{2,}/g, ' ').trim(),
       ...(debug ? { notes } : {})
-    });
+    }, 200, context.request);
   }
 
   return json({
@@ -323,9 +329,9 @@ export async function onRequestGet(context) {
     title, author, description,
     message: '이 영상의 자막을 서버에서 받아오지 못했습니다(유튜브가 봇 확인을 요구할 때가 있습니다). 영상 설명글에서 읽은 정보는 채웠으니, 설교 원고는 유튜브 앱의 [스크립트]를 붙여 넣거나 Gemini 키를 넣어 채워 주세요.',
     ...(debug ? { notes } : {})
-  });
+  }, 200, context.request);
 }
 
-export async function onRequestOptions() {
-  return new Response(null, { status: 204, headers: CORS });
+export async function onRequestOptions(context) {
+  return new Response(null, { status: 204, headers: corsHeaders(context && context.request) });
 }

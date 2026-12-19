@@ -475,7 +475,7 @@
         }
         /* PDF·사진은 새 탭에서 크게 */
         var w = window.open(url, '_blank');
-        if (!w) U.toast('팝업이 막혔습니다. 다시 눌러 주세요');
+        if (w) { try { w.opener = null; } catch (e) {} } else U.toast('팝업이 막혔습니다. 다시 눌러 주세요');
         setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
       }
     });
