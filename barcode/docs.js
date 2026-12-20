@@ -101,10 +101,31 @@
       formWidth: num(d.formWidth, 174),
       formFont: num(d.formFont, 9.5),
       itemFilter: Array.isArray(d.itemFilter) ? d.itemFilter.filter(Boolean) : [],
-      splitItems: !!d.splitItems
+      splitItems: !!d.splitItems,
+      sheet: sheetCfg()
     };
   }
   function num(v, d) { const n = Number(v); return isFinite(n) && n > 0 ? n : d; }
+  function clampNum(v, min, max, d) {
+    const n = Number(v);
+    if (!isFinite(n)) return d;
+    return Math.min(max, Math.max(min, n));
+  }
+  /* 헌금 집계표 (3단 서식) 설정 — 교회 종이 서식 사진과 같은 모양 */
+  function sheetCfg(over) {
+    const d = (state().settings && state().settings.doc) || {};
+    const s = Object.assign({}, d.sheet || {}, over || {});
+    return {
+      subtotal: !!s.subtotal,
+      overlay: !!s.overlay,
+      title: String(s.title == null ? '' : s.title).trim(),
+      rows: Math.round(clampNum(s.rows, 8, 26, 24)),
+      top: Math.round(clampNum(s.top, 0, 120, 16) * 10) / 10,
+      left: Math.round(clampNum(s.left, 0, 60, 9) * 10) / 10,
+      width: Math.round(clampNum(s.width, 120, 205, 192) * 10) / 10,
+      font: Math.round(clampNum(s.font, 6, 16, 10.5) * 10) / 10
+    };
+  }
 
   /* ─────────── 헌금 항목 고르기 ─────────── */
   function allItemNames() {
@@ -155,6 +176,36 @@
     if (cnt) cnt.textContent = sel.length ? sel.length + '가지 선택' : '전체 ' + names.length + '가지';
     const split = $('#optSplitItems');
     if (split) split.checked = !!docCfg().splitItems;
+    renderSheetOpts();
+  }
+
+  /* ─────────── 헌금 집계표 설정 (체크박스·제목·줄 수·오프셋 mm) ─────────── */
+  let sheetTitleTimer = null;
+  function renderSheetOpts() {
+    if (!$('#optSheetSubtotal')) return;
+    const c = sheetCfg();
+    const set = (id, v) => { const el = $(id); if (el && document.activeElement !== el) el.value = v; };
+    set('#sheetTitleInput', c.title);
+    set('#sheetRows', c.rows);
+    set('#sheetTop', c.top); set('#sheetLeft', c.left); set('#sheetWidth', c.width); set('#sheetFont', c.font);
+    $('#optSheetSubtotal').checked = c.subtotal;
+    if ($('#optSheetOverlay')) $('#optSheetOverlay').checked = c.overlay;
+    if ($('#sheetOvFields')) $('#sheetOvFields').hidden = !c.overlay;
+  }
+  function saveSheet(patch) {
+    const d = state().settings.doc;
+    d.sheet = Object.assign({}, d.sheet || {}, patch || {});
+    BA.save();
+    renderSheetOpts();
+    refreshSheetPreview();
+  }
+  /* 미리보기를 열어 둔 채 체크박스·설정을 바꾸면 곧바로 다시 그린다 */
+  function refreshSheetPreview() {
+    const card = $('#docPreviewCard');
+    if (!card || card.hidden || card.dataset.kind !== 'sheet' || card.dataset.qid) return;
+    const item = buildKind('sheet');
+    if (!item.entries || !item.entries.length) return;
+    previewItem(item, false, 'sheet', true);
   }
 
   function periodText(p) {
@@ -204,6 +255,125 @@
       if (order === 'date') return a.localeCompare(b);
       return obj[b].amount - obj[a].amount;
     }).map(k => ({ key: k, ...obj[k] }));
+  }
+
+  /* ─────────── 헌금 집계표 (3단 6열 서식) ───────────
+     교회에서 쓰는 종이 서식(주정헌금 집계표)과 같은 모양.
+     · 제목 상자(이중 테두리): {항목명} 집계표 (2026년 12월 20일)
+     · 3단 × (성명 | 금액) 6열, 단 사이는 이중 세로선, 한 단 24줄(72칸)
+     · 왼쪽 단부터 아래로 채우고, 넘으면 다음 단 → 다음 장
+     · 날짜·항목마다 새 장 (항목 선택 칩 · 기간을 따름)
+     · [1부·2부 끝부분 합계] 체크 시 1부 명단 끝에 `1부 계`, 2부 명단 끝에 `2부 계`
+     · 인쇄된 종이 서식 위에 글자만 얹기(overlay)에서는 선·머리글을 빼고
+       날짜·성명·금액만 같은 자리에 인쇄한다. */
+  function krDateText(dateStr) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
+    if (!m) return String(dateStr || '');
+    return (+m[1]) + '년 ' + (+m[2]) + '월 ' + (+m[3]) + '일';
+  }
+  function sheetPartOf(e) {
+    const svc = String(e.service || '').trim();
+    if (/1부/.test(svc)) return '1부';
+    if (/2부/.test(svc)) return '2부';
+    if (/3부/.test(svc)) return '3부';
+    return svc || '기타';
+  }
+  function sheetPartRank(p) {
+    if (p === '1부') return 0;
+    if (p === '2부') return 1;
+    if (p === '3부') return 2;
+    return p === '기타' ? 9 : 3;
+  }
+  /* 명단을 칸 목록으로 — 1부 → 2부 → 3부 → 그 밖 예배 순, 각 부 안은 교인번호 순.
+     합계를 넣으면 각 부 명단 바로 뒤에 `{부} 계` 칸을 넣는다. */
+  function sheetCellsOf(list, subtotal) {
+    const groups = {};
+    list.forEach(e => { const k = sheetPartOf(e); (groups[k] = groups[k] || []).push(e); });
+    const parts = Object.keys(groups).sort((a, b) =>
+      sheetPartRank(a) - sheetPartRank(b) || a.localeCompare(b, 'ko'));
+    const byMember = (a, b) =>
+      String(a.memberNo || '').localeCompare(String(b.memberNo || '')) ||
+      String(a.name || '').localeCompare(String(b.name || ''), 'ko') ||
+      (a.ts || 0) - (b.ts || 0);
+    const cells = [];
+    parts.forEach(p => {
+      const rows = groups[p].slice().sort(byMember);
+      rows.forEach(e => cells.push({ name: e.name || '', amount: +e.amount || 0, sub: false }));
+      if (subtotal) {
+        const sum = rows.reduce((s, e) => s + (+e.amount || 0), 0);
+        cells.push({ name: p === '기타' ? '합계' : p + ' 계', amount: sum, sub: true });
+      }
+    });
+    return cells;
+  }
+  function sheetPageHtml(ctx) {
+    const cfg = ctx.cfg, R = cfg.rows, cells = ctx.cells;
+    const W = cfg.width;
+    const gapW = 0.9 * (W / 192);
+    const secW = (W - gapW * 2) / 3;
+    const nameW = secW * 0.542, amtW = secW - nameW;
+    const cols = [nameW, amtW, gapW, nameW, amtW, gapW, nameW, amtW]
+      .map(v => v.toFixed(2) + 'mm').join(' ');
+    let inner = '';
+    for (let r = 0; r <= R; r++) {
+      for (let s = 0; s < 3; s++) {
+        if (s > 0) inner += `<div class="shGap"></div>`;
+        const lastCol = s === 2;
+        if (r === 0) {
+          inner += `<div class="shCell shHead shName">성 명</div>`
+            + `<div class="shCell shHead shAmt${lastCol ? ' shEnd' : ''}">금 액</div>`;
+        } else {
+          const c = cells[s * R + (r - 1)];
+          const cls = c && c.sub ? ' shSub' : '';
+          inner += `<div class="shCell shName${cls}">${c ? esc(c.name) : ''}</div>`
+            + `<div class="shCell shAmt${lastCol ? ' shEnd' : ''}${cls}">${c ? won(c.amount) : ''}</div>`;
+        }
+      }
+    }
+    const overlay = !!cfg.overlay;
+    return `<div class="sheetPage${overlay ? ' shOverlay' : ''}" style="padding:${cfg.top}mm 0 0 ${cfg.left}mm;--sh-font:${cfg.font}pt">`
+      + `<div class="shWrap" style="width:${W}mm">`
+      + `<div class="shTitleBox"><div class="shTitleInner">`
+      + `<span class="shTitleMain">${esc(ctx.titleBase)}</span>`
+      + `<span class="shTitleOpen"> (</span><span class="shTitleDate">${esc(ctx.dateText)}</span><span class="shTitleClose">)</span>`
+      + `</div></div>`
+      + `<div class="shGapTop"></div>`
+      + `<div class="shGrid" style="grid-template-columns:${cols};grid-template-rows:9.4mm repeat(${R}, 9.6mm)">${inner}</div>`
+      + `</div></div>`;
+  }
+  function sheetPages(entries, period, sheetOver) {
+    if (!entries.length) return [];
+    const cfg = sheetCfg(sheetOver);
+    const groups = {};
+    entries.forEach(e => {
+      const k = (e.date || '') + '\u0001' + (e.itemName || '기타');
+      (groups[k] = groups[k] || []).push(e);
+    });
+    const keys = Object.keys(groups).sort((a, b) => {
+      const A = a.split('\u0001'), B = b.split('\u0001');
+      if (A[0] !== B[0]) return A[0].localeCompare(B[0]);
+      const sa = groups[a].reduce((s, e) => s + (+e.amount || 0), 0);
+      const sb = groups[b].reduce((s, e) => s + (+e.amount || 0), 0);
+      return sb - sa || A[1].localeCompare(B[1], 'ko');
+    });
+    const CAP = cfg.rows * 3;
+    const pages = [];
+    keys.forEach(k => {
+      const parts = k.split('\u0001');
+      const date = parts[0], itemName = parts[1];
+      const cells = sheetCellsOf(groups[k], cfg.subtotal);
+      const base = cfg.title ? cfg.title.replace(/\{항목\}/g, itemName) : (itemName + ' 집계표');
+      const dateText = krDateText(date);
+      const total = Math.max(1, Math.ceil(cells.length / CAP));
+      for (let pi = 0; pi < total; pi++) {
+        pages.push(sheetPageHtml({
+          titleBase: base, dateText,
+          cells: cells.slice(pi * CAP, (pi + 1) * CAP),
+          cfg, partNo: pi + 1, partCount: total
+        }));
+      }
+    });
+    return pages;
   }
 
   /* ─────────── 헌금 접수 확인표 ─────────── */
@@ -555,6 +725,7 @@
       case 'receipt': return receiptPages(list);
       case 'weekly': return weeklyPages(list);
       case 'report': return reportPages(list, item.period);
+      case 'sheet': return sheetPages(list, item.period, item.sheet);
       case 'income': return incomePages(list, item.period, item.useForm, item.split);
       case 'stats': return statsPages(list, item.period, item.note);
       default: return [];
@@ -610,7 +781,7 @@
     BA.renderPrintQueue();
   }
 
-  function previewItem(item, fromQueue, kindOverride) {
+  function previewItem(item, fromQueue, kindOverride, noScroll) {
     const box = $('#docScroller');
     if (!box) return;
     const card = $('#docPreviewCard');
@@ -618,7 +789,7 @@
     card.dataset.kind = fromQueue ? 'queue' : (kindOverride || item.kind);
     if (fromQueue) card.dataset.qid = item.id; else delete card.dataset.qid;
     $('#docPreviewTitle').textContent = (item.kind === 'labels' || item.kind === 'envelope')
-      ? '라벨 미리보기' : '서식 미리보기';
+      ? '라벨 미리보기' : (item.kind === 'sheet' ? '헌금 집계표 미리보기' : '서식 미리보기');
     if (item.kind === 'labels' || item.kind === 'envelope') {
       const jobs = labelJobsOf(item);
       const spec = BA.specFromSnapshot(item.spec);
@@ -632,7 +803,7 @@
       });
       $('#docPageInfo').textContent = n + '쪽';
       scaleDocPreview();
-      setTimeout(() => { const c = $('#docPreviewCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+      if (!noScroll) setTimeout(() => { const c = $('#docPreviewCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
       return;
     }
     const pages = pagesFor(item);
@@ -640,7 +811,7 @@
     box.innerHTML = pages.map(html => `<div class="pvWrap"><div class="pvPage">${html}</div></div>`).join('');
     $('#docPageInfo').textContent = pages.length + '쪽';
     scaleDocPreview();
-    setTimeout(() => { const c = $('#docPreviewCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+    if (!noScroll) setTimeout(() => { const c = $('#docPreviewCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
   }
 
   function scaleDocPreview() {
@@ -807,7 +978,8 @@
       kind: realKind, entries: list, period: p, church: s.church, title: realKind,
       split,
       itemFilter: docItemFilter().slice(),
-      useForm: realKind === 'income' && cfg.formBg && isImage()
+      useForm: realKind === 'income' && cfg.formBg && isImage(),
+      sheet: realKind === 'sheet' ? sheetCfg() : undefined
     };
   }
 
@@ -831,7 +1003,8 @@
         spec: item.spec,
         split: !!item.split,
         itemFilter: item.itemFilter || [],
-        useForm: !!item.useForm
+        useForm: !!item.useForm,
+        sheet: item.sheet || undefined
       };
       qItem.count = (item.kind === 'envelope' || item.kind === 'labels')
         ? (item.jobs || []).length
@@ -951,6 +1124,36 @@
       state().settings.doc.splitItems = e.target.checked;
       BA.save();
       BA.toast(e.target.checked ? '항목별로 새 페이지에 나눠 인쇄합니다' : '한 장에 이어서 인쇄합니다', 'ok');
+    });
+
+    /* 헌금 집계표 (3단 서식) — 1부·2부 합계 체크박스 · 종이 서식 위 인쇄 · 제목 · 줄 수 · 오프셋 */
+    if ($('#optSheetSubtotal')) $('#optSheetSubtotal').addEventListener('change', e => {
+      saveSheet({ subtotal: !!e.target.checked });
+      BA.toast(e.target.checked ? '1부·2부 끝부분에 합계 줄(1부 계 / 2부 계)을 넣습니다' : '합계 줄 없이 명단만 인쇄합니다', 'ok');
+    });
+    if ($('#optSheetOverlay')) $('#optSheetOverlay').addEventListener('change', e => {
+      saveSheet({ overlay: !!e.target.checked });
+      BA.toast(e.target.checked ? '종이 서식 위에 날짜·성명·금액만 얹어 인쇄합니다' : '서식 표까지 함께 인쇄합니다', 'ok');
+    });
+    if ($('#sheetTitleInput')) {
+      $('#sheetTitleInput').addEventListener('input', e => {
+        const d = state().settings.doc;
+        d.sheet = Object.assign({}, d.sheet || {}, { title: e.target.value.slice(0, 24) });
+        BA.save();
+        clearTimeout(sheetTitleTimer);
+        sheetTitleTimer = setTimeout(refreshSheetPreview, 220);
+      });
+      $('#sheetTitleInput').addEventListener('change', () => { renderSheetOpts(); refreshSheetPreview(); });
+    }
+    if ($('#sheetRows')) $('#sheetRows').addEventListener('change', e => {
+      saveSheet({ rows: Math.round(clampNum(e.target.value, 8, 26, 24)) });
+    });
+    [['#sheetTop', 'top'], ['#sheetLeft', 'left'], ['#sheetWidth', 'width'], ['#sheetFont', 'font']].forEach(pair => {
+      const el = $(pair[0]);
+      if (el) el.addEventListener('change', () => {
+        const p = {}; p[pair[1]] = Number(el.value);
+        saveSheet(p);
+      });
     });
     if ($('#btnDocItemLabel')) $('#btnDocItemLabel').addEventListener('click', () => {
       const sel = docItemFilter();
@@ -1152,6 +1355,7 @@
     }
     loadForm().then(() => { renderFormPanel(); updateDocCount(); }).catch(() => { });
     renderStats();
+    renderSheetOpts();
     updateDocCount();
   }
 
@@ -1175,7 +1379,8 @@
     renderDocItemPicker, renderStatItemChips,
     renderEnvelopeSelect,
     previewQueueItem, printQueueItem, printQueueAll, printKind,
-    pagesFor, receiptPages, weeklyPages, reportPages, incomePages, itemIncomePages, statsPages,
+    pagesFor, receiptPages, weeklyPages, reportPages, sheetPages, incomePages, itemIncomePages, statsPages,
+    sheetCfg, renderSheetOpts, refreshSheetPreview,
     summaryOf,
     get form() { return FORM; }
   };

@@ -613,6 +613,62 @@ input[type=range]{width:100%;accent-color:var(--gold-2)}
 .reportPage .signCell{min-height:13mm}
 .slipT td.memo{height:16mm}
 
+/* ══════════ 헌금 집계표 (3단 서식 — 교회 종이 서식 사진 맞춤) ══════════ */
+.docCard .sheetOpts{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:7px}
+.docCard .sheetOpts .switchLine{margin:0}
+.docCard .sheetOpts .grid2{gap:6px}
+.docCard .sheetOpts .field>span{font-size:11px}
+.sheetPage{
+  box-sizing:border-box;width:210mm;height:297mm;background:#fff;color:#000;position:relative;overflow:hidden;
+  font-family:"Batang","바탕","Noto Serif KR","Nanum Myeongjo",serif;font-size:10.5pt;line-height:1.15;
+}
+.sheetPage .shWrap{box-sizing:border-box}
+.sheetPage .shTitleBox{box-sizing:border-box;height:10mm;border:1.5pt solid #111;padding:.6mm}
+.sheetPage .shTitleInner{
+  box-sizing:border-box;height:100%;border:.6pt solid #111;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  font-size:16pt;font-weight:700;letter-spacing:.2px;white-space:nowrap;
+}
+.sheetPage .shTitleDate{letter-spacing:.5px}
+.sheetPage .shTitleOpen{margin-left:.35em}
+.sheetPage .shGapTop{height:2.8mm}
+.sheetPage .shGrid{
+  display:grid;box-sizing:border-box;width:100%;background:#fff;
+  border-left:1.2pt solid #111;border-top:1.2pt solid #111;
+}
+.sheetPage .shCell{
+  box-sizing:border-box;display:flex;align-items:center;padding:0 1.8mm;overflow:hidden;white-space:nowrap;
+  border-bottom:.8pt solid #111;font-size:var(--sh-font,10.5pt);
+}
+.sheetPage .shCell.shName{justify-content:flex-start;border-right:.8pt solid #111}
+.sheetPage .shCell.shAmt{justify-content:flex-end;font-variant-numeric:tabular-nums;border-right:0}
+.sheetPage .shCell.shAmt.shEnd{border-right:1.2pt solid #111}
+.sheetPage .shCell.shHead{justify-content:center;font-size:11pt;font-weight:700;letter-spacing:.35em;text-indent:.35em}
+.sheetPage .shCell.shSub{font-weight:700}
+.sheetPage .shGap{box-sizing:border-box;border-left:.8pt solid #111;border-right:.8pt solid #111}
+
+/* 인쇄된 종이 서식 위에 글자만 얹어 인쇄 — 선·머리글·제목은 빼고 날짜·성명·금액만 */
+.sheetPage.shOverlay .shGrid{border-color:transparent}
+.sheetPage.shOverlay .shCell,
+.sheetPage.shOverlay .shCell.shName,
+.sheetPage.shOverlay .shCell.shAmt,
+.sheetPage.shOverlay .shCell.shAmt.shEnd,
+.sheetPage.shOverlay .shGap{border-color:transparent}
+.sheetPage.shOverlay .shCell.shHead{visibility:hidden}
+.sheetPage.shOverlay .shTitleBox{border-color:transparent;padding:0}
+.sheetPage.shOverlay .shTitleInner{border-color:transparent;justify-content:flex-start}
+.sheetPage.shOverlay .shTitleMain,
+.sheetPage.shOverlay .shTitleOpen,
+.sheetPage.shOverlay .shTitleClose{display:none}
+.sheetPage.shOverlay .shTitleDate{
+  position:absolute;left:49%;width:36%;top:50%;transform:translateY(-50%);
+  text-align:center;font-size:15pt;letter-spacing:0;
+}
+@media (min-width:720px){
+  /* PC 넓은 화면에서는 서식 미리보기가 두 단을 가로질러 전체 폭을 쓰게 (작게 줄지 않게) */
+  .tab[data-tab="print"] #docPreviewCard{grid-column:1/-1}
+}
+
 /* ══════════ 입장 잠금 (이름) ══════════ */
 body.locked .app,body.locked .tabbar,body.locked .recBar{display:none !important}
 .gate[hidden]{display:none !important}

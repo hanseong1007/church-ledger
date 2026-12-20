@@ -500,6 +500,29 @@
         </div>
 
         <div class="docList" id="docList">
+          <div class="docCard" data-doc="sheet">
+            <div class="docInfo"><b>📋 헌금 집계표 (3단 서식)</b><small>교회 종이 서식과 같은 3단 6열(성명·금액) · 단 사이 이중선 · 한 단 24줄(72칸) · 제목에 항목명과 날짜가 자동으로 들어갑니다. 위에서 기간과 헌금 항목을 고른 뒤 누르세요.</small>
+              <div class="sheetOpts">
+                <label class="switchLine"><input type="checkbox" id="optSheetSubtotal"><span>1부·2부 끝부분 합계 넣기 (1부 계 / 2부 계)</span></label>
+                <label class="switchLine"><input type="checkbox" id="optSheetOverlay"><span>인쇄된 종이 서식 위에 글자만 얹어 인쇄 (날짜·성명·금액만)</span></label>
+                <div class="grid2">
+                  <label class="field"><span>집계표 제목 (비우면 “항목명 집계표”)</span><input type="text" id="sheetTitleInput" maxlength="24" placeholder="예: 주정헌금 집계표"></label>
+                  <label class="field"><span>한 단 줄 수 (서식 사진은 24줄)</span><input type="number" id="sheetRows" min="8" max="26" step="1" value="24"></label>
+                </div>
+                <div class="grid2" id="sheetOvFields" hidden>
+                  <label class="field"><span>위쪽 여백(mm)</span><input type="number" id="sheetTop" min="0" max="120" step="0.5" value="16"></label>
+                  <label class="field"><span>왼쪽 여백(mm)</span><input type="number" id="sheetLeft" min="0" max="60" step="0.5" value="9"></label>
+                  <label class="field"><span>내용 폭(mm)</span><input type="number" id="sheetWidth" min="120" max="205" step="0.5" value="192"></label>
+                  <label class="field"><span>글자 크기(pt)</span><input type="number" id="sheetFont" min="6" max="16" step="0.5" value="10.5"></label>
+                </div>
+              </div>
+            </div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+          </div>
           <div class="docCard" data-doc="envelope">
             <div class="docInfo"><b>✉️ 헌금 봉투 라벨</b><small>A4 2열·8칸 대형 · 이름·직분·번호·QR·막대</small>
               <select id="envItem" class="docSel" aria-label="봉투 라벨 헌금 항목"></select>

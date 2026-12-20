@@ -231,7 +231,14 @@ function freshState() {
         formBg: false,
         formTop: 55, formLeft: 18, formWidth: 174, formFont: 9.5,
         itemFilter: [],      /* 인쇄 서식에서 고른 헌금 항목 (빈 배열 = 전체) */
-        splitItems: false    /* 항목별로 따로 페이지 나눠 인쇄(별지 분리) */
+        splitItems: false,   /* 항목별로 따로 페이지 나눠 인쇄(별지 분리) */
+        sheet: {             /* 헌금 집계표 (3단 서식 — 교회 종이 서식 사진 맞춤) */
+          subtotal: false,   /* 1부·2부 끝부분 합계 줄(1부 계 / 2부 계) 넣기 — 체크박스 */
+          overlay: false,    /* 종이 서식 위에 글자만 얹어 인쇄 */
+          title: '',         /* 비우면 "항목명 집계표" */
+          rows: 24,          /* 한 단 줄 수 (사진 서식 24줄 = 72칸) */
+          top: 16, left: 9, width: 192, font: 10.5
+        }
       }
     }
   };
@@ -247,6 +254,10 @@ function normalizeState(raw) {
   st.settings.opts = { ...base.settings.opts, ...((raw.settings || {}).opts || {}) };
   st.settings.custom = { ...base.settings.custom, ...((raw.settings || {}).custom || {}) };
   st.settings.doc = { ...base.settings.doc, ...((raw.settings || {}).doc || {}) };
+  {
+    const rawSheet = ((raw.settings || {}).doc || {}).sheet;
+    st.settings.doc.sheet = { ...base.settings.doc.sheet, ...(rawSheet && typeof rawSheet === 'object' ? rawSheet : {}) };
+  }
   const mi = (raw.settings || {}).multiItems;
   st.settings.multiItems = Array.isArray(mi) ? mi.map(c => String(c)) : null;
   st.settings.multiOrder = ((raw.settings || {}).multiOrder === 'item') ? 'item' : 'member';
@@ -1651,6 +1662,7 @@ const QUEUE_KIND_LABEL = {
   receipt: '🧾 접수 확인표',
   weekly: '📊 주간 보고서',
   report: '🧮 기간 집계표',
+  sheet: '📋 헌금 집계표',
   income: '📄 수입내역서',
   stats: '📈 항목별 통계'
 };
@@ -2578,7 +2590,7 @@ function showHelp() {
         <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. 교인번호가 없으면 자동으로 붙습니다.</li>
         <li><b>2. 라벨</b> — 대상(한 교인의 여러 항목 · 전체 교인의 여러 항목 · 구역별)을 고르고 항목을 체크한 뒤 <b>미리보기</b> → <b>인쇄</b>. A4 라벨지에 맞춰 칸이 나뉘고, 이름이 길어도 잘리지 않게 글자 크기가 자동으로 맞춰집니다. 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 두세요.</li>
         <li><b>3. 스캔</b> — 라벨을 카메라로 비추면 교인과 항목이 자동으로 잡히고, 금액을 눌러 <b>집계에 추가</b>합니다. 사진으로 읽기, USB 스캐너도 됩니다.</li>
-        <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
+        <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>헌금 집계표(3단 서식)·수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. <b>헌금 집계표</b>는 교회 종이 서식과 같은 3단(성명·금액 × 3열, 한 단 24줄) 모양에 항목명·날짜·명단이 자동으로 들어가고, <b>1부·2부 끝부분 합계 넣기(1부 계 / 2부 계)</b>를 체크박스로 켜고 끌 수 있으며 <b>인쇄된 종이 서식 위에 글자만</b> 얹어 인쇄할 수도 있습니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
         <li><b>5. 통계</b> — 기간·예배·항목별 건수·금액·비율을 막대그래프로 보여 주고 A4로 인쇄합니다.</li>
         <li><b>6. 내보내기</b> — 디모데 재정에 올릴 엑셀을 만듭니다. 열 이름·순서는 디모데 양식에 맞게 바꿔 <b>프리셋</b>으로 저장하세요. 여기서 <b>폰↔PC 동기화</b>(암호화 구글 시트)도 연결합니다.</li>
         <li><b>7. 내역</b> — 저장된 헌금 기록을 <b>주간 전체</b>나 <b>선택 항목</b>(기간·예배·항목·성도명)으로 불러와 바로 고치고 지우고 다시 저장합니다.</li>
