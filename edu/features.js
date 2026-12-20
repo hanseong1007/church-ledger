@@ -1245,7 +1245,7 @@ function lgBulkModal(scroll) {
   const depts = visibleDepts();
   let h = '';
   h += '<div class="banner sky">여러 건을 한 번에 적습니다. <b>빈 줄은 저장하지 않습니다.</b> 줄마다 영수증을 붙일 수 있어요.</div>';
-  h += '<div class="row" style="margin-bottom:10px"><button type="button" class="btn primary block" data-act="lgb-scan">🧾 영수증 촬영으로 한 줄 채우기</button></div>';
+  h += '<div class="row" style="margin-bottom:10px"><button type="button" class="btn primary block" data-act="lgb-scan">🧾 영수증 촬영으로 채우기 (1줄 또는 품목별 여러 줄)</button></div>';
   h += '<div class="card flat" style="padding:12px;margin-bottom:12px"><div class="grid2">' +
     '<div class="field" style="margin:0"><label>한꺼번에 쓸 날짜</label><input type="date" id="lgbCommonDate" value="' + esc(st.date) + '"></div>' +
     '<div class="field" style="margin:0"><label>부서</label><select id="lgbCommonDept">' + opts(depts.map(d => [d.id, d.name]), st.deptId) + '</select></div></div>' +
@@ -1377,9 +1377,9 @@ function eduReceiptScan(optsIn, cb) {
   const o = Object.assign({ app: 'edu', categories: cats, defaultCategory: dflt, accent: '#f2604f' }, optsIn || {});
   window.ReceiptScan.scan(o, cb);
 }
-function eduReceiptMemo(r) {
+function eduReceiptMemo(r, itemName) {
   let memo = String((r && r.merchant) || '').trim();
-  const it = String((r && r.itemsText) || '').trim();
+  const it = itemName ? String(itemName) : String((r && r.itemsText) || '').trim();
   if (it) memo = memo ? (memo + ' · ' + it) : it;
   return memo;
 }
@@ -1413,12 +1413,46 @@ function eduFillLedgerModal(r) {
   }
   toast('영수증 내용을 채웠습니다 · 확인 후 저장하세요', 'ok');
 }
+function eduBulkRowEmpty(r) {
+  return !!r && !String(r.amount || '').replace(/[^0-9]/g, '') && !String(r.memo || '').trim() && !r.receipt;
+}
 function eduFillBulkRow(r) {
   lgBulkRead();
   const st = V.lgBulk; if (!st) return;
   const draft = eduReceiptDraft(r);
-  const memo = eduReceiptMemo(r);
   const cat = r.category || '기타지출';
+  if (r.mode === 'items' && r.items && r.items.length) {
+    /* ② 품목별로 여러 줄 펼쳐 채우기 — 각 줄에 날짜 · 매장+품목명 · 합계금액 · 영수증 사진 */
+    const tIdx = Number(r.target);
+    const canUseTarget = r.target !== 'new' && tIdx >= 0 && tIdx < st.rows.length && eduBulkRowEmpty(st.rows[tIdx]);
+    let start = canUseTarget ? tIdx : -1;
+    let placed = 0;
+    r.items.forEach(it => {
+      const qty = Math.max(1, Number(it.qty) || 1);
+      const amt = Number(it.amount) || Math.round((Number(it.unitPrice) || 0) * qty);
+      const memo = eduReceiptMemo(r, it.name || ('품목 ' + (placed + 1)));
+      let row;
+      if (start >= 0 && start + placed < st.rows.length && eduBulkRowEmpty(st.rows[start + placed])) {
+        row = st.rows[start + placed];
+        row.type = 'out'; row._err = '';
+        row.date = r.date || row.date || st.date;
+        row.amount = String(amt || '');
+        row.cat = cat; row.memo = memo;
+        if (draft) row.receipt = draft;
+      } else {
+        row = Object.assign(lgBulkRow(r.date || st.date, 'out'), {
+          date: r.date || st.date, amount: String(amt || ''), cat: cat, memo: memo, receipt: draft
+        });
+        st.rows.push(row);
+      }
+      placed++;
+    });
+    lgBulkModal();
+    toast(r.items.length + '개 품목을 ' + placed + '줄에 펼쳐 채웠습니다 · 확인 후 저장하세요', 'ok');
+    return;
+  }
+  /* ① 총합계 1줄로 채우기 (기본) */
+  const memo = eduReceiptMemo(r);
   let idx = Number(r.target);
   if (r.target === 'new' || !(idx >= 0 && idx < st.rows.length)) {
     st.rows.push(Object.assign(lgBulkRow(r.date || st.date, 'out'), {
@@ -1439,15 +1473,21 @@ function eduFillBulkRow(r) {
 function lgbScanFlow() {
   lgBulkRead();
   const st = V.lgBulk; if (!st) return;
-  const isEmpty = r => !String(r.amount || '').replace(/[^0-9]/g, '') && !String(r.memo || '').trim() && !r.receipt;
-  let emptyIdx = st.rows.findIndex(isEmpty);
+  let emptyIdx = st.rows.findIndex(eduBulkRowEmpty);
   const targets = st.rows.map((r, i) => {
-    const extra = isEmpty(r) ? ' (빈 줄)' : (r.memo ? ' · ' + String(r.memo).slice(0, 12) : (r.amount ? ' · ' + money(r.amount) + '원' : ''));
+    const extra = eduBulkRowEmpty(r) ? ' (빈 줄)' : (r.memo ? ' · ' + String(r.memo).slice(0, 12) : (r.amount ? ' · ' + money(r.amount) + '원' : ''));
     return { value: String(i), label: (i + 1) + '번째 줄' + extra };
   });
   targets.push({ value: 'new', label: '＋ 새 줄에 넣기' });
   const defT = emptyIdx >= 0 ? String(emptyIdx) : 'new';
-  eduReceiptScan({ targets: targets, targetLabel: '채울 줄', targetDefault: defT }, r => { if (r) eduFillBulkRow(r); });
+  eduReceiptScan({
+    targets: targets, targetLabel: '채울 줄', targetDefault: defT,
+    fillModes: [
+      { value: 'total', label: '① 총합계 1줄로 채우기 (기본)' },
+      { value: 'items', label: '② 품목별로 여러 줄 펼쳐 채우기' }
+    ],
+    modeLabel: '채우기 방식', modeDefault: 'total'
+  }, r => { if (r) eduFillBulkRow(r); });
 }
 
 /* ---------- 인쇄할 때 영수증 사진도 함께 (2026-12-06) ---------- */
