@@ -344,7 +344,11 @@ function normalizeItems(rawItems, dmVer, trash) {
   _itemsMigrated = false;
   const list = Array.isArray(rawItems) ? rawItems.filter(i => i && i.name) : [];
   if (dmVer >= 2) {
-    const out = list.map(normItemFields);
+    let out = list.map(normItemFields);
+    /* 디모데 22개가 이미 있으면 예전 2자리 기본 항목(01~06)이 섞여 들어와도 정리한다 */
+    if (out.some(i => /^\d{6}$/.test(String(i.code)))) {
+      out = out.filter(i => OLD_DEFAULT_CODES.indexOf(String(i.code)) < 0);
+    }
     out.forEach((it, idx) => { if (it.ord == null) it.ord = idx; });
     out.sort((a, b) => (a.ord - b.ord) || String(a.code).localeCompare(String(b.code)));
     return out;
