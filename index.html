@@ -329,6 +329,10 @@ textarea.inp{height:auto;min-height:64px;padding:10px 12px;line-height:1.5;resiz
 .amtbox .won{font-size:15px;font-weight:800;color:var(--muted)}
 .amtbox:focus-within{border-color:var(--brand-line);box-shadow:0 0 0 3px rgba(28,107,75,.1)}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.btn.scan-receipt{width:100%;height:50px;margin-bottom:10px;background:linear-gradient(160deg,var(--brand-mid),var(--brand-dark));border-color:var(--brand-dark);color:#fff;flex-direction:column;gap:1px;line-height:1.2;font-size:14.5px;box-shadow:0 3px 10px rgba(18,75,52,.22)}
+.btn.scan-receipt small{font-size:10.5px;font-weight:700;opacity:.86}
+.qbtn.scan{grid-column:1/-1;height:46px;font-size:13.5px;border-color:var(--brand-line);background:var(--brand-soft);color:var(--brand-dark);box-shadow:none}
+.qbtn.scan .ic{background:#fff;color:var(--brand);width:23px;height:23px;font-size:13px}
 .rec-zone{border:1px dashed var(--line);border-radius:12px;padding:10px;background:var(--surface2)}
 .rec-empty{display:flex;gap:8px}
 .rec-empty .btn{flex:1;height:42px;font-size:13px}
@@ -619,6 +623,9 @@ body.pp-lock{overflow:hidden}
       </button>
       <button class="qbtn out" type="button" data-new="expense">
         <span class="ic"><svg class="svg" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span>지출 기록
+      </button>
+      <button class="qbtn scan" type="button" id="btnQuickScan">
+        <span class="ic">🧾</span>영수증 촬영해서 기록하기
       </button>
     </div>
 
@@ -914,6 +921,10 @@ body.pp-lock{overflow:hidden}
       </button>
     </div>
     <div class="sheet-b">
+      <button class="btn scan-receipt" type="button" id="btnReceiptScan">
+        🧾 영수증 촬영
+        <small>날짜·금액·상호·품목 자동 입력 + 사진 첨부</small>
+      </button>
       <div class="seg" id="typeSeg" role="group" aria-label="구분">
         <button type="button" data-type="income" class="on">
           <svg class="svg" viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M12 19V5M5 12h14"/></svg>수입
@@ -1019,6 +1030,7 @@ body.pp-lock{overflow:hidden}
 </div><!-- /appRoot -->
 
 <script src="sheet-import.js" defer></script>
+<script src="receipt-scan.js" defer></script>
 <script>
 (function(){
   "use strict";
@@ -2007,6 +2019,68 @@ body.pp-lock{overflow:hidden}
   $("recDel").addEventListener("click", function(){
     pendingReceipt = null;
     renderReceiptSlot();
+  });
+  /* =========================================================
+     🧾 영수증 촬영 → 서식 자동 채우기 (2026-12-20)
+     APK: 네이티브 Google ML Kit 한국어 OCR / 웹: Tesseract.js
+     ========================================================= */
+  var receiptScanBusy = false;
+  function startReceiptScan(){
+    if (receiptScanBusy) return;
+    if (!window.ReceiptScan){ toast("영수증 촬영 기능을 불러오지 못했습니다"); return; }
+    if (!$("sheetWrap").classList.contains("open")) openSheet(null, "expense");
+    receiptScanBusy = true;
+    var cats = state.accounts.expense.slice();
+    var dflt = cats.indexOf("기타/기타지출") >= 0 ? "기타/기타지출" : (cats[cats.length - 1] || "");
+    try {
+      window.ReceiptScan.scan({
+        app: "root",
+        categories: cats,
+        defaultCategory: dflt,
+        accent: "#1c6b4b"
+      }, function(res){
+        receiptScanBusy = false;
+        if (!res) return;
+        applyReceiptToSheet(res);
+      });
+    } catch (e) {
+      receiptScanBusy = false;
+      toast("영수증 촬영을 시작하지 못했습니다");
+    }
+  }
+  function applyReceiptToSheet(res){
+    if (!$("sheetWrap").classList.contains("open")) openSheet(null, "expense");
+    setType("expense");
+    if (res.date) $("fDate").value = res.date;
+    var amt = Math.round(Number(res.amount) || 0);
+    $("fAmount").value = amt ? won(amt) : "";
+    var cats = state.accounts.expense.slice();
+    var rec = String(res.category || "");
+    if (rec && cats.indexOf(rec) < 0) cats.push(rec);
+    fillAccounts("expense", rec);
+    $("fCustomWrap").hidden = true;
+    var memo = String(res.merchant || "").trim();
+    var it = String(res.itemsText || "").trim();
+    if (it) memo = memo ? (memo + " · " + it) : it;
+    $("fMemo").value = memo.slice(0, 60);
+    if (res.method) {
+      var met = $("fMethod");
+      for (var i = 0; i < met.options.length; i++) {
+        if (met.options[i].value === res.method || met.options[i].text === res.method) { met.value = met.options[i].value; break; }
+      }
+    }
+    if (res.image && res.image.dataUrl) {
+      pendingReceipt = { d: res.image.dataUrl, n: "영수증_" + (res.date || todayStr()) + ".jpg", w: res.image.w || 0, h: res.image.h || 0 };
+      renderReceiptSlot();
+    }
+    $("formErr").hidden = true;
+    toast("영수증 내용을 채웠습니다 · 확인 후 저장하세요");
+    try { $("sheetWrap").querySelector(".sheet").scrollTop = 0; } catch (e2) {}
+  }
+  $("btnReceiptScan").addEventListener("click", startReceiptScan);
+  if ($("btnQuickScan")) $("btnQuickScan").addEventListener("click", function(){
+    openSheet(null, "expense");
+    setTimeout(startReceiptScan, 60);
   });
   var IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i;
   function isImageFile(f){

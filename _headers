@@ -24,3 +24,9 @@
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
 /prayer-365/vendor/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+# 영수증 OCR(Tesseract.js) 라이브러리 — 일주일 캐시
+/vendor/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/edu/vendor/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400

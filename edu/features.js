@@ -1004,7 +1004,7 @@ function ledgerBookBody() {
 
   h += '<div class="stat-grid" style="margin-bottom:12px"><div class="stat present"><b>' + money(inc) + '</b><span>이번 달 수입</span></div><div class="stat absent"><b>' + money(exp) + '</b><span>이번 달 지출</span></div><div class="stat enroll"><b>' + money(inc - exp) + '</b><span>이번 달 수지</span></div><div class="stat new"><b>' + money(yearBal) + '</b><span>누계 잔액</span></div></div>';
 
-  h += '<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn mint" data-act="lg-bulk-open">📋 대량 입력</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
+  h += '<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn" data-act="new-ledger-scan">🧾 영수증 촬영</button><button class="btn mint" data-act="lg-bulk-open">📋 대량 입력</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
 
   if (!list.length) h += '<div class="card">' + emptyBox('💰', '이 달 회계 기록이 없습니다', '수입·지출을 기록하면 주일보고 수입란에 자동으로 연결됩니다') + '</div>';
   else {
@@ -1098,6 +1098,7 @@ function ledgerModal(entry, type) {
   V.receiptDraft = e.receipt || null;
   const cats = (typeof catListFor === 'function') ? catListFor(e.type, e.category) : (e.type === 'in' ? ['헌금', '주일헌금', '감사헌금', '특별헌금', '찬조', '기타수입'] : ['교육자료', '간식·식비', '행사물품', '선물·상품', '교통비', '기타지출']);
   let h = '';
+  h += '<button type="button" class="btn block" data-act="ledger-scan" style="margin-bottom:10px">🧾 영수증 촬영으로 자동 입력</button>';
   h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="chip big ' + (e.type === 'in' ? 'mint' : 'gray') + '" data-act="led-type" data-v="in">수입</button><button class="chip big ' + (e.type === 'out' ? 'rose' : 'gray') + '" data-act="led-type" data-v="out">지출</button></div>';
   h += '<div class="grid2"><div class="field"><label>날짜</label><input id="lgDate" type="date" value="' + esc(e.date) + '"></div>';
   h += '<div class="field"><label>금액(원)</label><input id="lgAmount" type="text" inputmode="numeric" value="' + esc(e.amount === '' ? '' : money(e.amount).replace(/,/g, '')) + '" placeholder="0"></div></div>';
@@ -1244,6 +1245,7 @@ function lgBulkModal(scroll) {
   const depts = visibleDepts();
   let h = '';
   h += '<div class="banner sky">여러 건을 한 번에 적습니다. <b>빈 줄은 저장하지 않습니다.</b> 줄마다 영수증을 붙일 수 있어요.</div>';
+  h += '<div class="row" style="margin-bottom:10px"><button type="button" class="btn primary block" data-act="lgb-scan">🧾 영수증 촬영으로 한 줄 채우기</button></div>';
   h += '<div class="card flat" style="padding:12px;margin-bottom:12px"><div class="grid2">' +
     '<div class="field" style="margin:0"><label>한꺼번에 쓸 날짜</label><input type="date" id="lgbCommonDate" value="' + esc(st.date) + '"></div>' +
     '<div class="field" style="margin:0"><label>부서</label><select id="lgbCommonDept">' + opts(depts.map(d => [d.id, d.name]), st.deptId) + '</select></div></div>' +
@@ -1362,6 +1364,90 @@ async function lgBulkSave() {
   const saved = await Sync.saveBlocking();
   renderApp();
   if (!saved) toast('저장하지 못했습니다. 인터넷 연결을 확인해 주세요', 'err');
+}
+
+/* ---------- 🧾 영수증 촬영 → 회계 서식 자동 채우기 (2026-12-20) ----------
+   APK: 네이티브 Google ML Kit 한국어 OCR / 웹: Tesseract.js (receipt-scan.js 공용 모듈).
+   단건 입력 모달과 대량 입력 줄 어느 쪽에서든 영수증을 찍으면 날짜·금액·상호(적요)·항목 추천이
+   채워지고 영수증 사진도 함께 첨부됩니다. */
+function eduReceiptScan(optsIn, cb) {
+  if (!window.ReceiptScan) { toast('영수증 촬영 기능을 불러오지 못했습니다', 'err'); return; }
+  const cats = (typeof ledgerCatsOf === 'function') ? ledgerCatsOf('out').slice() : ['기타지출'];
+  const dflt = cats.indexOf('기타지출') >= 0 ? '기타지출' : (cats[cats.length - 1] || '');
+  const o = Object.assign({ app: 'edu', categories: cats, defaultCategory: dflt, accent: '#f2604f' }, optsIn || {});
+  window.ReceiptScan.scan(o, cb);
+}
+function eduReceiptMemo(r) {
+  let memo = String((r && r.merchant) || '').trim();
+  const it = String((r && r.itemsText) || '').trim();
+  if (it) memo = memo ? (memo + ' · ' + it) : it;
+  return memo;
+}
+function eduReceiptDraft(r) {
+  if (!r || !r.image || !r.image.dataUrl) return null;
+  const b64 = String(r.image.dataUrl).split(',')[1] || '';
+  if (!b64) return null;
+  return { b64: b64, w: r.image.w || 0, h: r.image.h || 0 };
+}
+function eduFillLedgerModal(r) {
+  V.ledDraftType = 'out';
+  document.querySelectorAll('[data-act="led-type"]').forEach(b => {
+    const on = b.dataset.v === 'out';
+    b.classList.toggle('rose', on);
+    b.classList.toggle('mint', false);
+    b.classList.toggle('gray', !on);
+  });
+  const head = document.querySelector('#modalRoot .modal-head h3');
+  if (head) head.textContent = '지출 기록';
+  const d = document.getElementById('lgDate'); if (d && r.date) d.value = r.date;
+  const a = document.getElementById('lgAmount'); if (a && r.amount) a.value = String(r.amount);
+  const cats = catListFor('out', r.category || '');
+  const c = document.getElementById('lgCat');
+  if (c) c.innerHTML = opts(cats.map(x => [x, x]).concat([['직접입력', '＋ 직접 입력…']]), r.category || '');
+  const m = document.getElementById('lgMemo'); if (m) m.value = eduReceiptMemo(r);
+  const draft = eduReceiptDraft(r);
+  if (draft) {
+    V.receiptDraft = draft;
+    const box = document.getElementById('rcvBox'); if (box) box.innerHTML = receiptImg(V.receiptDraft, 150);
+    const info = document.getElementById('rcvInfo'); if (info) info.textContent = '첨부됨 (약 ' + Math.round(draft.b64.length / 1024) + 'KB)';
+  }
+  toast('영수증 내용을 채웠습니다 · 확인 후 저장하세요', 'ok');
+}
+function eduFillBulkRow(r) {
+  lgBulkRead();
+  const st = V.lgBulk; if (!st) return;
+  const draft = eduReceiptDraft(r);
+  const memo = eduReceiptMemo(r);
+  const cat = r.category || '기타지출';
+  let idx = Number(r.target);
+  if (r.target === 'new' || !(idx >= 0 && idx < st.rows.length)) {
+    st.rows.push(Object.assign(lgBulkRow(r.date || st.date, 'out'), {
+      date: r.date || st.date, amount: String(r.amount || ''), cat: cat, memo: memo, receipt: draft
+    }));
+    idx = st.rows.length - 1;
+  } else {
+    const row = st.rows[idx];
+    row.type = 'out'; row._err = '';
+    if (r.date) row.date = r.date;
+    row.amount = String(r.amount || '');
+    row.cat = cat; row.memo = memo;
+    if (draft) row.receipt = draft;
+  }
+  lgBulkModal();
+  toast((idx + 1) + '번째 줄에 영수증 내용을 채웠습니다', 'ok');
+}
+function lgbScanFlow() {
+  lgBulkRead();
+  const st = V.lgBulk; if (!st) return;
+  const isEmpty = r => !String(r.amount || '').replace(/[^0-9]/g, '') && !String(r.memo || '').trim() && !r.receipt;
+  let emptyIdx = st.rows.findIndex(isEmpty);
+  const targets = st.rows.map((r, i) => {
+    const extra = isEmpty(r) ? ' (빈 줄)' : (r.memo ? ' · ' + String(r.memo).slice(0, 12) : (r.amount ? ' · ' + money(r.amount) + '원' : ''));
+    return { value: String(i), label: (i + 1) + '번째 줄' + extra };
+  });
+  targets.push({ value: 'new', label: '＋ 새 줄에 넣기' });
+  const defT = emptyIdx >= 0 ? String(emptyIdx) : 'new';
+  eduReceiptScan({ targets: targets, targetLabel: '채울 줄', targetDefault: defT }, r => { if (r) eduFillBulkRow(r); });
 }
 
 /* ---------- 인쇄할 때 영수증 사진도 함께 (2026-12-06) ---------- */
@@ -2042,6 +2128,14 @@ document.addEventListener('click', async function (ev) {
       case 'led-carry-auto': ledCarryAuto(t.dataset.id || ''); return;
       case 'led-dept': V.ledDept = t.dataset.id; renderApp(); return;
       case 'new-ledger': ledgerModal(null, t.dataset.type); return;
+      case 'new-ledger-scan': {
+        if (typeof can === 'function' && !can('ledger.manage')) return toast('회계를 고칠 권한이 없습니다', 'err');
+        ledgerModal(null, 'out');
+        setTimeout(() => { eduReceiptScan({}, r => { if (r) eduFillLedgerModal(r); }); }, 80);
+        return;
+      }
+      case 'ledger-scan': eduReceiptScan({}, r => { if (r) eduFillLedgerModal(r); }); return;
+      case 'lgb-scan': lgbScanFlow(); return;
       case 'lg-bulk-open': lgBulkOpen(t.dataset.type); return;
       case 'lgb-type': lgBulkType(Number(t.dataset.i), t.dataset.v); return;
       case 'lgb-add': lgBulkAddRows(Number(t.dataset.n) || 1); return;

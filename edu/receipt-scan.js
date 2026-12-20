@@ -1,0 +1,1286 @@
+/*! ChurchReceiptScan v1.0.0 — 덕신교회 「🧾 영수증 촬영 → 서식 자동 채우기」 공용 모듈
+ *  금전출납부(/church-ledger/) · 부서업무 회계(/church-ledger/edu/) 두 앱이 같은 파일을 쓴다.
+ *
+ *  ▸ APK 안(네이티브 Google ML Kit)
+ *      window.ChurchLedger.scanReceipt(콜백이름)  (부서업무 앱은 window.DeoksinEdu, 포털은 window.DeoksinPortal)
+ *      을 부르면 앱의 네이티브 영수증 촬영 화면(카메라 + 가이드 네모 + [사진 선택])이 열리고,
+ *      ML Kit 한국어 글자 인식 결과와 압축한 영수증 사진(dataURL)을 window[콜백이름](JSON문자열) 로 돌려준다.
+ *      → 받은 줄(lines)을 아래 파서로 풀어 「인식 결과 확인·수정」 창을 띄운다.
+ *  ▸ 일반 브라우저(휴대폰 웹·PC)
+ *      카메라 화면(영수증 가이드 네모)에서 촬영하거나 앨범·파일에서 사진을 고르고
+ *      → 무료 OCR(Tesseract.js, 한국어+영어, 이 기기 안에서만) → 파서 → 「인식 결과 확인·수정」 창
+ *      → [적용]을 누르면 callback(결과) 으로 입력 서식에 채울 값과 압축 영수증 사진을 돌려준다.
+ *
+ *  파서가 찾는 값: 거래일(YYYY-MM-DD) · 합계 금액 · 상호명 · 주요 품목 · 결제수단 · 항목 추천
+ *  의존: vendor/tesseract/* (tesseract.min.js·worker.min.js·tesseract-core-simd-lstm.wasm(.js)·lang/*.gz)
+ */
+(function (global) {
+  'use strict';
+
+  var VERSION = '1.0.0';
+  var SCRIPT_BASE = (function () {
+    try {
+      var s = document.currentScript;
+      if (s && s.src) return s.src.replace(/[^\/]+$/i, '');
+    } catch (e) {}
+    try {
+      var p = String(location.pathname || '/').replace(/index\.html?$/i, '');
+      if (p.charAt(p.length - 1) !== '/') p += '/';
+      return location.origin + p;
+    } catch (e2) {}
+    return '';
+  })();
+  function asset(p) { return SCRIPT_BASE + p; }
+
+  /* ══════════════════════════════════════════════════════════════════
+     1. 글자 다듬기 도구
+     ══════════════════════════════════════════════════════════════════ */
+
+  function toHalf(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\uFF01-\uFF5E]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+      .replace(/\u3000/g, ' ');
+  }
+  function digits(s) { return toHalf(s).replace(/\D/g, ''); }
+  function pad2(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+  function comp(s) { return String(s == null ? '' : s).replace(/\s+/g, '').replace(/[·,.\/\-()\[\]]/g, ''); }
+
+  function cleanLine(s) {
+    return toHalf(s)
+      .replace(/[\u200b-\u200d\ufeff\u00a0]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s|ㅣ•·*※"'“”‘’「」<>]+/, '')
+      .replace(/[\s|ㅣ*※"'“”‘’「」<>]+$/, '')
+      .trim();
+  }
+
+  function normLines(linesOrText) {
+    var raw = [];
+    if (Object.prototype.toString.call(linesOrText) === '[object Array]') {
+      for (var a = 0; a < linesOrText.length; a++) raw.push(String(linesOrText[a] == null ? '' : linesOrText[a]));
+    } else {
+      raw = String(linesOrText == null ? '' : linesOrText).split(/\r?\n/);
+    }
+    var out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var s = cleanLine(raw[i]);
+      if (s) out.push(s);
+    }
+    return out;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     2. 금액 찾기
+     ══════════════════════════════════════════════════════════════════ */
+
+  /* 한 줄에서 금액 후보(100원 이상 ~ 99,999,999원)를 뽑는다.
+     사업자번호·전화번호·카드번호·날짜·시간·용량(100g, 2L, 3개)은 금액에서 뺀다. */
+  function amountsIn(line) {
+    var s = toHalf(line);
+    s = s.replace(/[₩￦]/g, ' ').replace(/원/g, ' ');
+    /* 사업자등록번호(123-45-67890)·전화(010-1234-5678)·카드번호(1234-5678-9012-3456) */
+    s = s.replace(/\d{2,4}\s*-\s*\d{2,4}\s*-\s*\d{4,6}/g, ' ');
+    s = s.replace(/\d{4}\s*-\s*\d{4}\s*-\s*\d{4}\s*-\s*\d{4}/g, ' ');
+    /* 날짜 2026-12-20 / 2026.12.20 / 2026년 12월 20일 */
+    s = s.replace(/(?:19|20)\d{2}\s*[년.\/\-]\s*\d{1,2}\s*[월.\/\-]\s*\d{1,2}\s*일?/g, ' ');
+    s = s.replace(/\d{1,2}\s*월\s*\d{1,2}\s*일/g, ' ');
+    /* 시간 14:35:20 */
+    s = s.replace(/\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?/g, ' ');
+    /* 구분자 없는 긴 숫자(카드번호·승인번호·바코드) */
+    s = s.replace(/(^|[^\d])(\d{11,})(?!\d)/g, '$1 ');
+    /* 용량·수량 단위가 붙은 숫자 */
+    s = s.replace(/\d+(?:\.\d+)?\s*(?:kg|g|mg|ml|L|ℓ|%|개|봉|팩|입|포|매|병|캔|박스)(?![가-힣A-Za-z])/gi, ' ');
+    var out = [], m;
+    var re = /(^|[^\d,.])(\d{1,3}(?:,\d{3})+|\d{2,9})(?![\d,])/g;
+    while ((m = re.exec(s))) {
+      var raw = m[2];
+      var v = Number(raw.replace(/,/g, ''));
+      if (!isFinite(v) || v < 100 || v > 99999999) continue;
+      out.push({ value: v, raw: raw, index: m.index });
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    return out;
+  }
+
+  /* 합계로 보이는 줄 — 점수가 높을수록 합계일 가능성이 크다 */
+  var TOTAL_STRONG = /(합\s*계\s*금\s*액|총\s*합\s*계\s*금\s*액|총\s*합\s*계|총\s*금\s*액|총\s*액|결\s*제\s*금\s*액|승\s*인\s*금\s*액|청\s*구\s*금\s*액|받을\s*금\s*액|영\s*수\s*증\s*금\s*액|판\s*매\s*금\s*액|매\s*출\s*액|총\s*거\s*래\s*금\s*액|거\s*래\s*금\s*액|합\s*계)/;
+  var TOTAL_MED = /(결\s*제\s*금\s*액|승인\s*금액|청구\s*금액|받을\s*금액|영수증\s*금액|판매\s*금액|매출\s*액|금\s*액)/;
+  var TOTAL_WEAK = /(받\s*은\s*금\s*액|받은\s*금액|현\s*금|카\s*드|거\s*스\s*름\s*돈|잔\s*돈)/;
+  var SUBTOTAL_LINE = /(부\s*가\s*세|세\s*액|봉\s*사\s*료|공\s*급\s*가\s*액|과\s*세\s*표\s*준|과세\s*물품|면세\s*물품|면\s*세|소\s*계|물품\s*합계|상품\s*합계|과세\s*합계|수\s*량|단\s*가)/;
+
+  function pickTotal(lines) {
+    var best = null;          // {value, score, order}
+    var received = 0, change = 0, payMax = 0, taxBase = 0, vat = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      var amts = amountsIn(ln);
+      if (!amts.length) continue;
+      var maxV = 0;
+      for (var k = 0; k < amts.length; k++) if (amts[k].value > maxV) maxV = amts[k].value;
+      if (!maxV) continue;
+
+      var isReceived = /(받\s*은\s*금\s*액|받은\s*금액|투입\s*금액|현금\s*투입)/.test(ln);
+      var isChange = /(거\s*스\s*름\s*돈|잔\s*돈|거스름)/.test(ln);
+      if (isReceived) received = Math.max(received, maxV);
+      if (isChange) change = Math.max(change, maxV);
+      if (!isReceived && !isChange &&
+          /(현\s*금|카\s*드|신\s*용\s*카\s*드|체\s*크\s*카\s*드|계\s*좌\s*이\s*체|결\s*제)/.test(ln) &&
+          !/(영\s*수\s*증|전\s*표|번\s*호|매\s*출\s*표|승\s*인\s*번\s*호|사\s*용\s*내\s*역|내\s*역)/.test(ln)) {
+        payMax = Math.max(payMax, maxV);
+      }
+      if (/(공\s*급\s*가\s*액|공\s*급\s*대\s*가|과\s*세\s*물\s*품\s*합\s*계|과\s*세\s*합\s*계|과\s*세\s*표\s*준)/.test(ln) && !/부\s*가\s*세/.test(ln)) taxBase = Math.max(taxBase, maxV);
+      if (/(부\s*가\s*세|세\s*액)/.test(ln) && !/(면\s*세|면\s*제)/.test(ln)) vat = Math.max(vat, maxV);
+
+      var score = 0;
+      if (TOTAL_STRONG.test(ln)) score = 4;
+      else if (TOTAL_MED.test(ln)) score = 3;
+      else if (TOTAL_WEAK.test(ln)) score = 1;
+      if (score > 0 && SUBTOTAL_LINE.test(ln)) {
+        score = Math.min(score, 2);
+        if (/합\s*계\s*금\s*액|총\s*합\s*계|총\s*금\s*액|총\s*액/.test(ln)) score = 4;
+      }
+      if (score === 0) continue;
+      if (!best || score > best.score || (score === best.score && maxV > best.value)) {
+        best = { value: maxV, score: score, order: i };
+      }
+    }
+
+    /* 후보들의 '표'를 모아 가장 많이 지지받는 값을 고른다.
+       — OCR 이 합계 줄의 숫자 하나를 흘린 경우(7,150 → 150)에도
+         공급가액+부가세, 결제 줄(현금/카드), 받은금액−거스름돈 같은 다른 단서가 같은 값을 가리키면 그 값을 택한다. */
+    var votes = {};
+    function add(v, w, tag) {
+      if (!(v >= 100 && v <= 99999999)) return;
+      var key = String(v);
+      if (!votes[key]) votes[key] = { value: v, w: 0, total: false };
+      votes[key].w += w;
+      if (tag === 'total') votes[key].total = true;
+    }
+    if (best && best.score >= 2) add(best.value, 2, 'total');
+    if (taxBase && vat && vat < taxBase * 0.3) add(taxBase + vat, 1.5, 'tax');
+    if (received && change && received > change) add(received - change, 1.5, 'net');
+    if (payMax) add(payMax, 1, 'pay');
+
+    var keys = Object.keys(votes);
+    if (keys.length) {
+      keys.sort(function (a, b) {
+        var A = votes[a], B = votes[b];
+        if (Math.abs(B.w - A.w) > 1e-9) return B.w - A.w;
+        if (A.total !== B.total) return A.total ? -1 : 1;
+        return B.value - A.value;
+      });
+      return votes[keys[0]].value;
+    }
+
+    if (received && change && received > change) return received - change;
+    if (payMax) return payMax;
+
+    /* 합계 표시를 못 찾으면 — 전체에서 가장 큰 금액을 합계로 본다 */
+    var fallback = 0;
+    for (var j = 0; j < lines.length; j++) {
+      var l2 = lines[j];
+      if (/(사\s*업\s*자|등\s*록\s*번\s*호|전\s*화|TEL|FAX|휴\s*대\s*폰|카\s*드\s*번\s*호|승\s*인\s*번\s*호|가\s*맹\s*점\s*번\s*호|포\s*인\s*트|잔\s*액|누\s*적)/i.test(l2)) continue;
+      var a2 = amountsIn(l2);
+      for (var q = 0; q < a2.length; q++) if (a2[q].value > fallback) fallback = a2[q].value;
+    }
+    return fallback || 0;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     3. 날짜 찾기
+     ══════════════════════════════════════════════════════════════════ */
+
+  function validYmd(y, mo, d) {
+    y = +y; mo = +mo; d = +d;
+    if (!(y >= 2000 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
+    var dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return y + '-' + pad2(mo) + '-' + pad2(d);
+  }
+
+  function parseDateText(t, curYear, strictYear) {
+    if (!t) return '';
+    var s = toHalf(t).replace(/\s+/g, ' ');
+    var m = /(20\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})\s*일?/.exec(s);
+    if (m) return validYmd(m[1], m[2], m[3]);
+    m = /(20\d{2})(\d{2})(\d{2})(?!\d)/.exec(s);
+    if (m) { var v = validYmd(m[1], m[2], m[3]); if (v) return v; }
+    m = /(\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(s);
+    if (m) { var v3 = validYmd('20' + m[1], m[2], m[3]); if (v3) return v3; }
+    if (strictYear) return '';
+    /* 연도가 없는 날짜는 전화번호(010-1234-5678)·사업자번호 같은 줄에서 잘못 읽지 않게 */
+    if (/\d{2,4}\s*-\s*\d{3,4}\s*-\s*\d{4}/.test(s)) return '';
+    var yr = Number(curYear) || new Date().getFullYear();
+    m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(s);
+    if (m) { var v4 = validYmd(yr, m[1], m[2]); if (v4) return v4; }
+    m = /(\d{1,2})\s*[.\-\/]\s*(\d{1,2})/.exec(s);
+    if (m) { var v5 = validYmd(yr, m[1], m[2]); if (v5) return v5; }
+    return '';
+  }
+
+  var DATE_LABEL = /(거\s*래\s*일\s*시|거\s*래\s*일|판\s*매\s*일|매\s*출\s*일|결\s*제\s*일|승\s*인\s*일\s*시|승\s*인\s*일|일\s*자|일\s*시|날\s*짜|DATE)/i;
+
+  function pickDate(lines, curYear) {
+    var i, d;
+    for (i = 0; i < lines.length; i++) {
+      if (!DATE_LABEL.test(lines[i])) continue;
+      d = parseDateText(lines[i], curYear);
+      if (d) return { date: d, labeled: true };
+      /* 라벨 줄 다음 줄에 날짜만 있는 경우 */
+      if (i + 1 < lines.length) {
+        d = parseDateText(lines[i + 1], curYear);
+        if (d) return { date: d, labeled: true };
+      }
+    }
+    for (i = 0; i < lines.length; i++) {
+      d = parseDateText(lines[i], curYear, true);
+      if (d) return { date: d, labeled: false };
+    }
+    /* 연도 없이 적힌 날짜(12.20 / 12월 20일)는 날짜처럼 생긴 줄에서만 */
+    for (i = 0; i < lines.length; i++) {
+      var ln2 = toHalf(lines[i]).trim();
+      if (/(사\s*업\s*자|등\s*록|전\s*화|TEL|FAX|휴\s*대|카\s*드|승\s*인|가\s*맹\s*점\s*번\s*호)/i.test(ln2)) continue;
+      if (!/(^\d{1,2}\s*[.\-\/]\s*\d{1,2}(\s|$))|(^\d{1,2}\s*월\s*\d{1,2}\s*일)/.test(ln2)) continue;
+      d = parseDateText(ln2, curYear, false);
+      if (d) return { date: d, labeled: false };
+    }
+    return { date: '', labeled: false };
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     4. 상호명 찾기
+     ══════════════════════════════════════════════════════════════════ */
+
+  var MERCHANT_LABEL = /(상\s*호\s*명|가\s*맹\s*점\s*명|매\s*장\s*명|업\s*체\s*명|상\s*호|가\s*맹\s*점|판\s*매\s*자|공\s*급\s*자|매\s*장|점\s*포\s*명)/;
+  var MERCHANT_BAD = /(영\s*수\s*증|매\s*출\s*표|매출\s*전표|신\s*용\s*카\s*드|체\s*크\s*카\s*드|현\s*금\s*영\s*수\s*증|카\s*드\s*전\s*표|사\s*업\s*자|등\s*록\s*번\s*호|대\s*표\s*자|대\s*표|전\s*화|TEL|FAX|주\s*소|일\s*자|날\s*짜|시\s*간|거\s*래\s*번\s*호|승\s*인\s*번\s*호|카\s*드\s*번\s*호|합\s*계|금\s*액|부\s*가\s*세|세\s*액|단\s*가|수\s*량|품\s*명|상\s*품\s*명|항\s*목|감\s*사\s*합\s*니\s*다|이\s*용\s*해|주\s*문\s*서|테\s*이\s*블|포\s*장|배\s*달|www\.|\.com|@|http)/i;
+  var MERCHANT_SUFFIX = /(마\s*트|상\s*회|상\s*사|식\s*당|카\s*페|커\s*피|분\s*식|김\s*밥|편\s*의\s*점|약\s*국|농\s*원|베\s*이\s*커\s*리|제\s*과|빵\s*집|떡\s*집|치\s*킨|피\s*자|국\s*밥|수\s*산|축\s*산|농\s*협|축\s*협|슈\s*퍼|스\s*토\s*어|센\s*터|문\s*구|마\s*트|주\s*유\s*소|약\s*국|병\s*원|의\s*원|교\s*회|학\s*원|서\s*점|상\s*점|도\s*매|유\s*통|식\s*품|푸\s*드|치\s*과\s*방|미\s*용\s*실|세\s*탁\s*소|인\s*쇄|복\s*사|프린트|충\s*전\s*소|주\s*차\s*장)/;
+
+  function looksLikeName(s) {
+    s = cleanLine(s);
+    if (s.length < 2 || s.length > 34) return false;
+    if (MERCHANT_BAD.test(s)) return false;
+    if (/[:：;；]/.test(s)) return false;
+    var h = s.replace(/[\s()\[\]{}주식회사유한회사㈜]/g, '');
+    if (h.length < 2) return false;
+    var hangul = (h.match(/[가-힣]/g) || []).length;
+    var alpha = (h.match(/[A-Za-z]/g) || []).length;
+    var num = (h.match(/\d/g) || []).length;
+    if (num > Math.max(2, h.length * 0.3)) return false;
+    if (hangul < 2 && alpha < 3) return false;
+    if (hangul + alpha < h.length * 0.6) return false;
+    return true;
+  }
+
+  function cleanMerchantVal(v) {
+    var s = cleanLine(v);
+    s = s.replace(/^[\s:：;；.\-·•|_~]+/, '');
+    /* 뒤에 붙은 사업자번호·대표·전화 등은 자른다 */
+    s = s.replace(/\s*(사\s*업\s*자|등\s*록\s*번\s*호|대\s*표|전\s*화|TEL|FAX|주\s*소|\d{2,4}-\d{2,4}-\d{4,6}).*$/i, '').trim();
+    s = s.replace(/[,\s]+$/, '');
+    if (s.length > 40) s = s.slice(0, 40).trim();
+    return s;
+  }
+
+  function pickMerchant(lines) {
+    var i, j;
+    /* ① 라벨이 있는 줄 */
+    for (i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      var m = MERCHANT_LABEL.exec(ln);
+      if (!m) continue;
+      var at = m.index + m[0].length;
+      var tail = cleanLine(ln.slice(at));
+      /* '가맹점번호' 처럼 번호 항목은 상호명이 아니다 */
+      if (/^(번\s*호|NO\.?|ID|코\s*드)/i.test(tail)) continue;
+      tail = tail.replace(/^[\s:：;；=]+/, '');
+      var val = cleanMerchantVal(tail);
+      if (val.length >= 2 && !MERCHANT_BAD.test(val) && looksLikeName(val)) return val;
+      if (!val && i + 1 < lines.length && looksLikeName(lines[i + 1])) return cleanMerchantVal(lines[i + 1]);
+    }
+    /* ② 영수증 위쪽 줄에서 이름처럼 생긴 줄 고르기 */
+    var pool = lines.slice(0, Math.min(lines.length, 10));
+    var best = '', bestScore = -1;
+    for (j = 0; j < pool.length; j++) {
+      var s = pool[j];
+      if (!looksLikeName(s)) continue;
+      var score = 0;
+      if (MERCHANT_SUFFIX.test(s)) score += 5;
+      if (/\(주\)|㈜|주식회사|유한회사/.test(s)) score += 2;
+      if (j === 0) score += 1;
+      else if (j <= 2) score += 1.5;
+      else score -= (j * 0.15);
+      /* 머리글 같은 부드러운 문장은 낮게 */
+      if (/합니다|하세요|입니다|됩니다|있습니다|환영|오신| Thank/i.test(s)) score -= 4;
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    return best ? cleanMerchantVal(best) : '';
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     5. 주요 품목 찾기
+     ══════════════════════════════════════════════════════════════════ */
+
+  var ITEM_BAD = /(합\s*계|총\s*금|총\s*액|총\s*수|결\s*제|승\s*인|받\s*은|거\s*스\s*름|잔\s*돈|부\s*가\s*세|세\s*액|과\s*세|면\s*세|봉\s*사\s*료|공\s*급\s*가|할\s*인|에\s*누\s*리|현\s*금|카\s*드|포\s*인\s*트|적\s*립|잔\s*액|누\s*적|단\s*가|수\s*량|금\s*액|상\s*품\s*명|품\s*명|품\s*목|번호|사\s*업\s*자|등\s*록|대\s*표|주\s*소|전\s*화|TEL|FAX|일\s*자|날\s*짜|시\s*간|거\s*래|주\s*문|테\s*이\s*블|포\s*장|배\s*달|영\s*수\s*증|매\s*출\s*표|매출\s*전표|영\s*수|감\s*사\s*합\s*니\s*다|이\s*용\s*해|쿠\s*폰|할\s*인\s*금\s*액|봉사료|반\s*품|교\s*환|안\s*내)/;
+
+  function stripItemName(line) {
+    var s = toHalf(line).replace(/[₩￦]/g, ' ').replace(/_/g, ' ').replace(/[\[\]|]/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/^\^(?=\d)/, 'A');                  /* OCR 이 'A4용지'를 '^4용지'로 읽은 것 보정 */
+    s = s.replace(/\s+[*xX×]\s*\d+\s*$/, '');         /* 끝에 ' * 2' 같은 수량 표시 */
+    /* 오른쪽부터 금액·수량처럼 생긴 숫자 토큰을 떼어 낸다 */
+    var guard = 0;
+    while (guard++ < 8) {
+      var m = /(?:\s|^)(\d{1,3}(?:,\d{3})+|\d{1,7}|\d{1,7}\s*원|[\-*]\s*\d{1,3}(?:,\d{3})+)\s*$/.exec(s);
+      if (!m) break;
+      s = s.slice(0, m.index).trim();
+    }
+    s = s.replace(/^[\s\d*.xX×\-^]+/, '').trim();
+    s = s.replace(/[,\s\]:;|]+$/, '');
+    return s;
+  }
+
+  function extractItems(lines) {
+    var items = [], seen = {};
+    var inSection = false;
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      var amts = amountsIn(ln);
+      if (/(상\s*품\s*명|품\s*명|품\s*목\s*명|메\s*뉴\s*명|상\s*품\s*내\s*역|구\s*매\s*내\s*역|주\s*문\s*내\s*역)/.test(ln) && !amts.length) { inSection = true; continue; }
+      if (!amts.length) {
+        if (inSection && /(합\s*계|총\s*금|총\s*액|결\s*제|승\s*인|받\s*은)/.test(ln)) break;
+        continue;
+      }
+      if (ITEM_BAD.test(ln)) { if (inSection && /(합\s*계|총\s*금|총\s*액|결\s*제|승\s*인|받\s*은)/.test(ln)) break; continue; }
+      /* 날짜·시간·전화만 있는 줄 */
+      if (/^\d{2,4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}/.test(ln) || /^\d{1,2}:\d{2}/.test(ln)) continue;
+      var name = stripItemName(ln);
+      if (!name || name.length > 30) continue;
+      if (name.length < 2 && !/^[가-힣]$/.test(name)) continue;
+      if (ITEM_BAD.test(name)) continue;
+      var hangul = (name.match(/[가-힣]/g) || []).length, alpha = (name.match(/[A-Za-z]/g) || []).length;
+      if (hangul < 1 && alpha < 2) continue;
+      var key = comp(name);
+      if (!key || seen[key]) continue;
+      seen[key] = 1;
+      items.push(name);
+      if (items.length >= 8) break;
+    }
+    return items;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     6. 결제수단 · 항목 추천
+     ══════════════════════════════════════════════════════════════════ */
+
+  function pickMethod(lines, rawText) {
+    var t = String(rawText || lines.join(' '));
+    if (/(현\s*금\s*영\s*수\s*증|현\s*금\s*결\s*제|현\s*금\s*매\s*출|현\s*금)/.test(t) && !/(신\s*용|체\s*크|카\s*드\s*결\s*제|카드\s*매출|카\s*드\s*번\s*호)/.test(t)) return '현금';
+    if (/(계\s*좌\s*이\s*체|계좌\s*송금|이\s*체\s*결\s*제|무통장|송\s*금)/.test(t)) return '계좌이체';
+    if (/(신\s*용\s*카\s*드|체\s*크\s*카\s*드|카\s*드\s*결\s*제|카드\s*매출|카\s*드\s*번\s*호|매\s*출\s*전\s*표|카\s*드)/.test(t)) return '카드';
+    return '';
+  }
+
+  /* 의미 분류 — 각 분류마다 [부서업무 항목 후보], [금전출납부(일반) 항목 후보] */
+  var CAT_RULES = [
+    { key: 'worship', re: /(헌\s*금|십\s*일\s*조|주\s*정\s*헌\s*금|감\s*사\s*헌\s*금|주\s*일\s*헌\s*금|특\s*별\s*헌\s*금|찬\s*조\s*금|선\s*교\s*헌\s*금|구\s*제\s*헌\s*금|전\s*년\s*도\s*이\s*월\s*금|지\s*원\s*금|이자\s*수입)/,
+      edu: ['주정헌금', '헌금', '감사헌금', '주일헌금', '특별헌금', '찬조금', '지원금', '기타수입'],
+      root: ['주일헌금', '십일조', '감사헌금', '헌금', '특별', '선교', '구제'] },
+    { key: 'birthday', re: /(생\s*일\s*잔\s*치|생\s*일\s*파\s*티|생\s*일\s*상|생\s*일\s*선\s*물|생\s*일)/,
+      edu: ['생일잔치(교사,아동)', '간식비'],
+      root: ['행사', '식비', '친교'] },
+    { key: 'comfort', re: /(축\s*하|위\s*로|병\s*문\s*안|조\s*의|경\s*조|축\s*의|부\s*의|화\s*환|문\s*상)/,
+      edu: ['축하 및 위로', '선물·상품'],
+      root: ['기타', '행사'] },
+    { key: 'craft', re: /(만\s*들\s*기|공\s*예|체\s*험\s*키\s*트|키\s*트|특\s*별\s*활\s*동|미\s*술\s*재\s*료|재\s*료\s*비|물\s*감|클\s*레\s*이|점\s*토|비\s*즈|퍼\s*니|반\s*짝\s*이)/,
+      edu: ['특별활동 재료비', '교육자료'],
+      root: ['비품', '행사', '기타'] },
+    { key: 'education', re: /(교\s*재|교\s*과\s*서|문\s*제\s*집|참\s*고\s*서|학\s*습\s*지|지\s*도\s*서|교\s*사\s*용|공\s*과\s*책|성\s*경\s*책|동\s*화\s*책|그\s*림\s*책|도\s*서|교\s*구|보\s*드\s*게\s*임|퍼\s*즐|학\s*용\s*품|노\s*트|공\s*책|색\s*연\s*필|크\s*레\s*파\s*스|크\s*레\s*용|연\s*필|지\s*우\s*개|필\s*통|가\s*방|학\s*원\s*비|교\s*육\s*자\s*료)/,
+      edu: ['교육자료', '공과(상/하반기)', '특별활동 재료비'],
+      root: ['비품', '기타'] },
+    { key: 'office', re: /(복\s*사\s*용\s*지|복\s*사\s*지|복\s*사|프\s*린\s*트|인\s*쇄|출\s*력|토\s*너|잉\s*크|카\s*트\s*리\s*지|사\s*무\s*용\s*품|사\s*무|비\s*품|문\s*구|청\s*소|휴\s*지|물\s*티\s*슈|소\s*독|세\s*제|쓰\s*레\s*기\s*봉\s*투|테\s*이\s*프|스\s*테\s*이\s*플\s*러|클\s*립|파\s*일|바\s*인\s*더|가\s*위|사무용\s*풀|접착제|A4)/i,
+      edu: ['환경정리 및 비품', '기타지출'],
+      root: ['인쇄', '비품', '사무', '기타'] },
+    { key: 'event', re: /(행\s*사|풍\s*선|파\s*티\s*용\s*품|데\s*코|꾸\s*미\s*기|축\s*제|성\s*탄|크\s*리\s*스\s*마\s*스|어\s*린\s*이\s*날|수\s*련\s*회|캠\s*프|바\s*자|달\s*란\s*트|경\s*품|트\s*로\s*피|메\s*달|상\s*장|현\s*수\s*막|배\s*너|판\s*넬|장\s*식|무\s*대|음\s*향)/,
+      edu: ['행사물품', '축하 및 위로', '특별활동 재료비', '기타지출'],
+      root: ['행사', '기타'] },
+    { key: 'gift', re: /(선\s*물|답\s*례\s*품|상\s*품\s*권|꽃\s*다\s*발|꽃\s*바\s*구\s*니|화\s*분)/,
+      edu: ['선물·상품', '축하 및 위로'],
+      root: ['행사', '기타'] },
+    { key: 'transport', re: /(주\s*유|주\s*유\s*소|휘\s*발\s*유|경\s*유|주\s*차|버\s*스|택\s*시|기\s*차|KTX|교\s*통\s*카\s*드|톨\s*게\s*이\s*트|하\s*이\s*패\s*스|운\s*임)/i,
+      edu: ['교통비', '기타지출'],
+      root: ['차량', '유류', '기타'] },
+    { key: 'meal', re: /(식\s*당|음\s*식\s*점|식\s*사|점\s*심|저\s*녁|식\s*대|국\s*밥|김\s*밥|분\s*식|떡\s*볶\s*이|순\s*대|치\s*킨|피\s*자|햄\s*버\s*거|돈\s*가\s*스|돈\s*까\s*스|삼\s*겹\s*살|갈\s*비|백\s*반|한\s*정\s*식|배\s*달|도\s*시\s*락|찬\s*조|커\s*피|카\s*페|아\s*메\s*리\s*카\s*노|라\s*떼)/,
+      edu: ['간식·식비', '간식비'],
+      root: ['식비', '친교'] },
+    { key: 'snack', re: /(과\s*자|스\s*낵|젤\s*리|사\s*탕|초\s*콜\s*릿|초\s*코|아\s*이\s*스\s*크\s*림|빙\s*과|음\s*료|주\s*스|사\s*이\s*다|콜\s*라|우\s*유|요\s*구\s*르\s*트|빵|케\s*이\s*크|케\s*익|도\s*넛|쿠\s*키|떡|과\s*일|바\s*나\s*나|사\s*과|귤|포\s*도|딸\s*기|수\s*박|참\s*외|방\s*울\s*토\s*마\s*토|간\s*식|다\s*과|팝\s*콘|라\s*면)/,
+      edu: ['간식비', '간식·식비'],
+      root: ['식비', '친교'] }
+  ];
+
+  function normCatList(cats) {
+    var out = [];
+    if (!cats) return out;
+    for (var i = 0; i < cats.length; i++) {
+      var c = cats[i];
+      if (typeof c === 'string') out.push({ value: c, label: c });
+      else if (c && (c.value != null || c.label != null)) out.push({ value: String(c.value != null ? c.value : c.label), label: String(c.label != null ? c.label : c.value) });
+    }
+    return out;
+  }
+
+  /* 금액·날짜를 뺀 글자에서 분류 규칙에 맞는 것들을 순서대로 모은다 */
+  function matchCatKeys(parsed) {
+    var t = [parsed.merchant || '', (parsed.items || []).join(' '), parsed.rawText || ''].join(' ');
+    var keys = [];
+    for (var i = 0; i < CAT_RULES.length; i++) {
+      if (CAT_RULES[i].re.test(t)) keys.push(CAT_RULES[i].key);
+    }
+    return keys;
+  }
+
+  /**
+   * 항목 추천 — options.categories(문자열 배열 또는 {value,label})에서 고른다.
+   * options.app = 'edu' | 'root' | 'generic'  · options.default = 못 찾았을 때
+   */
+  function pickCategory(parsed, options) {
+    options = options || {};
+    var cats = normCatList(options.categories);
+    if (!cats.length) return '';
+    var app = options.app || 'generic';
+    var keys = (parsed && parsed.catKeys && parsed.catKeys.length) ? parsed.catKeys : matchCatKeys(parsed || {});
+    var i, k, j, r, cand, cat;
+    for (i = 0; i < keys.length; i++) {
+      r = null;
+      for (k = 0; k < CAT_RULES.length; k++) if (CAT_RULES[k].key === keys[i]) { r = CAT_RULES[k]; break; }
+      if (!r) continue;
+      cand = r[app] || r.root || r.edu || [];
+      for (j = 0; j < cand.length; j++) {
+        var kw = comp(cand[j]).toLowerCase();
+        if (!kw) continue;
+        for (var c = 0; c < cats.length; c++) {
+          var label = comp(cats[c].label).toLowerCase();
+          var value = comp(cats[c].value).toLowerCase();
+          if (label === kw || value === kw) return cats[c].value;
+        }
+        for (var c2 = 0; c2 < cats.length; c2++) {
+          var label2 = comp(cats[c2].label).toLowerCase();
+          var value2 = comp(cats[c2].value).toLowerCase();
+          if (label2.indexOf(kw) >= 0 || value2.indexOf(kw) >= 0 || kw.indexOf(label2) >= 0) return cats[c2].value;
+        }
+      }
+    }
+    /* 규칙에 없어도 항목 이름 글자가 영수증에 있으면 그것을 고른다 */
+    var text = comp([parsed && parsed.merchant, (parsed && parsed.items || []).join(' '), parsed && parsed.rawText].join(' ')).toLowerCase();
+    for (var c3 = 0; c3 < cats.length; c3++) {
+      var l3 = comp(cats[c3].label).toLowerCase();
+      if (l3.length >= 2 && text.indexOf(l3) >= 0) return cats[c3].value;
+    }
+    if (options.default) return options.default;
+    for (var c4 = 0; c4 < cats.length; c4++) {
+      if (/기\s*타/.test(cats[c4].label) || /기\s*타/.test(cats[c4].value)) return cats[c4].value;
+    }
+    return cats[cats.length - 1].value;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     7. 영수증 파서 — 줄글 → {date, amount, merchant, items, itemMemo, …}
+     ══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * @param {string[]|string} linesOrText  ML Kit·Tesseract 이 읽은 줄(또는 줄바꿈 글자)
+   * @param {object} [opts]  { year: 2026, categories: [...], app: 'edu'|'root', defaultCategory }
+   */
+  function parseReceipt(linesOrText, opts) {
+    opts = opts || {};
+    var lines = normLines(linesOrText);
+    var rawText = lines.join('\n');
+    var curYear = opts.year || new Date().getFullYear();
+
+    var dt = pickDate(lines, curYear);
+    var amount = pickTotal(lines);
+    var merchant = pickMerchant(lines);
+    var items = extractItems(lines);
+    var method = pickMethod(lines, rawText);
+
+    var itemsText = '';
+    if (items.length) {
+      itemsText = items.slice(0, 3).join(', ') + (items.length > 3 ? ' 외 ' + (items.length - 3) + '품목' : '');
+    }
+
+    var out = {
+      date: dt.date || '',
+      dateLabeled: !!dt.labeled,
+      amount: Number(amount) || 0,
+      merchant: merchant || '',
+      items: items,
+      itemsText: itemsText,
+      method: method,
+      lines: lines,
+      rawText: rawText
+    };
+    out.catKeys = matchCatKeys(out);
+    out.catKey = out.catKeys[0] || '';
+    out.category = pickCategory(out, opts);
+    return out;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     8. 작은 도구 — 스타일 · 요소 · 글자
+     ══════════════════════════════════════════════════════════════════ */
+
+  var ACCENT = '#1c6b4b', ACCENT_D = '#124b34', ACCENT_SOFT = '#e8f2ec';
+
+  var CSS = '' +
+    '.rcs-mask{position:fixed;inset:0;z-index:4200;background:rgba(10,22,17,.62);display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box;font-family:inherit;line-height:1.45}' +
+    '.rcs-sheet{background:#fff;color:#1b2a24;width:100%;max-width:500px;max-height:97vh;max-height:97dvh;overflow:auto;border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.35);display:flex;flex-direction:column}' +
+    '.rcs-head{display:flex;align-items:center;gap:8px;padding:13px 15px;border-bottom:1px solid #e3ece7;position:sticky;top:0;background:#fff;z-index:6}' +
+    '.rcs-head b{font-size:15.5px;flex:1;min-width:0;line-height:1.3}' +
+    '.rcs-head .rcs-sub{font-weight:700;font-size:11px;color:#5d7168;margin-left:4px;background:#eef4f1;border-radius:999px;padding:2px 8px;vertical-align:1px;white-space:nowrap}' +
+    '.rcs-x{border:0;background:#eef3f0;color:#345;border-radius:10px;height:34px;padding:0 12px;font-size:12.5px;font-weight:800;cursor:pointer}' +
+    '.rcs-body{padding:13px 15px 4px}' +
+    '.rcs-stage{position:relative;background:#0a120e;border-radius:15px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin:0 auto;width:100%;min-height:220px}' +
+    '.rcs-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}' +
+    '.rcs-guide{position:absolute;left:6%;right:6%;top:8%;bottom:8%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.5);pointer-events:none;box-sizing:border-box}' +
+    '.rcs-guide i{position:absolute;width:22px;height:22px;border:4px solid #ffc15e;border-radius:6px;box-sizing:border-box}' +
+    '.rcs-guide i:nth-child(1){left:-5px;top:-5px;border-right:0;border-bottom:0}' +
+    '.rcs-guide i:nth-child(2){right:-5px;top:-5px;border-left:0;border-bottom:0}' +
+    '.rcs-guide i:nth-child(3){left:-5px;bottom:-5px;border-right:0;border-top:0}' +
+    '.rcs-guide i:nth-child(4){right:-5px;bottom:-5px;border-left:0;border-top:0}' +
+    '.rcs-guide span{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;white-space:nowrap;background:rgba(0,0,0,.62);color:#fff;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;max-width:94%;overflow:hidden;text-overflow:ellipsis}' +
+    '.rcs-fb{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:12.5px;line-height:1.5;padding:18px}' +
+    '.rcs-stage.off video,.rcs-stage.off .rcs-guide{display:none}' +
+    '.rcs-stage.off .rcs-fb{display:flex}' +
+    '.rcs-proc{position:absolute;inset:0;background:rgba(6,16,12,.8);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:13px;font-weight:700;text-align:center;padding:16px;z-index:5}' +
+    '.rcs-proc[hidden]{display:none}' +
+    '.rcs-spin{width:30px;height:30px;border:3px solid rgba(255,255,255,.3);border-top-color:#ffc15e;border-radius:50%;animation:rcs-rot .8s linear infinite}' +
+    '@keyframes rcs-rot{to{transform:rotate(360deg)}}' +
+    '.rcs-msg{margin:9px 2px 0;font-size:12.5px;color:#3c5148;line-height:1.45;min-height:18px}' +
+    '.rcs-btns{display:flex;gap:8px;margin-top:10px}' +
+    '.rcs-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;border-radius:13px;border:1.5px solid #cfdad4;background:#fff;color:#1b2a24;font-size:14.5px;font-weight:800;cursor:pointer;text-align:center;padding:0 10px;box-sizing:border-box;margin:0}' +
+    '.rcs-btn.primary{background:ACCENT;border-color:ACCENT;color:#fff}' +
+    '.rcs-btn:disabled{opacity:.45}' +
+    '.rcs-note{font-size:11px;color:#6a7f75;margin:9px 2px 0;line-height:1.45}' +
+    '.rcs-field{margin:9px 0 0}' +
+    '.rcs-field label{display:block;font-size:12px;font-weight:800;color:#39504a;margin:0 0 4px}' +
+    '.rcs-field input,.rcs-field select{width:100%;box-sizing:border-box;height:44px;border:1.5px solid #cfdad4;border-radius:11px;padding:0 11px;font-size:15px;font-weight:700;color:#1b2a24;background:#fff;margin:0}' +
+    '.rcs-field input:focus,.rcs-field select:focus{outline:none;border-color:ACCENT;box-shadow:0 0 0 3px rgba(28,107,75,.12)}' +
+    '.rcs-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+    '.rcs-thumb{display:flex;gap:10px;align-items:center;margin:2px 0 2px;background:#f5f8f6;border:1px solid #e0e9e4;border-radius:12px;padding:8px}' +
+    '.rcs-thumb img{width:58px;height:76px;object-fit:cover;border-radius:8px;border:1px solid #d7e2dc;background:#fff;flex:0 0 auto}' +
+    '.rcs-thumb .t{font-size:11.5px;color:#5d7168;line-height:1.45;min-width:0}' +
+    '.rcs-thumb .t b{display:block;font-size:12.5px;color:#1b2a24}' +
+    '.rcs-picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
+    '.rcs-pick{border:1px solid #cfe0d8;background:#f2f8f5;color:#1b6a50;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer}' +
+    '.rcs-err{margin:8px 2px 0;font-size:12px;font-weight:700;color:#b23a2b;min-height:0;display:none}' +
+    '.rcs-raw{margin:11px 0 4px;font-size:11.5px;color:#5d7168}' +
+    '.rcs-raw summary{cursor:pointer;font-weight:700}' +
+    '.rcs-raw pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;font-size:11px;background:#f4f7f5;border:1px solid #dde7e1;border-radius:9px;padding:8px;max-height:170px;overflow:auto;color:#2a3b34}' +
+    '.rcs-foot{display:flex;gap:8px;padding:11px 15px 15px;position:sticky;bottom:0;background:#fff;border-top:1px solid #e3ece7}' +
+    '.rcs-wait{position:fixed;inset:0;z-index:4300;background:rgba(8,20,14,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
+    '.rcs-wait .box{background:#fff;border-radius:16px;max-width:320px;width:100%;padding:22px 18px;text-align:center;box-shadow:0 18px 46px rgba(0,0,0,.32)}' +
+    '.rcs-wait b{font-size:14.5px;color:#1b2a24}' +
+    '.rcs-wait p{font-size:12px;color:#5d7168;margin:7px 0 0}' +
+    '.rcs-wait .rcs-spin{margin:0 auto 10px;border-color:rgba(20,60,45,.18);border-top-color:ACCENT}';
+
+  function injectStyle(accent) {
+    if (accent) ACCENT = accent;
+    var st = document.getElementById('rcs-style');
+    if (st) { st.textContent = CSS.replace(/ACCENT/g, ACCENT); return; }
+    st = document.createElement('style');
+    st.id = 'rcs-style';
+    st.textContent = CSS.replace(/ACCENT/g, ACCENT);
+    document.head.appendChild(st);
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function fmtWon(n) {
+    var v = Math.round(Number(n) || 0);
+    return v ? v.toLocaleString('ko-KR') : '';
+  }
+
+  var seq = 0;
+  function validCbName(n) { return /^[A-Za-z_$][A-Za-z0-9_$.]*$/.test(n); }
+
+  /* ══════════════════════════════════════════════════════════════════
+     9. 그림 도구 — 자르기 · OCR 준비 · 압축
+     ══════════════════════════════════════════════════════════════════ */
+
+  function clampRect(r, W, H) {
+    var x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y));
+    var x2 = Math.min(W, Math.round(r.x + r.w)), y2 = Math.min(H, Math.round(r.y + r.h));
+    return { x: x, y: y, w: Math.max(1, x2 - x), h: Math.max(1, y2 - y) };
+  }
+
+  function cropCanvas(src, rect, targetW) {
+    var r = clampRect(rect, src.width, src.height);
+    var out = document.createElement('canvas');
+    var sc = targetW ? Math.max(0.2, targetW / r.w) : 1;
+    out.width = Math.max(1, Math.round(r.w * sc));
+    out.height = Math.max(1, Math.round(r.h * sc));
+    var ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  function imageToCanvas(img, maxSide) {
+    var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    var sc = Math.min(1, (maxSide || 2000) / Math.max(w, h));
+    var cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w * sc));
+    cv.height = Math.max(1, Math.round(h * sc));
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    return cv;
+  }
+
+  /* OCR 하기 좋게: 회색조 + 명암 늘이기 (열전사 영수증의 흐린 글자까지 살짝 살린다) */
+  function prepForOcr(srcCanvas, targetW) {
+    var w = srcCanvas.width, h = srcCanvas.height;
+    var sc = targetW ? Math.max(0.2, Math.min(2, targetW / w)) : 1;
+    var cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+    var cv = document.createElement('canvas');
+    cv.width = cw; cv.height = ch;
+    var ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(srcCanvas, 0, 0, cw, ch);
+    try {
+      var img = ctx.getImageData(0, 0, cw, ch);
+      var d = img.data, n = cw * ch;
+      var min = 255, max = 0;
+      for (var i = 0; i < n; i++) {
+        var g = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) | 0;
+        if (g < min) min = g;
+        if (g > max) max = g;
+        d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g;
+      }
+      var span = Math.max(1, max - min);
+      if (span < 210) {
+        for (var j = 0; j < n; j++) {
+          var v = Math.max(0, Math.min(255, (d[j * 4] - min) * 255 / span));
+          d[j * 4] = d[j * 4 + 1] = d[j * 4 + 2] = v;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) { /* 픽셀 처리를 못해도 원본 그림으로 계속 */ }
+    return cv;
+  }
+
+  /* 첨부용 영수증 사진 — dataURL(base64 문자열) 길이가 maxLen 을 넘지 않게 줄인다 */
+  function shrinkCanvasToDataUrl(srcCanvas, maxLen) {
+    maxLen = maxLen || 42000;
+    var w0 = srcCanvas.width, h0 = srcCanvas.height;
+    if (!w0 || !h0) return null;
+    var sides = [900, 800, 700, 620, 540, 460, 400, 340];
+    var quals = [0.74, 0.64, 0.54, 0.45, 0.37, 0.31];
+    var best = null;
+    for (var s = 0; s < sides.length; s++) {
+      var max = Math.min(sides[s], Math.max(w0, h0));
+      var k = max / Math.max(w0, h0);
+      var w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+      var cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(srcCanvas, 0, 0, w, h);
+      for (var q = 0; q < quals.length; q++) {
+        var url;
+        try { url = cv.toDataURL('image/jpeg', quals[q]); } catch (e) { url = null; }
+        if (!url) break;
+        if (!best || url.length < best.dataUrl.length) best = { dataUrl: url, w: w, h: h };
+        if (url.length <= maxLen) return { dataUrl: url, w: w, h: h };
+      }
+    }
+    return best;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     10. OCR — Tesseract.js (무료 · 이 기기 안에서만)
+     ══════════════════════════════════════════════════════════════════ */
+
+  var ocrWorkers = {}, ocrLoadings = {}, ocrScriptLoading = null, ocrProgress = null;
+
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = function () { res(); };
+      s.onerror = function () { rej(new Error('OCR 프로그램을 불러오지 못했습니다 · 인터넷 연결을 확인해 주세요')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  /* 한국어 모델('kor')을 먼저 쓴다 — 숫자·한글이 섞인 영수증에서 kor+eng 보다 훨씬 또렷하게 읽힌다.
+     영수증에 영문 상호가 섞여 결과가 약하면 kor+eng 로 한 번 더 읽어 더 나은 쪽을 고른다. */
+  function getOcrWorker(lang) {
+    lang = lang || 'kor';
+    if (ocrWorkers[lang]) return Promise.resolve(ocrWorkers[lang]);
+    if (ocrLoadings[lang]) return ocrLoadings[lang];
+    var start = Promise.resolve();
+    if (!global.Tesseract) {
+      if (!ocrScriptLoading) ocrScriptLoading = loadScript(asset('vendor/tesseract/tesseract.min.js'));
+      start = ocrScriptLoading.catch(function (err) { ocrScriptLoading = null; throw err; });
+    }
+    ocrLoadings[lang] = start.then(function () {
+      return global.Tesseract.createWorker(lang, 1, {
+        workerPath: asset('vendor/tesseract/worker.min.js'),
+        corePath: asset('vendor/tesseract/'),
+        langPath: asset('vendor/tesseract/lang'),
+        gzip: true,
+        logger: function (m) {
+          if (!ocrProgress || !m) return;
+          var st = String(m.status || '');
+          if (/recognizing|loading language|initializing|loading tesseract/i.test(st)) {
+            ocrProgress(st, Number(m.progress) || 0);
+          }
+        }
+      });
+    }).then(function (w) {
+      return w.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '6' }).catch(function () {}).then(function () {
+        ocrWorkers[lang] = w; ocrLoadings[lang] = null; return w;
+      });
+    }, function (err) { ocrLoadings[lang] = null; throw err; });
+    return ocrLoadings[lang];
+  }
+
+  function ocrLinesFrom(data) {
+    var out = [];
+    if (data) {
+      if (data.lines && data.lines.length) {
+        for (var i = 0; i < data.lines.length; i++) {
+          var t = cleanLine(data.lines[i].text || '');
+          if (t) out.push(t);
+        }
+      }
+      if (!out.length && data.text) {
+        var parts = String(data.text).split(/\r?\n/);
+        for (var j = 0; j < parts.length; j++) {
+          var s = cleanLine(parts[j]);
+          if (s) out.push(s);
+        }
+      }
+    }
+    return out;
+  }
+
+  function ocrPass(worker, canvas, psm) {
+    return worker.setParameters({ tessedit_pageseg_mode: String(psm) }).catch(function () {}).then(function () {
+      return worker.recognize(canvas);
+    }).then(function (r) { return ocrLinesFrom(r && r.data); });
+  }
+
+  function scoreParse(r) {
+    if (!r) return -1;
+    return (r.date && r.dateLabeled ? 3 : r.date ? 1 : 0) + (r.amount ? 3 : 0) + (r.merchant ? 2 : 0) +
+      Math.min(3, (r.items || []).length);
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     11. 네이티브 다리(APK) — ChurchLedger/DeoksinEdu/DeoksinPortal.scanReceipt(callbackName)
+     ══════════════════════════════════════════════════════════════════ */
+
+  function nativeBridge() {
+    try {
+      var names = ['ChurchLedger', 'DeoksinEdu', 'DeoksinPortal', 'DeoksinBible'];
+      for (var i = 0; i < names.length; i++) {
+        var b = global[names[i]];
+        if (b && typeof b.scanReceipt === 'function') return b;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function hasNative() { return !!nativeBridge(); }
+
+  function showWaiting(text, sub) {
+    var wait = document.createElement('div');
+    wait.className = 'rcs-wait';
+    wait.innerHTML = '<div class="box"><div class="rcs-spin"></div><b>' + escHtml(text || '영수증을 읽는 중…') + '</b>' +
+      (sub ? '<p>' + escHtml(sub) + '</p>' : '') + '</div>';
+    document.body.appendChild(wait);
+    return wait;
+  }
+
+  /* dataURL 이 너무 길면(42,000자 초과) 그림을 다시 줄여 시트 한 칸 한도 안에 넣는다 */
+  function shrinkDataUrl(dataUrl, maxLen) {
+    return new Promise(function (res) {
+      try {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var cv = document.createElement('canvas');
+            cv.width = img.naturalWidth || img.width;
+            cv.height = img.naturalHeight || img.height;
+            cv.getContext('2d').drawImage(img, 0, 0);
+            var s = shrinkCanvasToDataUrl(cv, maxLen || 41500);
+            res(s ? { dataUrl: s.dataUrl, w: s.w, h: s.h } : null);
+          } catch (e) { res(null); }
+        };
+        img.onerror = function () { res(null); };
+        img.src = dataUrl;
+      } catch (e) { res(null); }
+    });
+  }
+
+  function scanNative(opts, cb) {
+    injectStyle(opts.accent);
+    var bridge = nativeBridge();
+    var cbName = '__rcsNative_' + (++seq) + '_' + Date.now();
+    if (!validCbName(cbName)) cbName = '__rcsNativeCb';
+    var wait = showWaiting('앱 카메라(ML Kit)로 영수증을 읽는 중…', '영수증이 가이드 네모 안에 들어오게 맞춰 주세요.');
+    var done = false;
+    function cleanup() {
+      try { delete global[cbName]; } catch (e) { global[cbName] = undefined; }
+      if (wait && wait.parentNode) wait.parentNode.removeChild(wait);
+    }
+    global[cbName] = function (payload) {
+      if (done) return;
+      done = true;
+      cleanup();
+      var j = {};
+      try { j = typeof payload === 'string' ? JSON.parse(payload) : (payload || {}); } catch (e) { j = {}; }
+      if (!j || j.cancelled || j.cancel) { cb(null); return; }
+      if (j.error) { alertBox('🧾 영수증 촬영', String(j.error)); cb(null); return; }
+      var lines = (Object.prototype.toString.call(j.lines) === '[object Array]') ? j.lines : String(j.text || '').split(/\r?\n/);
+      var parsed = parseReceipt(lines, opts);
+      parsed.source = 'mlkit';
+      var img = null;
+      if (j.image && /^data:image\//.test(String(j.image))) {
+        img = { dataUrl: String(j.image), w: Number(j.w) || 0, h: Number(j.h) || 0 };
+      }
+      if (img && img.dataUrl.length > 41500) {
+        shrinkDataUrl(img.dataUrl, 41500).then(function (small) {
+          if (small) img = small;
+          openConfirm(parsed, img, opts, cb);
+        });
+        return;
+      }
+      openConfirm(parsed, img, opts, cb);
+    };
+    try {
+      bridge.scanReceipt(cbName);
+    } catch (e) {
+      done = true; cleanup();
+      alertBox('🧾 영수증 촬영', '앱 카메라를 열지 못했습니다 · ' + ((e && e.message) || ''));
+      cb(null);
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     12. 인식 결과 확인·수정 창
+     ══════════════════════════════════════════════════════════════════ */
+
+  function openConfirm(parsed, image, opts, cb) {
+    injectStyle(opts.accent);
+    var cats = normCatList(opts.categories);
+    var app = opts.app || 'generic';
+    var recCat = pickCategory(parsed, { categories: cats, app: app, default: opts.defaultCategory || '' });
+    var today = opts.today || todayStr();
+
+    var root = document.createElement('div');
+    root.className = 'rcs-mask';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', '영수증 인식 결과');
+
+    var thumbHtml = '';
+    if (image && image.dataUrl) {
+      thumbHtml = '<div class="rcs-thumb"><img src="' + image.dataUrl + '" alt="촬영한 영수증">' +
+        '<div class="t"><b>📎 영수증 사진도 함께 첨부됩니다</b>아래 값을 확인하고 고친 뒤 [적용]을 누르세요.' +
+        (image.w ? ' (' + image.w + '×' + image.h + ')' : '') + '</div></div>';
+    }
+    var catOpts = cats.map(function (c) {
+      return '<option value="' + escHtml(c.value) + '"' + (String(c.value) === String(recCat) ? ' selected' : '') + '>' + escHtml(c.label) + '</option>';
+    }).join('');
+    var targetHtml = '';
+    if (opts.targets && opts.targets.length) {
+      targetHtml = '<div class="rcs-field"><label for="rcs-target">' + escHtml(opts.targetLabel || '채울 곳') + '</label><select id="rcs-target">' +
+        opts.targets.map(function (t) {
+          return '<option value="' + escHtml(t.value) + '"' + (String(t.value) === String(opts.targetDefault || '') ? ' selected' : '') + '>' + escHtml(t.label) + '</option>';
+        }).join('') + '</select></div>';
+    }
+    var amountStr = parsed.amount ? fmtWon(parsed.amount) : '';
+    var dateVal = parsed.date || today;
+
+    root.innerHTML = '' +
+      '<div class="rcs-sheet">' +
+        '<div class="rcs-head"><b>🧾 영수증 인식 결과 <span class="rcs-sub">' + (parsed.source === 'mlkit' ? 'ML Kit' : '이 기기 OCR') + '</span></b>' +
+          '<button type="button" class="rcs-x" data-rcs="cancel">닫기</button></div>' +
+        '<div class="rcs-body">' +
+          thumbHtml +
+          '<div class="rcs-grid2">' +
+            '<div class="rcs-field"><label for="rcs-date">거래일</label><input id="rcs-date" type="date" value="' + escHtml(dateVal) + '"></div>' +
+            '<div class="rcs-field"><label for="rcs-amount">합계 금액(원)</label><input id="rcs-amount" type="text" inputmode="numeric" autocomplete="off" value="' + escHtml(amountStr) + '" placeholder="0"></div>' +
+          '</div>' +
+          '<div class="rcs-field"><label for="rcs-merchant">상호명</label><input id="rcs-merchant" type="text" autocomplete="off" value="' + escHtml(parsed.merchant || '') + '" placeholder="예: 이마트24 조례점"></div>' +
+          '<div class="rcs-grid2">' +
+            '<div class="rcs-field"><label for="rcs-cat">항목 추천</label><select id="rcs-cat">' + catOpts + '</select></div>' +
+            '<div class="rcs-field"><label for="rcs-method">결제·수단</label><select id="rcs-method">' +
+              ['', '카드', '현금', '계좌이체', '영수증', '기타'].map(function (m) {
+                return '<option value="' + m + '"' + (m === (parsed.method || '') ? ' selected' : '') + '>' + (m || '선택 안 함') + '</option>';
+              }).join('') + '</select></div>' +
+          '</div>' +
+          '<div class="rcs-field"><label for="rcs-items">주요 품목 (메모)</label><input id="rcs-items" type="text" autocomplete="off" value="' + escHtml(parsed.itemsText || '') + '" placeholder="예: 생수 2L, 과자 외 1품목"></div>' +
+          targetHtml +
+          '<div class="rcs-err" data-rcs="err"></div>' +
+          '<details class="rcs-raw"><summary>인식한 글자 원문 보기 (' + ((parsed.lines || []).length) + '줄)</summary><pre data-rcs="raw"></pre></details>' +
+        '</div>' +
+        '<div class="rcs-foot">' +
+          '<button type="button" class="rcs-btn" data-rcs="cancel">취소</button>' +
+          '<button type="button" class="rcs-btn primary" data-rcs="ok">✔ 적용</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(root);
+
+    function $(n) { return root.querySelector('[data-rcs="' + n + '"]'); }
+    var dateEl = root.querySelector('#rcs-date');
+    var amtEl = root.querySelector('#rcs-amount');
+    var merEl = root.querySelector('#rcs-merchant');
+    var catEl = root.querySelector('#rcs-cat');
+    var metEl = root.querySelector('#rcs-method');
+    var itemEl = root.querySelector('#rcs-items');
+    var tgtEl = root.querySelector('#rcs-target');
+    var errEl = $('err');
+    $('raw').textContent = parsed.rawText || '';
+    if (!parsed.merchant && !parsed.amount && !parsed.date && !(parsed.items || []).length) {
+      tipWarn();
+    }
+    function tipWarn(msg) {
+      errEl.style.display = 'block';
+      errEl.textContent = msg || '영수증 글자를 또렷하게 읽지 못했습니다 · 값을 확인하고 직접 고쳐 주세요.';
+    }
+    if (!parsed.amount) {
+      var note = document.createElement('div');
+      note.className = 'rcs-note';
+      note.textContent = '금액을 찾지 못했습니다 · 금액을 직접 적어 주세요.';
+      amtEl.parentNode.appendChild(note);
+    }
+    if (!parsed.date) {
+      var note2 = document.createElement('div');
+      note2.className = 'rcs-note';
+      note2.textContent = '날짜를 찾지 못해 오늘 날짜로 두었습니다 · 다르면 고쳐 주세요.';
+      dateEl.parentNode.appendChild(note2);
+    }
+
+    amtEl.addEventListener('input', function () {
+      var v = String(this.value || '').replace(/[^\d]/g, '');
+      if (v.length > 9) v = v.slice(0, 9);
+      this.value = v ? Number(v).toLocaleString('ko-KR') : '';
+      errEl.style.display = 'none';
+    });
+
+    function close(cancel) {
+      document.removeEventListener('keydown', onKey);
+      if (root.parentNode) root.parentNode.removeChild(root);
+      if (cancel) cb(null);
+    }
+    function onKey(e) { if (e.key === 'Escape') close(true); }
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('click', function (e) { if (e.target === root) close(true); });
+    var cancels = root.querySelectorAll('[data-rcs="cancel"]');
+    for (var ci = 0; ci < cancels.length; ci++) cancels[ci].addEventListener('click', function () { close(true); });
+
+    $('ok').addEventListener('click', function () {
+      var amount = Number(String(amtEl.value || '').replace(/[^\d]/g, '')) || 0;
+      var date = String(dateEl.value || '').trim();
+      if (!amount) {
+        errEl.style.display = 'block';
+        errEl.textContent = '금액을 확인해 주세요 · 합계 금액을 적어 주세요.';
+        try { amtEl.focus(); } catch (e) {}
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = today;
+      var out = {
+        date: date,
+        amount: amount,
+        merchant: String(merEl.value || '').trim(),
+        itemsText: String(itemEl.value || '').trim(),
+        items: parsed.items || [],
+        category: catEl ? String(catEl.value || '') : '',
+        method: metEl ? String(metEl.value || '') : '',
+        target: tgtEl ? String(tgtEl.value || '') : '',
+        image: image || null,
+        source: parsed.source || 'ocr',
+        rawText: parsed.rawText || '',
+        lines: parsed.lines || []
+      };
+      document.removeEventListener('keydown', onKey);
+      if (root.parentNode) root.parentNode.removeChild(root);
+      cb(out);
+    });
+    setTimeout(function () { try { if (!parsed.amount) amtEl.focus(); } catch (e) {} }, 80);
+  }
+
+  function alertBox(title, txt) {
+    injectStyle();
+    var root = document.createElement('div');
+    root.className = 'rcs-mask';
+    root.innerHTML = '<div class="rcs-sheet" style="max-width:360px"><div class="rcs-body" style="padding:18px 16px 6px">' +
+      '<b style="font-size:14px">' + escHtml(title || '알림') + '</b><p class="rcs-msg" style="white-space:pre-wrap"></p></div>' +
+      '<div class="rcs-foot"><button type="button" class="rcs-btn primary">확인</button></div></div>';
+    root.querySelector('.rcs-msg').textContent = txt;
+    root.querySelector('button').addEventListener('click', function () { if (root.parentNode) root.parentNode.removeChild(root); });
+    document.body.appendChild(root);
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     13. 웹 카메라 화면(영수증 가이드) + 사진 선택 → OCR → 확인 창
+     ══════════════════════════════════════════════════════════════════ */
+
+  function guideToVideoRect(video, stage, guide) {
+    var sr = stage.getBoundingClientRect(), gr = guide.getBoundingClientRect();
+    var vw = video.videoWidth || sr.width, vh = video.videoHeight || sr.height;
+    var scale = Math.max(sr.width / vw, sr.height / vh);
+    var dispW = vw * scale, dispH = vh * scale;
+    var offX = sr.left + (sr.width - dispW) / 2, offY = sr.top + (sr.height - dispH) / 2;
+    return clampRect({
+      x: (gr.left - offX) / scale, y: (gr.top - offY) / scale,
+      w: gr.width / scale, h: gr.height / scale
+    }, vw, vh);
+  }
+
+  function openCam(opts, cb) {
+    injectStyle(opts.accent);
+    var root = document.createElement('div');
+    root.className = 'rcs-mask';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', '영수증 촬영');
+    root.innerHTML = '' +
+      '<div class="rcs-sheet">' +
+        '<div class="rcs-head"><b>🧾 영수증 촬영 <span class="rcs-sub">날짜·금액·상호 자동 입력</span></b>' +
+          '<button type="button" class="rcs-x" data-rcs="close">닫기</button></div>' +
+        '<div class="rcs-body">' +
+          '<div class="rcs-stage" data-rcs="stage">' +
+            '<video data-rcs="video" playsinline muted autoplay aria-label="영수증 카메라 화면"></video>' +
+            '<div class="rcs-guide" data-rcs="guide" aria-hidden="true"><i></i><i></i><i></i><i></i><span>영수증 전체가 네모 안에 들어오게 맞춰 주세요</span></div>' +
+            '<div class="rcs-fb" data-rcs="fb">카메라를 켜는 중…</div>' +
+            '<div class="rcs-proc" data-rcs="proc" hidden><div class="rcs-spin"></div><span data-rcs="procmsg">영수증을 읽는 중…</span></div>' +
+          '</div>' +
+          '<p class="rcs-msg" data-rcs="msg">카메라를 준비하는 중…</p>' +
+          '<div class="rcs-btns">' +
+            '<button type="button" class="rcs-btn primary" data-rcs="shot" disabled>📸 촬영</button>' +
+            '<label class="rcs-btn" for="rcs-file">🖼️ 사진 선택</label>' +
+            '<input id="rcs-file" type="file" accept="image/*" data-rcs="file" hidden>' +
+          '</div>' +
+          '<p class="rcs-note">영수증을 평평하게 펴서 네모 안에 맞춘 뒤 [📸 촬영]을 누르세요. 카메라가 안 되면 [🖼️ 사진 선택]으로 앨범·파일에서 고르면 됩니다. 글자 인식은 이 기기 안에서만 하고 사진은 어디로도 보내지 않습니다.</p>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(root);
+
+    function $(n) { return root.querySelector('[data-rcs="' + n + '"]'); }
+    var stage = $('stage'), video = $('video'), guide = $('guide'), msg = $('msg'),
+        proc = $('proc'), procmsg = $('procmsg'), shotBtn = $('shot');
+    var stream = null, closed = false;
+
+    function stopStream() {
+      if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+      stream = null;
+      try { video.pause(); video.srcObject = null; } catch (e) {}
+    }
+    function end() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      stopStream();
+      if (root.parentNode) root.parentNode.removeChild(root);
+    }
+    function onKey(e) { if (e.key === 'Escape') end(); }
+    document.addEventListener('keydown', onKey);
+    $('close').addEventListener('click', end);
+    root.addEventListener('click', function (e) { if (e.target === root) end(); });
+
+    function setProc(txt) {
+      if (txt) { proc.hidden = false; procmsg.textContent = txt; }
+      else proc.hidden = true;
+    }
+    function failCam(txt) {
+      stage.classList.add('off');
+      $('fb').textContent = txt;
+      shotBtn.disabled = true;
+      msg.textContent = '아래 [🖼️ 사진 선택]으로 앨범·파일에서 영수증 사진을 고를 수 있습니다.';
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      failCam('이 브라우저에서는 카메라를 열 수 없습니다.');
+    } else {
+      var req;
+      try {
+        req = navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        });
+      } catch (e) { failCam('카메라를 열지 못했습니다.'); }
+      if (req) {
+        req.then(function (s) {
+          if (closed) { try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} return; }
+          stream = s;
+          try { video.srcObject = s; } catch (e) {}
+          var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
+          shotBtn.disabled = false;
+          msg.textContent = '영수증 전체가 네모 안에 들어오게 맞추고 [📸 촬영]을 누르세요.';
+        }, function (err) {
+          var n = (err && err.name) || '';
+          var t = '카메라를 열지 못했습니다.';
+          if (n === 'NotAllowedError' || n === 'SecurityError') t = '카메라 권한이 꺼져 있습니다. 주소창의 자물쇠에서 카메라를 허용하거나, 아래 [🖼️ 사진 선택]을 눌러 주세요.';
+          else if (n === 'NotFoundError' || n === 'OverconstrainedError') t = '이 기기에서 카메라를 찾지 못했습니다.';
+          else if (n === 'NotReadableError') t = '다른 앱이 카메라를 쓰고 있습니다. 그 앱을 닫고 다시 여세요.';
+          failCam(t);
+        });
+      }
+    }
+
+    function finishWith(parsed, image) {
+      end();
+      if (!parsed) { cb(null); return; }
+      openConfirm(parsed, image, opts, cb);
+    }
+
+    function runOcr(fullCanvas, ocrCanvas) {
+      var prep = prepForOcr(ocrCanvas, 1600);
+      /* 첨부 사진은 가이드 안쪽(또는 고른 사진 전체)을 줄여서 만든다 */
+      var img = shrinkCanvasToDataUrl(fullCanvas, 42000);
+      ocrProgress = function (st, p) {
+        var pc = Math.round((p || 0) * 100);
+        if (/loading language|initializing|loading tesseract/i.test(st)) setProc('글자 인식 준비 중…' + (pc > 0 ? ' ' + pc + '%' : ''));
+        else setProc('영수증 글자를 읽는 중…' + (pc > 0 ? ' ' + pc + '%' : ''));
+      };
+      setProc('영수증 글자를 읽는 중…');
+      getOcrWorker('kor').then(function (w) {
+        return ocrPass(w, prep, 6).then(function (lines1) {
+          var res1 = parseReceipt(lines1, opts);
+          res1.source = 'ocr';
+          /* 금액·날짜·상호·품목까지 다 읽혔으면 그대로 */
+          if (res1.amount && res1.date && res1.merchant && (res1.items || []).length) return res1;
+          /* 글자가 덜 읽혔으면 같은 한국어 모델로 한 번 더(PSM 4) + 한국어+영어 모델로도 */
+          setProc('다시 읽는 중…');
+          return ocrPass(w, prep, 4).then(function (lines2) {
+            var res2 = parseReceipt(lines2, opts);
+            res2.source = 'ocr';
+            var best = scoreParse(res2) > scoreParse(res1) ? res2 : res1;
+            if (best.amount && best.date && best.merchant && (best.items || []).length) return best;
+            return getOcrWorker('kor+eng').then(function (w2) {
+              return ocrPass(w2, prep, 6);
+            }, function () { return []; }).then(function (lines3) {
+              if (!lines3 || !lines3.length) return best;
+              var res3 = parseReceipt(lines3, opts);
+              res3.source = 'ocr';
+              return scoreParse(res3) > scoreParse(best) ? res3 : best;
+            });
+          }, function () { return res1; });
+        });
+      }).then(function (res) {
+        ocrProgress = null;
+        setProc(null);
+        finishWith(res, img);
+      }, function (err) {
+        ocrProgress = null;
+        setProc(null);
+        end();
+        alertBox('🧾 영수증 촬영', '글자 인식(OCR)을 하지 못했습니다 · ' + ((err && err.message) || '다시 시도해 주세요.'));
+        cb(null);
+      });
+    }
+
+    shotBtn.addEventListener('click', function () {
+      if (!stream || !video.videoWidth) { msg.textContent = '카메라 화면을 아직 받지 못했습니다 · [🖼️ 사진 선택]을 눌러 주세요.'; return; }
+      setProc('사진을 정리하는 중…');
+      var vw = video.videoWidth, vh = video.videoHeight;
+      var sc = Math.min(1, 2000 / Math.max(vw, vh));
+      var full = document.createElement('canvas');
+      full.width = Math.max(1, Math.round(vw * sc)); full.height = Math.max(1, Math.round(vh * sc));
+      full.getContext('2d').drawImage(video, 0, 0, full.width, full.height);
+      /* 가이드 네모 안쪽만 잘라 글자를 읽는다 */
+      var gr = guideToVideoRect(video, stage, guide);
+      var grs = clampRect({ x: gr.x * sc, y: gr.y * sc, w: gr.w * sc, h: gr.h * sc }, full.width, full.height);
+      var gcv = document.createElement('canvas');
+      gcv.width = grs.w; gcv.height = grs.h;
+      gcv.getContext('2d').drawImage(full, grs.x, grs.y, grs.w, grs.h, 0, 0, grs.w, grs.h);
+      runOcr(gcv, gcv);
+    });
+
+    $('file').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      setProc('사진을 여는 중…');
+      function useImg(img) {
+        var full = imageToCanvas(img, 2200);
+        if (img && img.close) { try { img.close(); } catch (e2) {} }
+        runOcr(full, full);
+      }
+      if (global.createImageBitmap) {
+        global.createImageBitmap(f, { imageOrientation: 'from-image' }).then(useImg, function () { viaImg(); });
+      } else viaImg();
+      function viaImg() {
+        var url = URL.createObjectURL(f);
+        var img = new Image();
+        img.onload = function () { URL.revokeObjectURL(url); useImg(img); };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          setProc(null);
+          msg.textContent = '사진을 열지 못했습니다 · 다른 사진을 골라 주세요.';
+        };
+        img.src = url;
+      }
+    });
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     14. 공개 API
+     ══════════════════════════════════════════════════════════════════ */
+
+  /**
+   * 영수증 촬영 → OCR → 확인·수정 → cb(결과 | null)
+   * 결과: { date, amount, merchant, itemsText, items, category, method, target, image:{dataUrl,w,h}, source }
+   * @param {object} [opts]  { app:'edu'|'root', categories:[...], defaultCategory, targets:[{value,label}], targetDefault, targetLabel, accent }
+   * @param {function} cb
+   */
+  function scan(opts, cb) {
+    if (typeof opts === 'function') { cb = opts; opts = {}; }
+    opts = opts || {};
+    cb = cb || function () {};
+    if (hasNative()) { scanNative(opts, cb); return; }
+    openCam(opts, cb);
+  }
+
+  global.ReceiptScan = {
+    version: VERSION,
+    scan: scan,
+    parseReceipt: parseReceipt,
+    pickCategory: pickCategory,
+    shrinkCanvasToDataUrl: shrinkCanvasToDataUrl,
+    prepForOcr: prepForOcr,
+    hasNative: hasNative,
+    nativeBridgeName: function () {
+      var names = ['ChurchLedger', 'DeoksinEdu', 'DeoksinPortal', 'DeoksinBible'];
+      for (var i = 0; i < names.length; i++) {
+        try { if (global[names[i]] && typeof global[names[i]].scanReceipt === 'function') return names[i]; } catch (e) {}
+      }
+      return '';
+    },
+    /* 시험용 */
+    __debug: {
+      amountsIn: amountsIn,
+      pickTotal: pickTotal,
+      pickDate: pickDate,
+      pickMerchant: pickMerchant,
+      extractItems: extractItems,
+      pickMethod: pickMethod,
+      matchCatKeys: matchCatKeys,
+      parseDateText: parseDateText,
+      assetBase: function () { return SCRIPT_BASE; }
+    }
+  };
+})(window);
