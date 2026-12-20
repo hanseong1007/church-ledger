@@ -160,7 +160,7 @@
         const no = l.no;
         Object.assign(l, r); l.no = no; changed = true;
       } else if (ru === lu) {
-        ['position', 'group', 'phone', 'note'].forEach(k => {
+        ['position', 'group', 'phone', 'note', 'partner', 'birth'].forEach(k => {
           if (!l[k] && r[k]) { l[k] = r[k]; changed = true; }
         });
       }
@@ -173,8 +173,16 @@
     /* 헌금 항목 — 코드가 같으면 최근 쪽 */
     const byCode = {};
     out.items.forEach(i => { byCode[i.code] = i; });
+    const localHasDimode = out.items.some(i => /^\d{6}$/.test(String(i.code)));
+    const OLD_CODES = ['01', '02', '03', '04', '05', '06'];
     (remote.items || []).forEach(r => {
       if (!r || !r.name || !r.code) return;
+      /* 예전 2자리 기본 항목(01~06)은 디모데 22개로 바뀐 뒤 되살리지 않는다 */
+      if (localHasDimode && OLD_CODES.indexOf(String(r.code)) >= 0 && !byCode[r.code]) {
+        const dead = Math.max(Number(out.trash.item[r.code] || 0), Number(r.upd || 0) + 1);
+        if (dead !== Number(out.trash.item[r.code] || 0)) { out.trash.item[r.code] = dead; changed = true; }
+        return;
+      }
       const dead = Number(out.trash.item[r.code] || 0);
       const ru = Number(r.upd || 0);
       if (dead && dead > ru) return;
@@ -183,6 +191,13 @@
       if (ru > Number(l.upd || 0)) { const c = l.code; Object.assign(l, r); l.code = c; changed = true; }
     });
     out.items = out.items.filter(i => !(Number(out.trash.item[i.code] || 0) > Number(i.upd || 0)));
+    /* 디모데 항목 순서(ord) — 다른 기기에서 바꾼 순서도 함께 맞춘다 */
+    {
+      const beforeOrder = out.items.map(i => i.code).join(',');
+      out.items.forEach((it, idx) => { if (it.ord == null || isNaN(Number(it.ord))) it.ord = idx; });
+      out.items.sort((a, b) => (Number(a.ord) - Number(b.ord)) || String(a.code).localeCompare(String(b.code)));
+      if (out.items.map(i => i.code).join(',') !== beforeOrder) changed = true;
+    }
 
     /* 집계 — id 로 합치고 최근 기록을 남긴다 */
     const byId = {};

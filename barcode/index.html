@@ -155,6 +155,23 @@
             </select>
           </label>
         </div>
+        <details class="dmBox" id="dmBox" open>
+          <summary><b>📋 디모데 입력값</b> <span class="dmHint">회계연도·주·부·계전자·은행 (자동 채움)</span></summary>
+          <div class="dmGrid">
+            <label class="field"><span>회계연도 (year)</span><input id="entryYear" type="number" min="2000" max="2100" inputmode="numeric"></label>
+            <label class="field"><span>주 (week)</span><input id="entryWeek" type="number" min="1" max="53" inputmode="numeric"></label>
+            <label class="field"><span>부 (part)</span><input id="entryPart" type="number" min="1" max="20" inputmode="numeric"></label>
+            <label class="field"><span>계전자 (countman)</span><input id="entryCountman" type="text" maxlength="20" placeholder="로그인 이름"></label>
+            <label class="field wide"><span>은행 (obankName)</span><input id="entryBank" type="text" list="bankList" maxlength="20" placeholder="계좌이체 등 은행명 (선택)"></label>
+          </div>
+          <datalist id="bankList">
+            <option value="국민은행"></option><option value="신한은행"></option><option value="우리은행"></option><option value="하나은행"></option>
+            <option value="농협은행"></option><option value="기업은행"></option><option value="카카오뱅크"></option><option value="토스뱅크"></option>
+            <option value="케이뱅크"></option><option value="우체국"></option><option value="새마을금고"></option><option value="신협"></option>
+            <option value="계좌이체"></option><option value="현금"></option>
+          </datalist>
+          <p class="hintLine">회계연도·주·부는 날짜와 예배에서 자동으로 채워집니다(주일1부→1, 주일2부→2, 주일3부→3). 필요하면 고쳐서 추가하세요.</p>
+        </details>
         <div class="sumStrip" id="todaySummary"></div>
         <div class="entryList" id="entryList"></div>
         <div class="btnRow">
@@ -266,10 +283,11 @@
         <div class="btnRow wrap">
           <button class="btn primary" id="btnUpload" type="button">📥 엑셀 올리기</button>
           <button class="btn" id="btnTemplate" type="button">📄 양식 받기</button>
+          <button class="btn" id="btnExportMembers" type="button">📤 명단 내보내기</button>
           <button class="btn" id="btnAddMember" type="button">➕ 교인 추가</button>
         </div>
         <input type="file" id="excelFile" accept=".xlsx,.xls,.csv,text/csv" hidden>
-        <p class="hintLine">엑셀·CSV의 <b>성명·직분·구역·교인번호·연락처</b> 열을 자동으로 찾아 넣습니다. 교인번호가 없으면 0001부터 붙습니다.</p>
+        <p class="hintLine">엑셀·CSV의 <b>ID(교인번호)·이름·배우자·생년월일·직분·구역·연락처</b> 열을 자동으로 찾아 넣습니다. 교인번호가 없으면 0001부터 붙습니다.</p>
 
         <div class="searchRow">
           <input id="memberSearch" type="search" placeholder="🔍 이름·직분·구역·번호로 찾기" autocomplete="off">
@@ -286,11 +304,11 @@
           <h2>💝 헌금 항목</h2>
           <span class="count" id="itemCount">0개</span>
         </div>
-        <p class="hintLine">항목마다 두 자리 코드가 붙습니다. 막대 바코드는 <b>교인번호-항목코드</b>(예: 0001-01)로 만들어집니다.</p>
+        <p class="hintLine">디모데 「헌금목록」의 22개 항목이 순서대로 들어 있습니다. <b>디모데 코드(6자리)</b>와 <b>항목1~4단계</b>는 디모데 엑셀에 그대로 들어가고, 막대 바코드는 <b>교인번호-항목코드</b>(예: 0001-100020)로 만들어집니다. ▲▼로 순서를 바꾸고 ✏️로 코드·1~4단계를 고칩니다.</p>
         <div class="itemList" id="itemList"></div>
         <div class="itemAdd">
-          <input id="newItemCode" type="text" inputmode="numeric" maxlength="2" placeholder="코드">
-          <input id="newItemName" type="text" maxlength="12" placeholder="항목 이름 (예: 부활절헌금)">
+          <input id="newItemCode" type="text" inputmode="numeric" maxlength="6" placeholder="코드 6자리">
+          <input id="newItemName" type="text" maxlength="24" placeholder="항목 이름 (예: 부활절헌금)">
           <button class="btn small primary" id="btnAddItem" type="button">추가</button>
         </div>
       </div>
@@ -692,7 +710,7 @@
 
       <div class="card">
         <div class="cardHead"><h2>📤 디모데 재정 엑셀</h2></div>
-        <p class="hintLine">디모데 재정에 <b>불러오기</b> 할 수 있는 엑셀(.xlsx)을 만듭니다. 열 이름과 순서를 디모데 양식에 맞게 바꿔 두면 다음부터 그대로 쓸 수 있습니다.</p>
+        <p class="hintLine">디모데 재정의 <b>cashInputSample</b> 엑셀과 똑같이 <b>「헌금목록」 시트 · 2줄 헤더(한글+영문) · 16열</b>로 내려받습니다. 아래 표가 그 열 순서 그대로입니다.</p>
 
         <div class="grid2">
           <label class="field"><span>시작일</span><input type="date" id="expFrom"></label>
@@ -705,19 +723,31 @@
           <button type="button" data-period="all">전체</button>
         </div>
 
-        <div class="colEditor">
-          <div class="colHead">
-            <b>열 구성</b>
-            <span class="muted" id="colStat"></span>
+        <div class="dmCols">
+          <div class="dmColsHead"><b>디모데 「헌금목록」 시트 · 16열</b><span class="muted">한글 헤더 / 영문 헤더</span></div>
+          <div class="dmColsScroller">
+            <table class="dmColsTable">
+              <thead><tr><th>#</th><th>한글 헤더</th><th>영문 헤더</th><th>들어가는 값</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>회계연도</td><td><code>year</code></td><td>날짜의 연도 (예: 2026)</td></tr>
+                <tr><td>2</td><td>주</td><td><code>week</code></td><td>날짜의 주차 (수정 가능)</td></tr>
+                <tr><td>3</td><td>부</td><td><code>part</code></td><td>주일1부→1, 주일2부→2, 주일3부→3</td></tr>
+                <tr><td>4</td><td>날짜</td><td><code>iodate1</code></td><td>YYYYMMDD (예: 20261220)</td></tr>
+                <tr><td>5~8</td><td>항목1~4단계</td><td><code>section1~4</code></td><td>고른 헌금 항목의 1~4단계</td></tr>
+                <tr><td>9</td><td>ID</td><td><code>iopersid</code></td><td>교인번호 (숫자)</td></tr>
+                <tr><td>10</td><td>이름</td><td><code>iopers</code></td><td>교인 이름</td></tr>
+                <tr><td>11</td><td>금액</td><td><code>money</code></td><td>헌금 금액</td></tr>
+                <tr><td>12</td><td>배우자</td><td><code>partner</code></td><td>교인 배우자 (스캔 시 자동, 수정 가능)</td></tr>
+                <tr><td>13</td><td>비고</td><td><code>etc</code></td><td>적요</td></tr>
+                <tr><td>14</td><td>계전자</td><td><code>countman</code></td><td>로그인 이름·입력자 (수정 가능)</td></tr>
+                <tr><td>15</td><td>은행</td><td><code>obankName</code></td><td>계좌이체 등 은행명 (선택)</td></tr>
+                <tr><td>16</td><td>생년월일</td><td><code>receit</code></td><td>교인 생년월일 YYYYMMDD (스캔 시 자동)</td></tr>
+              </tbody>
+            </table>
           </div>
-          <div id="colList" class="colList"></div>
-          <div class="presetRow">
-            <select id="dimodePreset"></select>
-            <button class="btn small" id="btnSavePreset" type="button">프리셋 저장</button>
-            <button class="btn small ghost" id="btnDelPreset" type="button">삭제</button>
-          </div>
-          <label class="switchLine"><input type="checkbox" id="optSummarySheet"><span>집계 시트도 함께 넣기</span></label>
         </div>
+
+        <label class="switchLine" style="margin-top:10px"><input type="checkbox" id="optSummarySheet"><span>집계 시트도 함께 넣기</span></label>
 
         <button class="btn primary wide" id="btnExcel" type="button">📥 디모데 엑셀 내려받기</button>
         <p class="hintLine" id="expCount">0건</p>
@@ -726,6 +756,7 @@
       <div class="card">
         <div class="cardHead"><h2>📑 다른 형식</h2></div>
         <div class="btnRow wrap">
+          <button class="btn" id="btnDimodeCsv" type="button">디모데 헌금목록 CSV</button>
           <button class="btn" id="btnCsv" type="button">금전출납부 CSV</button>
           <button class="btn" id="btnJson" type="button">JSON 내보내기</button>
           <button class="btn" id="btnReport" type="button">🖨 집계표 인쇄</button>

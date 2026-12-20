@@ -47,8 +47,8 @@
   /* ─────────── 항목 목록 (지운 항목 이름도 되살려 고를 수 있게) ─────────── */
   function itemOptions() {
     const out = [], seen = {};
-    (S().items || []).forEach(i => {
-      if (!i || !i.name || seen[i.name]) return;
+    (S().items || []).filter(i => i && i.name && !i.isGroup).forEach(i => {
+      if (!i.name || seen[i.name]) return;
       seen[i.name] = 1; out.push({ code: i.code, name: i.name });
     });
     (S().entries || []).forEach(e => {
@@ -349,31 +349,35 @@
   function editEntry(id) {
     const e = (S().entries || []).find(x => x.id === id);
     if (!e) return;
-    const opts = itemOptions();
-    const cur = e.itemName || '기타';
-    const has = opts.some(o => o.name === cur);
-    const itemOpts = (has ? opts : opts.concat([{ code: e.itemCode || '', name: cur }]))
-      .map(o => `<option value="${esc(o.name)}" data-code="${esc(o.code || '')}"${o.name === cur ? ' selected' : ''}>${esc(o.name)}</option>`).join('');
+    const d = BA.entryDimode(e);
+    const items = (S().items || []);
+    const curIt = BA.itemByCode(e.itemCode) || items.find(i => i.name === e.itemName);
+    const curCode = curIt ? curIt.code : '';
+    const opts = items.filter(i => !i.isGroup || i.code === curCode);
+    const hasCur = opts.some(o => o.code === curCode);
+    const itemOpts = opts.map(o => `<option value="${esc(o.code)}"${o.code === curCode ? ' selected' : ''}>${esc(o.code)} ${esc(o.name)}</option>`).join('')
+      + (hasCur ? '' : `<option value="" selected>${esc(e.itemName || '기타')}</option>`);
     const svc = SERVICES.indexOf(e.service) >= 0 ? e.service : (e.service ? '__keep' : '주일1부');
-    const svcOpts = SERVICES.map(s => `<option${s === svc ? ' selected' : ''}>${s}</option>`).join('') +
+    const svcOpts = SERVICES.map(s => `<option${s === svc ? ' selected' : ''}>${esc(s)}</option>`).join('') +
       (svc === '__keep' ? `<option selected>${esc(e.service)}</option>` : '');
     const dl = (S().members || []).map(m => `<option value="${esc(m.name)}">${esc((m.no || '') + ' ' + (m.position || '') + ' ' + (m.group || '')).trim()}</option>`).join('');
+    const birthVal = (e.birth !== undefined && e.birth !== null) ? digits(e.birth).slice(0, 8) : digits(d.receit);
 
     BA.openModal({
       title: '기록 고치기',
       body: `
         <div class="mSum">저장된 기록입니다. 고친 뒤 <b>저장</b>을 누르면 이 기기에 바로 저장되고, 동기화가 켜져 있으면 시트에도 함께 올라갑니다.</div>
-        <label class="field block"><span>날짜</span><input id="rDate" type="date" value="${esc(e.date || BA.todayStr())}"></label>
         <div class="grid2">
+          <label class="field"><span>날짜</span><input id="rDate" type="date" value="${esc(e.date || BA.todayStr())}"></label>
+          <label class="field"><span>예배</span><select id="rSvc">${svcOpts}</select></label>
           <label class="field"><span>성도명</span><input id="rName" type="text" list="recMemberList" value="${esc(e.name || '')}" autocomplete="off"></label>
           <label class="field"><span>교인번호</span><input id="rNo" type="text" inputmode="numeric" value="${esc(e.memberNo || '')}"></label>
         </div>
         <datalist id="recMemberList">${dl}</datalist>
         <div class="grid2">
           <label class="field"><span>헌금 항목</span><select id="rItem">${itemOpts}</select></label>
-          <label class="field"><span>예배</span><select id="rSvc">${svcOpts}</select></label>
+          <label class="field"><span>금액</span><input id="rAmt" type="text" inputmode="numeric" value="${won(e.amount)}"></label>
         </div>
-        <label class="field block"><span>금액</span><input id="rAmt" type="text" inputmode="numeric" value="${won(e.amount)}"></label>
         <div class="quickRow" id="rQuick">
           <button type="button" data-amt="10000">1만</button>
           <button type="button" data-amt="30000">3만</button>
@@ -382,7 +386,17 @@
           <button type="button" data-amt="1000000">100만</button>
           <button type="button" data-amt="500000">50만</button>
         </div>
-        <label class="field block"><span>적요 (선택)</span><input id="rMemo" type="text" maxlength="40" value="${esc(e.memo || '')}"></label>`,
+        <div class="grid2">
+          <label class="field"><span>회계연도</span><input id="rYear" type="number" min="2000" max="2100" value="${esc(d.year)}"></label>
+          <label class="field"><span>주</span><input id="rWeek" type="number" min="1" max="53" value="${esc(d.week)}"></label>
+          <label class="field"><span>부</span><input id="rPart" type="number" min="1" max="20" value="${esc(d.part)}"></label>
+          <label class="field"><span>계전자</span><input id="rCountman" type="text" maxlength="20" value="${esc(e.countman || '')}"></label>
+          <label class="field"><span>배우자</span><input id="rPartner" type="text" maxlength="20" value="${esc(d.partner)}"></label>
+          <label class="field"><span>생년월일</span><input id="rBirth" type="text" inputmode="numeric" maxlength="8" value="${esc(birthVal)}" placeholder="YYYYMMDD"></label>
+        </div>
+        <label class="field block"><span>은행 (계좌이체 등)</span><input id="rBank" type="text" list="bankListRec" maxlength="20" value="${esc(e.bank || '')}"></label>
+        <datalist id="bankListRec">${BA.bankOptionsHtml ? BA.bankOptionsHtml() : ''}</datalist>
+        <label class="field block"><span>비고 (선택)</span><input id="rMemo" type="text" maxlength="40" value="${esc(e.memo || '')}"></label>`,
       actions: [
         { label: '취소', cls: 'ghost' },
         { label: '지우기', cls: 'ghost danger', onClick: () => { BA.closeModal(); removeEntries([e.id]); } },
@@ -392,11 +406,8 @@
             if (!amt) { BA.toast('금액을 넣어 주세요', 'err'); $('#rAmt').focus(); return; }
             const name = ($('#rName').value || '').trim();
             if (!name) { BA.toast('성도명을 넣어 주세요', 'err'); $('#rName').focus(); return; }
-            const sel = $('#rItem');
-            const itName = sel ? sel.value : cur;
-            const itCode = (sel && sel.selectedOptions[0] ? sel.selectedOptions[0].dataset.code : '') || '';
             const date = $('#rDate').value || e.date;
-            const before = JSON.stringify([e.date, e.name, e.memberNo, e.itemName, e.amount, e.service, e.memo]);
+            const before = JSON.stringify([e.date, e.name, e.memberNo, e.itemCode, e.itemName, e.amount, e.service, e.memo, e.year, e.week, e.part, e.partner, e.birth, e.countman, e.bank]);
             e.date = date;
             e.name = name;
             e.memberNo = ($('#rNo').value || '').trim();
@@ -408,13 +419,27 @@
               e.position = m.position || '';
               e.group = m.group || '';
             }
-            e.itemName = itName;
-            e.itemCode = itCode || e.itemCode || '';
+            const sel = $('#rItem');
+            const it = sel && sel.value ? BA.itemByCode(sel.value) : null;
+            if (it) {
+              const sec = BA.itemSections ? BA.itemSections(it) : { section1: it.section1 || '', section2: it.section2 || '', section3: it.section3 || '', section4: it.section4 || '' };
+              e.itemCode = it.code; e.itemName = it.name;
+              e.section1 = sec.section1; e.section2 = sec.section2; e.section3 = sec.section3; e.section4 = sec.section4;
+            } else if (sel && !sel.value) {
+              /* 목록에 없는 예전 항목 — 이름 그대로 둔다 */
+            }
             e.amount = amt;
             e.service = $('#rSvc').value;
             e.memo = ($('#rMemo').value || '').trim();
+            const yr = digits($('#rYear').value); e.year = yr ? Number(yr) : '';
+            const wk = digits($('#rWeek').value); e.week = wk ? Number(wk) : '';
+            const pt = digits($('#rPart').value); e.part = pt ? Number(pt) : '';
+            e.partner = ($('#rPartner').value || '').trim();
+            e.birth = digits($('#rBirth').value).slice(0, 8);
+            e.countman = ($('#rCountman').value || '').trim();
+            e.bank = ($('#rBank').value || '').trim();
             e.upd = Date.now();
-            const after = JSON.stringify([e.date, e.name, e.memberNo, e.itemName, e.amount, e.service, e.memo]);
+            const after = JSON.stringify([e.date, e.name, e.memberNo, e.itemCode, e.itemName, e.amount, e.service, e.memo, e.year, e.week, e.part, e.partner, e.birth, e.countman, e.bank]);
             BA.closeModal();
             if (before === after) { BA.toast('바뀐 것이 없습니다'); render(); return; }
             touch(e.id);
@@ -432,10 +457,27 @@
           $('#rAmt').value = won(b.dataset.amt);
         });
         const nm = $('#rName'), no = $('#rNo');
+        const fillMember = m => {
+          if (!m) return;
+          if (no) no.value = m.no || '';
+          if ($('#rPartner')) $('#rPartner').value = m.partner || '';
+          if ($('#rBirth')) $('#rBirth').value = m.birth || '';
+        };
         if (nm) nm.addEventListener('change', () => {
           const m = memberByName(nm.value);
-          if (m && no) no.value = m.no || '';
+          if (m) fillMember(m);
         });
+        if (no) no.addEventListener('change', () => {
+          const m = memberByNo(no.value);
+          if (m) { if (nm) nm.value = m.name || nm.value; fillMember(m); }
+        });
+        const dt = $('#rDate'), sv = $('#rSvc'), bw = $('#rBirth');
+        if (dt) dt.addEventListener('change', () => {
+          if ($('#rYear')) $('#rYear').value = BA.yearOfDate ? BA.yearOfDate(dt.value) : (dt.value || '').slice(0, 4);
+          if ($('#rWeek') && BA.isoWeekOf) $('#rWeek').value = BA.isoWeekOf(dt.value);
+        });
+        if (sv) sv.addEventListener('change', () => { if ($('#rPart')) $('#rPart').value = BA.partFromService ? BA.partFromService(sv.value) : $('#rPart').value; });
+        if (bw) bw.addEventListener('input', () => { const d = digits(bw.value).slice(0, 8); if (bw.value !== d) bw.value = d; });
       }
     });
   }

@@ -132,7 +132,7 @@
     const s = state();
     const names = [];
     const push = n => { const v = String(n || '').trim(); if (v && names.indexOf(v) < 0) names.push(v); };
-    (s.items || []).forEach(i => push(i.name));
+    (s.items || []).filter(i => !i.isGroup).forEach(i => push(i.name));
     (s.entries || []).forEach(e => push(e.itemName));
     return names;
   }
@@ -713,7 +713,7 @@
     (item.jobs || []).forEach(j => {
       if (j && j.member && j.item) { out.push({ member: j.member, item: j.item }); return; }
       const m = s.members.find(x => x.no === (j && j.no));
-      const it = s.items.find(x => x.code === (j && j.itemCode));
+      const it = s.items.find(x => x.code === (j && j.itemCode)) || (BA.itemByCode ? BA.itemByCode(j && j.itemCode) : null);
       if (m && it) out.push({ member: m, item: it });
     });
     return out;
@@ -940,19 +940,21 @@
 
   function envelopeItem(item) {
     const s = state();
-    return s.items.find(i => i.code === item) || s.items[0] || null;
+    const selectable = BA.selectableItems ? BA.selectableItems() : s.items;
+    return s.items.find(i => i.code === item) || selectable[0] || s.items[0] || null;
   }
 
   function labelJobsForEnvelope() {
     const s = state();
+    const selectable = BA.selectableItems ? BA.selectableItems() : s.items;
     const code = $('#envItem') ? $('#envItem').value : '';
     if (code === '__all') {
       /* 모든 항목: 한 교인의 항목들을 나란히 (교인별 묶기) */
       const out = [];
-      s.members.forEach(m => s.items.forEach(it => out.push({ member: m, item: it })));
+      s.members.forEach(m => selectable.forEach(it => out.push({ member: m, item: it })));
       return out;
     }
-    const it = s.items.find(i => i.code === code) || s.items[0];
+    const it = selectable.find(i => i.code === code) || s.items.find(i => i.code === code) || selectable[0];
     if (!it) return [];
     return s.members.map(m => ({ member: m, item: it }));
   }
@@ -1158,7 +1160,7 @@
     if ($('#btnDocItemLabel')) $('#btnDocItemLabel').addEventListener('click', () => {
       const sel = docItemFilter();
       if (sel.length !== 1) { BA.toast('라벨로 만들 항목을 한 가지 골라 주세요', 'err'); return; }
-      const it = state().items.find(i => i.name === sel[0]);
+      const it = state().items.find(i => i.name === sel[0] && !i.isGroup) || state().items.find(i => i.name === sel[0]);
       if (!it) { BA.toast('항목 관리에 없는 이름입니다. 항목 관리에서 코드를 붙여 주세요', 'err'); return; }
       BA.goTab('labels');
       const tm = $('#targetMode');
@@ -1364,7 +1366,8 @@
     if (!sel) return;
     const s = state();
     const keep = sel.value;
-    sel.innerHTML = s.items.map(i => `<option value="${esc(i.code)}">${esc(i.code)} ${esc(i.name)}</option>`).join('')
+    const its = BA.selectableItems ? BA.selectableItems() : s.items;
+    sel.innerHTML = its.map(i => `<option value="${esc(i.code)}">${esc(i.code)} ${esc(i.name)}</option>`).join('')
       + '<option value="__all">모든 항목 (교인 × 항목)</option>';
     if (keep && Array.from(sel.options).some(o => o.value === keep)) sel.value = keep;
   }

@@ -19,6 +19,53 @@ const todayStr = () => { const d = new Date(), z = n => String(n).padStart(2, '0
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); const z = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+/* ─────────── 디모데 날짜·주차·부(예배) 도우미 ─────────── */
+const SERVICE_LIST = ['주일1부', '주일2부', '주일3부', '수요예배', '새벽기도', '금요기도', '기타'];
+const SERVICE_PART = { '주일1부': 1, '주일2부': 2, '주일3부': 3, '수요예배': 4, '새벽기도': 5, '금요기도': 6, '기타': '' };
+const BANK_LIST = ['국민은행', '신한은행', '우리은행', '하나은행', '농협은행', '기업은행', '카카오뱅크', '토스뱅크', '케이뱅크', '우체국', '새마을금고', '신협', '계좌이체', '현금'];
+function isoWeekOf(dateStr) {
+  const s = String(dateStr || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const d = new Date(s + 'T00:00:00');
+  if (isNaN(d)) return '';
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil((((t - yearStart) / 86400000) + 1) / 7);
+}
+function yearOfDate(dateStr) {
+  const s = String(dateStr || '');
+  const m = s.match(/^(\d{4})/);
+  return m ? Number(m[1]) : '';
+}
+function partFromService(svc) {
+  const v = SERVICE_PART[String(svc || '')];
+  return v == null ? '' : v;
+}
+function dateNum(dateStr) {
+  const d = digits(dateStr);
+  return d.length === 8 ? Number(d) : '';
+}
+function fmtBirth(b) {
+  const d = digits(b);
+  return d.length === 8 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) : String(b || '');
+}
+function normBirth(v) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date && !isNaN(v)) {
+    const z = n => String(n).padStart(2, '0');
+    return String(v.getFullYear()) + z(v.getMonth() + 1) + z(v.getDate());
+  }
+  const s = String(v).trim();
+  const m = s.match(/^(\d{4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})/);
+  if (m) return m[1] + String(m[2]).padStart(2, '0') + String(m[3]).padStart(2, '0');
+  const d = digits(s);
+  if (d.length === 8) return d;
+  if (d.length === 6) return '19' + d;   /* YYMMDD */
+  return d.slice(0, 8);
+}
+
 /* 무거운 라이브러리(엑셀 1MB · 바코드 판독 330KB)는 필요할 때 한 번만 불러온다 — 첫 화면을 가볍게 */
 const _libPromises = {};
 function loadVendorScript(globalName, src) {
@@ -159,14 +206,43 @@ const Store = (() => {
 })();
 
 /* ─────────── 상태 ─────────── */
-const DEFAULT_ITEMS = [
-  { code: '01', name: '십일조' },
-  { code: '02', name: '감사헌금' },
-  { code: '03', name: '주일헌금' },
-  { code: '04', name: '선교헌금' },
-  { code: '05', name: '건축헌금' },
-  { code: '06', name: '절기헌금' }
+/* ─────────── 디모데 재정 헌금목록 (2026-12-20 사진 · cashInputSample.xls 기준) ───────────
+   코드 · 항목1~4단계 · 순서는 디모데 「헌금목록」 화면과 엑셀 헌금목록 시트를 그대로 따른다.
+   100170(기타(지정선교))은 사진에서 항목1·2가 비어 있고 항목3에만 이름이 있어 그대로 두고,
+   화면에 보여 줄 상위 묶음 이름만 group1('특별헌금')에 둔다. */
+const DIMODE_ITEMS = [
+  { code: '100010', name: '주일헌금', section1: '주일헌금', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100020', name: '십일조헌금', section1: '주일헌금', section2: '십일조헌금', section3: '', section4: '' },
+  { code: '100030', name: '주정헌금', section1: '주일헌금', section2: '주정헌금', section3: '', section4: '' },
+  { code: '100040', name: '감사헌금', section1: '주일헌금', section2: '감사헌금', section3: '', section4: '' },
+  { code: '100050', name: '선교 및 이웃섬김헌금', section1: '주일헌금', section2: '선교 및 이웃섬김헌금', section3: '', section4: '' },
+  { code: '100060', name: '절기헌금', section1: '절기헌금', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100070', name: '신년감사헌금', section1: '절기헌금', section2: '신년감사헌금', section3: '', section4: '' },
+  { code: '100080', name: '부활감사헌금', section1: '절기헌금', section2: '부활감사헌금', section3: '', section4: '' },
+  { code: '100090', name: '맥추감사헌금', section1: '절기헌금', section2: '맥추감사헌금', section3: '', section4: '' },
+  { code: '100100', name: '추수감사헌금', section1: '절기헌금', section2: '추수감사헌금', section3: '', section4: '' },
+  { code: '100110', name: '성탄감사헌금', section1: '절기헌금', section2: '성탄감사헌금', section3: '', section4: '' },
+  { code: '100120', name: '장학헌금', section1: '장학헌금', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100130', name: '장학헌금', section1: '장학헌금', section2: '장학헌금', section3: '', section4: '' },
+  { code: '100140', name: '특별헌금', section1: '특별헌금', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100170', name: '기타(지정선교)', section1: '', section2: '', section3: '기타(지정선교)', section4: '', group1: '특별헌금' },
+  { code: '100180', name: '부흥성회비', section1: '부흥성회비', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100190', name: '부흥성회비', section1: '부흥성회비', section2: '부흥성회비', section3: '', section4: '' },
+  { code: '100200', name: '건축기금', section1: '건축기금', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100210', name: '건축헌금', section1: '건축기금', section2: '건축헌금', section3: '', section4: '' },
+  { code: '100220', name: '기타수입', section1: '기타수입', section2: '', section3: '', section4: '', isGroup: true },
+  { code: '100230', name: '기타수입', section1: '기타수입', section2: '기타수입', section3: '', section4: '' },
+  { code: '100240', name: '목적헌금', section1: '목적헌금', section2: '', section3: '', section4: '' }
 ];
+
+/* 디모데 엑셀 「헌금목록」 시트 2줄 헤더 · 16열 */
+const DIMODE_HEAD1 = ['회계연도', '주', '부', '날짜', '항목1단계', '항목2단계', '항목3단계', '항목4단계', 'ID', '이름', '금액', '배우자', '비고', '계전자', '은행', '생년월일'];
+const DIMODE_HEAD2 = ['year', 'week', 'part', 'iodate1', 'section1', 'section2', 'section3', 'section4', 'iopersid', 'iopers', 'money', 'partner', 'etc', 'countman', 'obankName', 'receit'];
+
+/* 예전 기본 항목(2자리 코드 01~06)과 이름 → 디모데 코드 (예전 라벨·기록 호환용) */
+const LEGACY_ITEM_MAP = { '01': '100020', '02': '100040', '03': '100010', '04': '100050', '05': '100210', '06': '100060' };
+const LEGACY_NAME_MAP = { '십일조': '100020', '감사헌금': '100040', '주일헌금': '100010', '선교헌금': '100050', '건축헌금': '100210', '절기헌금': '100060' };
+const OLD_DEFAULT_CODES = ['01', '02', '03', '04', '05', '06'];
 
 const SAMPLE_MEMBERS = [
   ['0001', '박한성', '집사', '1구역', ''],
@@ -204,7 +280,7 @@ function freshState() {
     version: 2,
     church: '덕신교회',
     members: [],
-    items: DEFAULT_ITEMS.map(o => ({ ...o })),
+    items: DIMODE_ITEMS.map((o, i) => ({ ...o, ord: i, upd: 0 })),
     entries: [],
     printFormats: [],
     printQueue: [],
@@ -221,7 +297,7 @@ function freshState() {
       target: 'one',
       multiItems: null,        /* 라벨 ‘여러 항목’에서 고른 항목 코드 (null = 전체) */
       multiOrder: 'member',    /* 교인별 묶기 | 항목별 묶기 */
-      dimode: { cols: defaultCols(), presets: [] },
+      dimode: { cols: defaultCols(), presets: [], ver: 2, countman: '', bank: '' },
       lastService: '주일1부',
       statItems: [],
       doc: {
@@ -245,9 +321,57 @@ function freshState() {
 }
 
 let S = freshState();
+let _itemsMigrated = false;   /* 항목을 디모데 22개로 갈아 끼웠는지 (이번에 한 번 저장·동기화) */
+
+function normItemFields(i) {
+  const o = {
+    code: String(i.code || '').trim(),
+    name: String(i.name || '').trim(),
+    section1: String(i.section1 || '').trim(),
+    section2: String(i.section2 || '').trim(),
+    section3: String(i.section3 || '').trim(),
+    section4: String(i.section4 || '').trim(),
+    isGroup: !!i.isGroup,
+    ord: (i.ord != null && i.ord !== '' && !isNaN(Number(i.ord))) ? Number(i.ord) : null,
+    upd: Number(i.upd || 0)
+  };
+  if (i.group1) o.group1 = String(i.group1);
+  return o;
+}
+
+/* 항목 정리 — 예전 기본 01~06 항목은 디모데 헌금목록 22개(100010~100240)로 한 번 갈아 끼운다 */
+function normalizeItems(rawItems, dmVer, trash) {
+  _itemsMigrated = false;
+  const list = Array.isArray(rawItems) ? rawItems.filter(i => i && i.name) : [];
+  if (dmVer >= 2) {
+    const out = list.map(normItemFields);
+    out.forEach((it, idx) => { if (it.ord == null) it.ord = idx; });
+    out.sort((a, b) => (a.ord - b.ord) || String(a.code).localeCompare(String(b.code)));
+    return out;
+  }
+  const now = Date.now();
+  const dmCodes = {};
+  DIMODE_ITEMS.forEach(d => { dmCodes[d.code] = d; });
+  const oldByCode = {};
+  list.forEach(i => { oldByCode[String(i.code || '')] = i; });
+  const out = DIMODE_ITEMS.map((d, idx) => {
+    const old = oldByCode[d.code];
+    return normItemFields({ ...d, ord: idx, upd: old ? (Number(old.upd || 0) || now) : now });
+  });
+  let nextOrd = DIMODE_ITEMS.length;
+  list.forEach(i => {
+    const c = String(i.code || '');
+    if (dmCodes[c]) return;
+    if (OLD_DEFAULT_CODES.indexOf(c) >= 0) { trash.item[c] = now; return; }
+    out.push(normItemFields({ ...i, ord: nextOrd++, upd: Number(i.upd || 0) || now }));
+  });
+  _itemsMigrated = true;
+  return out;
+}
 
 function normalizeState(raw) {
   const base = freshState();
+  _itemsMigrated = false;
   if (!raw || typeof raw !== 'object') return base;
   const st = { ...base, ...raw };
   st.settings = { ...base.settings, ...(raw.settings || {}) };
@@ -263,11 +387,20 @@ function normalizeState(raw) {
   st.settings.multiOrder = ((raw.settings || {}).multiOrder === 'item') ? 'item' : 'member';
   if (!Array.isArray(st.settings.doc.sign) || st.settings.doc.sign.length !== 3) st.settings.doc.sign = base.settings.doc.sign.slice();
   const dm = (raw.settings || {}).dimode || {};
-  st.settings.dimode = { cols: Array.isArray(dm.cols) && dm.cols.length ? dm.cols : defaultCols(), presets: Array.isArray(dm.presets) ? dm.presets : [] };
+  st.settings.dimode = {
+    cols: Array.isArray(dm.cols) && dm.cols.length ? dm.cols : defaultCols(),
+    presets: Array.isArray(dm.presets) ? dm.presets : [],
+    ver: Number(dm.ver || 0),
+    countman: String(dm.countman || ''),
+    bank: String(dm.bank || '')
+  };
   st.members = Array.isArray(raw.members) ? raw.members.filter(m => m && m.name) : [];
-  st.members.forEach(m => { m.no = String(m.no || ''); if (!m.upd) m.upd = 0; });
-  st.items = Array.isArray(raw.items) && raw.items.length ? raw.items.filter(i => i && i.name) : base.items;
-  st.items.forEach(i => { if (!i.upd) i.upd = 0; });
+  st.members.forEach(m => {
+    m.no = String(m.no || '');
+    m.partner = String(m.partner || '');
+    m.birth = normBirth(m.birth || '');
+    if (!m.upd) m.upd = 0;
+  });
   st.entries = Array.isArray(raw.entries) ? raw.entries : [];
   st.printFormats = Array.isArray(raw.printFormats) ? raw.printFormats.filter(f => f && f.name) : [];
   st.printQueue = Array.isArray(raw.printQueue) ? raw.printQueue.filter(q => q && q.id && q.kind) : [];
@@ -275,6 +408,8 @@ function normalizeState(raw) {
   ['member', 'item', 'entry', 'format', 'queue'].forEach(k => {
     if (!st.trash[k] || typeof st.trash[k] !== 'object') st.trash[k] = {};
   });
+  st.items = normalizeItems(raw.items, Number(dm.ver || 0), st.trash);
+  st.settings.dimode.ver = 2;
   /* 너무 오래된 삭제 표시는 버린다(180일) */
   const cutoff = Date.now() - 180 * 24 * 3600 * 1000;
   ['member', 'item', 'entry', 'format', 'queue'].forEach(k => {
@@ -385,7 +520,7 @@ function goTab(name) {
 /* ─────────── 교인 명단 렌더 ─────────── */
 function memberMatches(m, q) {
   if (!q) return true;
-  const s = (m.name + ' ' + (m.no || '') + ' ' + (m.position || '') + ' ' + (m.group || '') + ' ' + (m.phone || '')).toLowerCase();
+  const s = (m.name + ' ' + (m.no || '') + ' ' + (m.position || '') + ' ' + (m.group || '') + ' ' + (m.phone || '') + ' ' + (m.partner || '') + ' ' + (m.birth || '')).toLowerCase();
   return s.indexOf(q.toLowerCase()) >= 0;
 }
 
@@ -403,59 +538,182 @@ function renderMembers() {
     return;
   }
   if (!ms.length) { list.innerHTML = '<p class="emptyNote">찾는 교인이 없습니다.</p>'; return; }
-  list.innerHTML = ms.map(m => `
+  list.innerHTML = ms.map(m => {
+    const line1 = [m.position, m.group, m.phone].filter(Boolean).join(' · ');
+    const line2 = [m.partner ? '배우자 ' + m.partner : '', m.birth ? '생 ' + fmtBirth(m.birth) : ''].filter(Boolean).join(' · ');
+    return `
     <div class="memberRow" data-no="${esc(m.no)}">
       <span class="mNo">${esc(m.no)}</span>
-      <div class="mMain"><b>${esc(m.name)}</b><small>${esc([m.position, m.group, m.phone].filter(Boolean).join(' · ') || '—')}</small></div>
+      <div class="mMain"><b>${esc(m.name)}</b><small>${esc(line1 || (line2 ? '' : '—'))}</small>${line2 ? `<small class="mSub2">${esc(line2)}</small>` : ''}</div>
       <div class="mAct">
         <button type="button" data-act="label" title="라벨 만들기">🏷️</button>
         <button type="button" data-act="edit" title="수정">✏️</button>
         <button type="button" data-act="del" title="삭제">🗑</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
+}
+
+function itemPathText(it) {
+  const path = [it.section1, it.section2, it.section3, it.section4].filter(Boolean).join(' › ');
+  if (it.group1 && !it.section1) return it.group1 + ' › ' + (path || it.name);
+  return path || it.name;
+}
+function selectableItems() { return S.items.filter(i => !i.isGroup); }
+function itemByCode(code) {
+  const c = String(code == null ? '' : code).trim();
+  if (!c) return null;
+  let it = S.items.find(i => i.code === c);
+  if (!it && LEGACY_ITEM_MAP[c]) it = S.items.find(i => i.code === LEGACY_ITEM_MAP[c]);
+  return it || null;
+}
+function itemSections(it) {
+  if (!it) return { section1: '', section2: '', section3: '', section4: '' };
+  return { section1: it.section1 || '', section2: it.section2 || '', section3: it.section3 || '', section4: it.section4 || '' };
+}
+function resolveEntryItem(e) {
+  if (!e) return null;
+  let it = itemByCode(e.itemCode);
+  if (!it && e.itemName) {
+    const nm = String(e.itemName).trim();
+    it = S.items.find(i => i.name === nm) || null;
+    if (!it && LEGACY_NAME_MAP[nm]) it = S.items.find(i => i.code === LEGACY_NAME_MAP[nm]) || null;
+    if (!it) it = S.items.find(i => i.name.indexOf(nm) >= 0 && nm.length >= 2) || null;
+  }
+  return it || null;
+}
+/* 기록 하나를 디모데 엑셀 16열 값으로 (화면·내보내기 공용) */
+function entryDimode(e) {
+  const m = findMember(e.memberNo) || S.members.find(x => x.name === e.name) || null;
+  const it = resolveEntryItem(e);
+  const date = String(e.date || '');
+  const year = (e.year !== '' && e.year != null) ? Number(e.year) : yearOfDate(date);
+  let week = (e.week !== '' && e.week != null) ? Number(e.week) : isoWeekOf(date);
+  if (isNaN(week)) week = '';
+  const partRaw = (e.part !== '' && e.part != null) ? e.part : partFromService(e.service);
+  const part = (partRaw === '' || partRaw == null) ? '' : Number(partRaw);
+  const s1 = it ? (it.section1 || '') : (e.section1 || '');
+  const s2 = it ? (it.section2 || '') : (e.section2 || '');
+  const s3 = it ? (it.section3 || '') : (e.section3 || '');
+  const s4 = it ? (it.section4 || '') : (e.section4 || '');
+  const idNum = parseInt(digits(e.memberNo), 10);
+  const partner = (e.partner !== undefined && e.partner !== null) ? String(e.partner) : (m ? (m.partner || '') : '');
+  const birthRaw = (e.birth !== undefined && e.birth !== null && e.birth !== '') ? digits(e.birth) : (m ? (m.birth || '') : '');
+  const birth = birthRaw ? digits(birthRaw).slice(0, 8) : '';
+  return {
+    year: year === '' || isNaN(year) ? '' : year,
+    week,
+    part: part === '' || isNaN(part) ? '' : part,
+    iodate1: dateNum(date),
+    section1: s1, section2: s2, section3: s3, section4: s4,
+    iopersid: isNaN(idNum) ? '' : idNum,
+    iopers: e.name || '',
+    money: Number(e.amount) || 0,
+    partner: partner || '',
+    etc: e.memo || '',
+    countman: e.countman || '',
+    obankName: e.bank || '',
+    receit: birth ? Number(birth) : ''
+  };
 }
 
 function renderItems() {
   const list = $('#itemList');
-  $('#itemCount').textContent = S.items.length + '개';
-  if (!S.items.length) { list.innerHTML = '<p class="emptyNote">헌금 항목이 없습니다. 아래에서 추가하세요.</p>'; return; }
-  list.innerHTML = S.items.map(it => `
-    <div class="itemRow" data-code="${esc(it.code)}">
+  const all = S.items;
+  $('#itemCount').textContent = all.length + '개 · 입력 항목 ' + selectableItems().length + '개';
+  if (!all.length) { list.innerHTML = '<p class="emptyNote">헌금 항목이 없습니다. 아래에서 추가하세요.</p>'; return; }
+  list.innerHTML = all.map((it, idx) => `
+    <div class="itemRow${it.isGroup ? ' group' : ''}" data-code="${esc(it.code)}">
       <span class="iCode">${esc(it.code)}</span>
-      <span class="iName">${esc(it.name)}</span>
-      <button type="button" data-act="edit" title="이름 수정">✏️</button>
-      <button type="button" data-act="del" title="삭제">🗑</button>
+      <span class="iName">${esc(it.name)}${it.isGroup ? ' <em class="iGroupTag">상위 분류</em>' : ''}${itemPathText(it) !== it.name ? `<small class="iPath">${esc(itemPathText(it))}</small>` : ''}</span>
+      <span class="iAct">
+        <button type="button" data-act="up" title="위로" ${idx === 0 ? 'disabled' : ''}>▲</button>
+        <button type="button" data-act="dn" title="아래로" ${idx === all.length - 1 ? 'disabled' : ''}>▼</button>
+        <button type="button" data-act="edit" title="수정">✏️</button>
+        <button type="button" data-act="del" title="삭제">🗑</button>
+      </span>
     </div>`).join('');
+}
+
+/* 항목 추가·수정 — 디모데 코드·이름·항목1~4단계·상위 분류 */
+function editItem(code) {
+  const it = code ? S.items.find(x => x.code === code) : null;
+  const v = it || { code: '', name: '', section1: '', section2: '', section3: '', section4: '', isGroup: false };
+  openModal({
+    title: it ? '헌금 항목 수정' : '헌금 항목 추가',
+    body: `
+      <div class="grid2">
+        <label class="field"><span>디모데 코드 (6자리)</span><input id="itCode" type="text" inputmode="numeric" maxlength="6" value="${esc(v.code)}" placeholder="예: 100020"></label>
+        <label class="field"><span>표시 이름</span><input id="itName" type="text" maxlength="24" value="${esc(v.name)}" placeholder="예: 십일조헌금"></label>
+        <label class="field"><span>항목1단계</span><input id="itS1" type="text" maxlength="20" value="${esc(v.section1 || '')}"></label>
+        <label class="field"><span>항목2단계</span><input id="itS2" type="text" maxlength="20" value="${esc(v.section2 || '')}"></label>
+        <label class="field"><span>항목3단계</span><input id="itS3" type="text" maxlength="20" value="${esc(v.section3 || '')}"></label>
+        <label class="field"><span>항목4단계</span><input id="itS4" type="text" maxlength="20" value="${esc(v.section4 || '')}"></label>
+      </div>
+      <label class="switchLine" style="margin-top:10px"><input type="checkbox" id="itGroup" ${v.isGroup ? 'checked' : ''}><span>상위 분류 (라벨·바코드 선택에서 숨김)</span></label>
+      <p class="hintLine">항목1~4단계는 디모데 엑셀의 <b>항목1단계~항목4단계</b> 열에 그대로 들어갑니다. 코드를 바꾸면 이미 만든 라벨·기록은 새 코드로 찾지 못합니다.</p>`,
+    actions: [
+      { label: '취소', cls: 'ghost' },
+      {
+        label: it ? '저장' : '추가', cls: 'primary', onClick: () => {
+          const nc = digits($('#itCode').value);
+          if (nc.length !== 6) { toast('디모데 코드는 6자리 숫자로 넣어 주세요 (예: 100020)', 'err'); return; }
+          const nm = $('#itName').value.trim() || $('#itS4').value.trim() || $('#itS3').value.trim() || $('#itS2').value.trim() || $('#itS1').value.trim();
+          if (!nm) { toast('표시 이름을 넣어 주세요', 'err'); return; }
+          if (S.items.some(x => x.code === nc && (!it || x.code !== it.code))) { toast('이미 쓰는 코드입니다', 'err'); return; }
+          if (it && nc !== it.code) markDel('item', it.code);
+          const obj = {
+            code: nc, name: nm,
+            section1: $('#itS1').value.trim(), section2: $('#itS2').value.trim(),
+            section3: $('#itS3').value.trim(), section4: $('#itS4').value.trim(),
+            isGroup: $('#itGroup').checked, upd: Date.now()
+          };
+          if (it && it.group1) obj.group1 = it.group1;
+          if (it) Object.assign(it, obj);
+          else { obj.ord = S.items.reduce((m, x) => Math.max(m, x.ord != null ? x.ord : -1), -1) + 1; S.items.push(obj); }
+          save(); renderItems(); renderLabelSelectors(); updateExportCount();
+          closeModal(); toast(it ? '수정했습니다' : '항목을 추가했습니다', 'ok');
+        }
+      }
+    ]
+  });
 }
 
 /* ─────────── 교인 추가/수정 ─────────── */
 function editMember(no) {
   const m = no ? S.members.find(x => x.no === no) : null;
-  const v = m || { no: nextNo(), name: '', position: '', group: '', phone: '', note: '' };
+  const v = m || { no: nextNo(), name: '', partner: '', birth: '', position: '', group: '', phone: '', note: '' };
   openModal({
     title: m ? '교인 수정' : '교인 추가',
     body: `
       <div class="grid2">
-        <label class="field"><span>교인번호</span><input id="fNo" type="text" inputmode="numeric" maxlength="6" value="${esc(v.no)}"></label>
-        <label class="field"><span>성명 *</span><input id="fName" type="text" maxlength="20" value="${esc(v.name)}"></label>
+        <label class="field"><span>ID · 교인번호</span><input id="fNo" type="text" inputmode="numeric" maxlength="6" value="${esc(v.no)}"></label>
+        <label class="field"><span>이름 *</span><input id="fName" type="text" maxlength="20" value="${esc(v.name)}"></label>
+        <label class="field"><span>배우자</span><input id="fPartner" type="text" maxlength="20" value="${esc(v.partner || '')}" placeholder="배우자 이름"></label>
+        <label class="field"><span>생년월일</span><input id="fBirth" type="text" inputmode="numeric" maxlength="10" value="${esc(v.birth || '')}" placeholder="예: 19800102"></label>
         <label class="field"><span>직분</span><input id="fPos" type="text" maxlength="20" value="${esc(v.position || '')}" placeholder="집사·권사·성도"></label>
         <label class="field"><span>구역·부서</span><input id="fGroup" type="text" maxlength="20" value="${esc(v.group || '')}" placeholder="1구역·청년부"></label>
       </div>
       <label class="field block"><span>연락처</span><input id="fPhone" type="tel" maxlength="20" value="${esc(v.phone || '')}"></label>
-      <label class="field block"><span>비고</span><input id="fNote" type="text" maxlength="60" value="${esc(v.note || '')}"></label>`,
+      <label class="field block"><span>비고</span><input id="fNote" type="text" maxlength="60" value="${esc(v.note || '')}"></label>
+      <p class="hintLine">ID·이름·배우자·생년월일은 디모데 엑셀의 <b>ID(iopersid)·이름(iopers)·배우자(partner)·생년월일(receit)</b> 열로 들어갑니다. 생년월일은 8자리(19800102)로 적어 주세요.</p>`,
     actions: [
       { label: '취소', cls: 'ghost' },
       {
         label: m ? '저장' : '추가', cls: 'primary', onClick: () => {
           const name = $('#fName').value.trim();
-          if (!name) { toast('성명을 입력해 주세요', 'err'); return; }
+          if (!name) { toast('이름을 입력해 주세요', 'err'); return; }
           let num = digits($('#fNo').value).slice(0, 6);
           if (!num) num = nextNo();
           num = pad4(parseInt(num, 10) || (parseInt(nextNo(), 10)));
           const clash = S.members.find(x => x.no === num && (!m || x.no !== m.no));
           if (clash) { toast('교인번호 ' + num + '은(는) ' + clash.name + '님이 쓰고 있습니다', 'err'); return; }
+          const birthRaw = digits($('#fBirth').value);
+          if (birthRaw && birthRaw.length !== 8) { toast('생년월일은 8자리(예: 19800102)로 넣어 주세요', 'err'); $('#fBirth').focus(); return; }
           const obj = {
             no: num, name,
+            partner: $('#fPartner').value.trim(),
+            birth: birthRaw,
             position: $('#fPos').value.trim(),
             group: $('#fGroup').value.trim(),
             phone: $('#fPhone').value.trim(),
@@ -470,7 +728,11 @@ function editMember(no) {
         }
       }
     ],
-    onOpen: () => { setTimeout(() => { const f = $('#fName'); if (f) f.focus(); }, 120); }
+    onOpen: () => {
+      const b = $('#fBirth');
+      if (b) b.addEventListener('input', () => { const d = digits(b.value).slice(0, 8); if (b.value !== d) b.value = d; });
+      setTimeout(() => { const f = $('#fName'); if (f) f.focus(); }, 120);
+    }
   });
 }
 
@@ -478,11 +740,13 @@ function editMember(no) {
 const HEADER_RULES = [
   { key: 'no', re: /(교인\s*번호|교적\s*번호|회원\s*번호|성도\s*번호|번호|코드|no\.?|id)/i },
   { key: 'name', re: /(성\s*명|이\s*름|성\s*함|교인\s*명|name)/i },
+  { key: 'partner', re: /(배\s*우\s*자|배우자\s*명|partner|spouse)/i },
+  { key: 'birth', re: /(생\s*년\s*월\s*일|생\s*일|출\s*생\s*일|birth|receit)/i },
   { key: 'position', re: /(직\s*분|직\s*책|직\s*위|position)/i },
   { key: 'group', re: /(구\s*역|부\s*서|소\s*속|반\s*이름|구역명|부서명|group|team)/i },
   { key: 'phone', re: /(연\s*락|전\s*화|휴대|핸드폰|모바일|phone|tel|mobile)/i },
   { key: 'note', re: /(비\s*고|메\s*모|note|memo)/i },
-  { key: 'skip', re: /(헌\s*금|금\s*액|생\s*일|주\s*소|성\s*별|나\s*이|입\s*사|등\s*록|메\s*일|e-?mail)/i }
+  { key: 'skip', re: /(헌\s*금|금\s*액|주\s*소|성\s*별|나\s*이|입\s*사|등\s*록|메\s*일|e-?mail)/i }
 ];
 
 function matchHeader(cell) {
@@ -515,7 +779,11 @@ function analyseSheet(rows) {
   if (headerRow >= 0) {
     for (let i = headerRow + 1; i < rows.length; i++) {
       const row = rows[i]; const rec = {};
-      Object.keys(map).forEach(ci => { if (map[ci] !== 'skip') rec[map[ci]] = String(row[ci] == null ? '' : row[ci]).trim(); });
+      Object.keys(map).forEach(ci => {
+        const k = map[ci];
+        if (k === 'skip') return;
+        rec[k] = k === 'birth' ? normBirth(row[ci]) : String(row[ci] == null ? '' : row[ci]).trim();
+      });
       if (rec.name) out.push(rec);
     }
   } else {
@@ -549,6 +817,8 @@ function importRecords(records) {
       if (r.group) exist.group = r.group;
       if (r.phone) exist.phone = r.phone;
       if (r.note) exist.note = r.note;
+      if (r.partner) exist.partner = r.partner;
+      if (r.birth) exist.birth = normBirth(r.birth);
       exist.upd = Date.now();
       updated++;
     } else {
@@ -557,7 +827,7 @@ function importRecords(records) {
         no = pad4(n);
       }
       used.add(no);
-      S.members.push({ no, name, position: r.position || '', group: r.group || '', phone: r.phone || '', note: r.note || '', upd: Date.now() });
+      S.members.push({ no, name, partner: r.partner || '', birth: normBirth(r.birth || ''), position: r.position || '', group: r.group || '', phone: r.phone || '', note: r.note || '', upd: Date.now() });
       added++;
     }
   });
@@ -580,13 +850,13 @@ async function handleExcel(file) {
       return;
     }
     const head = records.slice(0, 12);
-    const body = head.map(r => `<tr><td>${esc(r.no || '')}</td><td>${esc(r.name || '')}</td><td>${esc(r.position || '')}</td><td>${esc(r.group || '')}</td><td>${esc(r.phone || '')}</td></tr>`).join('');
+    const body = head.map(r => `<tr><td>${esc(r.no || '')}</td><td>${esc(r.name || '')}</td><td>${esc(r.partner || '')}</td><td>${esc(r.birth || '')}</td><td>${esc(r.position || '')}</td><td>${esc(r.group || '')}</td><td>${esc(r.phone || '')}</td></tr>`).join('');
     openModal({
       title: '엑셀 명단 확인',
       body: `
         <div class="mSum"><b>${esc(file.name)}</b><br>읽은 사람 <b>${records.length}명</b> · 지금 등록된 교인 ${S.members.length}명</div>
         ${positional ? '<p class="warnList">머리글(성명·직분…)을 찾지 못해 첫 열부터 순서대로 넣었습니다. 아래 표를 꼭 확인해 주세요.</p>' : ''}
-        <div class="importPreview"><table><thead><tr><th>번호</th><th>성명</th><th>직분</th><th>구역</th><th>연락처</th></tr></thead><tbody>${body}</tbody></table></div>
+        <div class="importPreview"><table><thead><tr><th>ID</th><th>이름</th><th>배우자</th><th>생년월일</th><th>직분</th><th>구역</th><th>연락처</th></tr></thead><tbody>${body}</tbody></table></div>
         <p class="hintLine">같은 교인번호가 있으면 그 교인 정보를 새 값으로 고칩니다.</p>`,
       actions: [
         { label: '취소', cls: 'ghost' },
@@ -608,17 +878,30 @@ async function handleExcel(file) {
 async function downloadTemplate() {
   try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
   const aoa = [
-    ['교인번호', '성명', '직분', '구역', '연락처', '비고'],
-    ['0001', '박한성', '집사', '1구역', '010-0000-0001', ''],
-    ['0002', '김은혜', '권사', '1구역', '010-0000-0002', ''],
-    ['0003', '이준호', '장로', '2구역', '', '고정헌금']
+    ['ID(교인번호)', '이름', '배우자', '생년월일', '직분', '구역', '연락처', '비고'],
+    ['0001', '홍길동', '', '19800102', '집사', '1구역', '010-0000-0001', ''],
+    ['0002', '김은혜', '', '', '권사', '1구역', '010-0000-0002', ''],
+    ['0003', '이준호', '', '', '장로', '2구역', '', '고정헌금']
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 16 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 9 }, { wch: 10 }, { wch: 16 }, { wch: 16 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '교인명단');
   XLSX.writeFile(wb, '덕신교회_교인명단_양식.xlsx');
   toast('양식을 내려받았습니다', 'ok');
+}
+
+async function exportMembers() {
+  if (!S.members.length) { toast('내보낼 교인이 없습니다', 'err'); return; }
+  try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
+  const aoa = [['ID(교인번호)', '이름', '배우자', '생년월일', '직분', '구역', '연락처', '비고']];
+  S.members.forEach(m => aoa.push([m.no || '', m.name || '', m.partner || '', m.birth || '', m.position || '', m.group || '', m.phone || '', m.note || '']));
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 9 }, { wch: 10 }, { wch: 16 }, { wch: 16 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '교인명단');
+  XLSX.writeFile(wb, `덕신교회_교인명단_${todayStr()}.xlsx`);
+  toast(`교인 ${S.members.length}명 명단을 내려받았습니다`, 'ok');
 }
 
 /* ─────────── 바코드 만들기 ─────────── */
@@ -935,9 +1218,9 @@ function fillSelect(sel, items, valueKey, labelFn, first) {
 function renderLabelSelectors() {
   const ms = S.members;
   fillSelect($('#memberPick'), ms, m => m.no, m => `${m.no} · ${m.name}${m.group ? ' (' + m.group + ')' : ''}`);
-  fillSelect($('#itemPickMember'), S.items, i => i.code, i => `${i.code} ${i.name}`, { value: '__all', label: '모든 항목' });
-  fillSelect($('#itemPickAll'), S.items, i => i.code, i => `${i.code} ${i.name}`);
-  fillSelect($('#itemPickGroup'), S.items, i => i.code, i => `${i.code} ${i.name}`);
+  fillSelect($('#itemPickMember'), selectableItems(), i => i.code, i => `${i.code} ${i.name}`, { value: '__all', label: '모든 입력 항목' });
+  fillSelect($('#itemPickAll'), selectableItems(), i => i.code, i => `${i.code} ${i.name}`);
+  fillSelect($('#itemPickGroup'), selectableItems(), i => i.code, i => `${i.code} ${i.name}`);
   const groups = Array.from(new Set(ms.map(m => m.group || '—'))).sort();
   fillSelect($('#groupPick'), groups, g => g, g => g + (g === '—' ? ' (구역 없음)' : ''));
   fillSelect($('#groupPickMulti'), groups, g => g, g => g + (g === '—' ? ' (구역 없음)' : ''));
@@ -947,14 +1230,14 @@ function renderLabelSelectors() {
 
 /* ─────────── 라벨: 여러 항목 고르기 ─────────── */
 function multiItemCodes() {
-  const all = S.items.map(i => i.code);
+  const all = selectableItems().map(i => i.code);
   const sel = S.settings.multiItems;
   if (!Array.isArray(sel)) return all;                 /* 처음에는 전체 선택 */
   return all.filter(c => sel.indexOf(c) >= 0);
 }
 
 function setMultiItems(codes) {
-  const all = S.items.map(i => i.code);
+  const all = selectableItems().map(i => i.code);
   const uniq = all.filter(c => codes.indexOf(c) >= 0);
   S.settings.multiItems = (uniq.length === all.length) ? null : uniq;   /* 전체면 null 로 */
   save();
@@ -966,14 +1249,15 @@ function setMultiItems(codes) {
 function renderLabelItemChips() {
   const host = $('#labelItemChips');
   if (!host) return;
+  const its = selectableItems();
   const sel = multiItemCodes();
-  host.innerHTML = S.items.length
-    ? S.items.map(i => `<button type="button" class="itemChip${sel.indexOf(i.code) >= 0 ? ' on' : ''}" data-code="${esc(i.code)}" aria-pressed="${sel.indexOf(i.code) >= 0}">${esc(i.code)} ${esc(i.name)}</button>`).join('')
+  host.innerHTML = its.length
+    ? its.map(i => `<button type="button" class="itemChip${sel.indexOf(i.code) >= 0 ? ' on' : ''}" data-code="${esc(i.code)}" aria-pressed="${sel.indexOf(i.code) >= 0}">${esc(i.name)}</button>`).join('')
     : '<span class="emptyNote">헌금 항목이 없습니다. 명단 탭에서 항목을 먼저 넣어 주세요.</span>';
   const cnt = $('#multiItemCount');
   if (cnt) {
-    cnt.textContent = !S.items.length ? '0개'
-      : (sel.length === S.items.length ? '전체 ' + S.items.length + '개' : sel.length + '개 선택');
+    cnt.textContent = !its.length ? '0개'
+      : (sel.length === its.length ? '전체 ' + its.length + '개' : sel.length + '개 선택');
   }
 }
 
@@ -1015,7 +1299,7 @@ function jobsForLabels(quiet) {
     const m = S.members.find(x => x.no === $('#memberPick').value);
     if (!m) return err('교인을 골라 주세요');
     const pick = $('#itemPickMember').value;
-    const its = pick === '__all' ? S.items : [itemByCode(pick)].filter(Boolean);
+    const its = pick === '__all' ? selectableItems() : [itemByCode(pick)].filter(Boolean);
     its.forEach(it => jobs.push({ member: m, item: it }));
   } else if (t === 'all') {
     const it = itemByCode($('#itemPickAll').value);
@@ -1172,8 +1456,13 @@ function findItem(codeOrName) {
   if (!t) return null;
   const n = digits(t);
   let it = null;
-  if (n) it = S.items.find(i => i.code === pad2(n)) || null;
-  if (!it) it = S.items.find(i => i.name === t) || S.items.find(i => i.name.indexOf(t) >= 0 && t.length >= 2) || null;
+  if (n) {
+    it = S.items.find(i => i.code === n) || S.items.find(i => i.code === pad2(n)) || null;
+    if (!it && LEGACY_ITEM_MAP[n]) it = S.items.find(i => i.code === LEGACY_ITEM_MAP[n]) || null;
+  }
+  if (!it) it = S.items.find(i => i.name === t) || null;
+  if (!it && LEGACY_NAME_MAP[t]) it = S.items.find(i => i.code === LEGACY_NAME_MAP[t]) || null;
+  if (!it) it = S.items.find(i => i.name.indexOf(t) >= 0 && t.length >= 2) || null;
   return it;
 }
 
@@ -1206,7 +1495,7 @@ function parseCode(text) {
       if (cand.length) item = findItem(cand[0]);
     }
   } else {
-    const m1 = raw.match(/^(\d{2,6})\s*[-_/ ]\s*(\d{1,3})$/);
+    const m1 = raw.match(/^(\d{2,6})\s*[-_/ ]\s*(\d{1,6})$/);
     if (m1) {
       member = findMember(m1[1]);
       item = findItem(m1[2]);
@@ -1284,6 +1573,8 @@ function renderScanResult() {
     return;
   }
   const m = current.member, it = current.item;
+  const secPath = it ? itemPathText(it) : '';
+  const its = selectableItems();
   box.className = 'scanResult';
   box.innerHTML = `
     <div class="who">
@@ -1297,11 +1588,18 @@ function renderScanResult() {
       ${it ? `<span class="item">${esc(it.name)}</span>` : '<span class="item" style="background:#fff6e8;color:#b4551b;border-color:#f3dfb8">항목 확인</span>'}
       <span class="code">${esc(current.raw)}</span>
     </div>
+    ${it && secPath && secPath !== it.name ? `<div class="dmPath">📂 ${esc(secPath)}</div>` : ''}
+    <div class="grid2 dmScanRow">
+      <label class="field"><span>배우자</span><input id="scanPartner" type="text" maxlength="20" value="${esc(m.partner || '')}" placeholder="배우자 (선택)"></label>
+      <label class="field"><span>생년월일</span><input id="scanBirth" type="text" inputmode="numeric" maxlength="8" value="${esc(m.birth || '')}" placeholder="YYYYMMDD"></label>
+    </div>
     ${current.needItem ? `<label class="field block"><span>라벨의 항목을 명단에서 찾지 못했습니다 — 골라 주세요</span>
-        <select id="scanItemPick">${S.items.map(x => `<option value="${esc(x.code)}">${esc(x.code)} ${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+        <select id="scanItemPick">${its.map(x => `<option value="${esc(x.code)}">${esc(x.code)} ${esc(x.name)}</option>`).join('')}</select></label>` : ''}
     ${current.dupDay ? `<div class="dup">⚠️ ${esc($('#entryDate').value || todayStr())}에 같은 교인·같은 항목이 이미 있습니다. 중복이면 추가하지 마세요.</div>` : ''}`;
   $('#amountBox').hidden = false;
   setAmount('');
+  const bEl = $('#scanBirth');
+  if (bEl) bEl.addEventListener('input', () => { const d = digits(bEl.value).slice(0, 8); if (bEl.value !== d) bEl.value = d; });
   setTimeout(() => { if (window.innerWidth > 720) $('#amountInput').focus(); }, 80);
 }
 
@@ -1331,11 +1629,25 @@ function addEntry() {
     it = pick ? S.items.find(x => x.code === pick.value) : null;
     if (!it) { toast('헌금 항목을 골라 주세요', 'err'); return; }
   }
+  const sec = itemSections(it);
+  const yearRaw = digits(($('#entryYear') || {}).value || '');
+  const weekRaw = digits(($('#entryWeek') || {}).value || '');
+  const partRaw = digits(($('#entryPart') || {}).value || '');
+  const year = yearRaw ? Number(yearRaw) : yearOfDate(date);
+  const week = weekRaw ? Number(weekRaw) : isoWeekOf(date);
+  const part = partRaw ? Number(partRaw) : partFromService(service);
+  const countman = (($('#entryCountman') || {}).value || '').trim();
+  const bank = (($('#entryBank') || {}).value || '').trim();
+  const partner = (($('#scanPartner') || {}).value || '').trim();
+  const birth = digits(($('#scanBirth') || {}).value || '').slice(0, 8);
   S.entries.push({
     id: uid(),
     date, service,
     memberNo: m.no, name: m.name, position: m.position || '', group: m.group || '',
     itemCode: it.code, itemName: it.name,
+    section1: sec.section1, section2: sec.section2, section3: sec.section3, section4: sec.section4,
+    year, week, part: part === '' ? '' : part,
+    partner, birth, countman, bank,
     amount, memo,
     raw: current.raw,
     ts: Date.now()
@@ -1383,18 +1695,43 @@ function renderEntries() {
   if (window.BarcodeDocs && window.BarcodeDocs.onDataChange) { try { window.BarcodeDocs.onDataChange(); } catch (e) { } }
 }
 
+function bankOptionsHtml() { return BANK_LIST.map(b => `<option value="${esc(b)}"></option>`).join(''); }
+
 function editEntry(id) {
   const e = S.entries.find(x => x.id === id);
   if (!e) return;
+  const d = entryDimode(e);
+  const cur = resolveEntryItem(e);
+  let its = selectableItems();
+  if (cur && its.indexOf(cur) < 0) its = [cur].concat(its);
+  const curCode = cur ? cur.code : '';
+  const svc = SERVICE_LIST.indexOf(e.service) >= 0 ? e.service : '주일1부';
+  const itemOpts = its.map(i => `<option value="${esc(i.code)}"${i.code === curCode ? ' selected' : ''}>${esc(i.code)} ${esc(i.name)}</option>`).join('')
+    + (cur ? '' : `<option value="" selected>${esc(e.itemName || '항목')} (목록에 없음)</option>`);
   openModal({
     title: '기록 수정',
     body: `
       <div class="mSum"><b>${esc(e.name)}</b> · ${esc(e.itemName)} · ${esc(e.date)}</div>
-      <label class="field block"><span>금액</span><input id="eAmt" type="text" inputmode="numeric" value="${won(e.amount)}"></label>
-      <label class="field block"><span>예배</span>
-        <select id="eSvc">${['주일1부', '주일2부', '주일3부', '수요예배', '새벽기도', '금요기도', '기타'].map(s => `<option${s === e.service ? ' selected' : ''}>${s}</option>`).join('')}</select>
-      </label>
-      <label class="field block"><span>적요</span><input id="eMemo" type="text" maxlength="40" value="${esc(e.memo || '')}"></label>`,
+      <div class="grid2">
+        <label class="field"><span>날짜</span><input id="eDate" type="date" value="${esc(e.date || todayStr())}"></label>
+        <label class="field"><span>예배</span>
+          <select id="eSvc">${SERVICE_LIST.map(s => `<option${s === svc ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        </label>
+        <label class="field"><span>금액</span><input id="eAmt" type="text" inputmode="numeric" value="${won(e.amount)}"></label>
+        <label class="field"><span>헌금 항목</span><select id="eItem">${itemOpts}</select></label>
+      </div>
+      <div class="hintLine" id="eItemPath">📂 ${esc(cur ? itemPathText(cur) : e.itemName || '')}</div>
+      <div class="grid2">
+        <label class="field"><span>회계연도</span><input id="eYear" type="number" min="2000" max="2100" value="${esc(d.year)}"></label>
+        <label class="field"><span>주</span><input id="eWeek" type="number" min="1" max="53" value="${esc(d.week)}"></label>
+        <label class="field"><span>부</span><input id="ePart" type="number" min="1" max="20" value="${esc(d.part)}"></label>
+        <label class="field"><span>계전자</span><input id="eCountman" type="text" maxlength="20" value="${esc(e.countman || '')}"></label>
+        <label class="field"><span>배우자</span><input id="ePartner" type="text" maxlength="20" value="${esc(d.partner)}"></label>
+        <label class="field"><span>생년월일</span><input id="eBirth" type="text" inputmode="numeric" maxlength="8" value="${esc(e.birth !== undefined ? digits(e.birth).slice(0, 8) : d.receit)}" placeholder="YYYYMMDD"></label>
+        <label class="field" style="grid-column:1/-1"><span>은행 (계좌이체 등)</span><input id="eBank" type="text" list="bankListEdit" maxlength="20" value="${esc(e.bank || '')}"></label>
+      </div>
+      <datalist id="bankListEdit">${bankOptionsHtml()}</datalist>
+      <label class="field block"><span>비고</span><input id="eMemo" type="text" maxlength="40" value="${esc(e.memo || '')}"></label>`,
     actions: [
       { label: '취소', cls: 'ghost' },
       {
@@ -1402,21 +1739,52 @@ function editEntry(id) {
           const a = parseInt(digits($('#eAmt').value), 10) || 0;
           if (!a) { toast('금액을 입력해 주세요', 'err'); return; }
           e.amount = a;
+          e.date = $('#eDate').value || e.date;
           e.service = $('#eSvc').value;
+          const sel = $('#eItem');
+          const it = sel && sel.value ? itemByCode(sel.value) : null;
+          if (it) {
+            const sec = itemSections(it);
+            e.itemCode = it.code; e.itemName = it.name;
+            e.section1 = sec.section1; e.section2 = sec.section2; e.section3 = sec.section3; e.section4 = sec.section4;
+          }
           e.memo = $('#eMemo').value.trim();
+          const yr = digits($('#eYear').value); e.year = yr ? Number(yr) : '';
+          const wk = digits($('#eWeek').value); e.week = wk ? Number(wk) : '';
+          const pt = digits($('#ePart').value); e.part = pt ? Number(pt) : '';
+          e.countman = ($('#eCountman').value || '').trim();
+          e.bank = ($('#eBank').value || '').trim();
+          e.partner = ($('#ePartner').value || '').trim();
+          e.birth = digits($('#eBirth').value).slice(0, 8);
+          e.upd = Date.now();
           save(); renderEntries(); updateExportCount();
           closeModal();
           toast('수정했습니다', 'ok');
         }
       }
-    ]
+    ],
+    onOpen: () => {
+      const dt = $('#eDate'), sv = $('#eSvc'), bw = $('#eBirth');
+      if (dt) dt.addEventListener('change', () => {
+        if ($('#eYear')) $('#eYear').value = yearOfDate(dt.value);
+        if ($('#eWeek')) $('#eWeek').value = isoWeekOf(dt.value);
+      });
+      if (sv) sv.addEventListener('change', () => { if ($('#ePart')) $('#ePart').value = partFromService(sv.value); });
+      if (bw) bw.addEventListener('input', () => { const d = digits(bw.value).slice(0, 8); if (bw.value !== d) bw.value = d; });
+      const sel = $('#eItem');
+      if (sel) sel.addEventListener('change', () => {
+        const it = itemByCode(sel.value);
+        const p = $('#eItemPath'); if (p) p.textContent = '📂 ' + (it ? itemPathText(it) : '');
+      });
+    }
   });
 }
 
 /* ─────────── 내보내기: 열 구성 ─────────── */
 function renderColEditor() {
-  const cols = S.settings.dimode.cols;
   const list = $('#colList');
+  if (!list) return;
+  const cols = S.settings.dimode.cols;
   list.innerHTML = cols.map((c, i) => `
     <div class="colRow" data-i="${i}">
       <input type="checkbox" data-act="on" ${c.on ? 'checked' : ''} aria-label="${esc(c.label)} 사용">
@@ -1425,11 +1793,12 @@ function renderColEditor() {
       <button class="cbtn" type="button" data-act="up" ${i === 0 ? 'disabled' : ''}>↑</button>
       <button class="cbtn" type="button" data-act="dn" ${i === cols.length - 1 ? 'disabled' : ''}>↓</button>
     </div>`).join('');
-  $('#colStat').textContent = cols.filter(c => c.on).length + '열 사용';
+  if ($('#colStat')) $('#colStat').textContent = cols.filter(c => c.on).length + '열 사용';
 }
 
 function renderPresetSelect() {
   const sel = $('#dimodePreset');
+  if (!sel) return;
   const ps = S.settings.dimode.presets;
   sel.innerHTML = '<option value="">저장된 프리셋…</option>' +
     ps.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('');
@@ -1463,37 +1832,42 @@ function exportRangeEntries() {
 
 function updateExportCount() {
   const n = exportRangeEntries().length;
-  $('#expCount').textContent = n ? `${n}건 내보낼 수 있습니다` : '아직 내보낼 기록이 없습니다';
+  $('#expCount').textContent = n ? `${n}건 · 디모데 「헌금목록」 16열(2줄 헤더)로 내보낼 수 있습니다` : '아직 내보낼 기록이 없습니다';
+}
+
+/* ─────────── 디모데 「헌금목록」 양식 (cashInputSample.xls와 같은 2줄 헤더 · 16열) ─────────── */
+const DIMODE_COL_W = [9, 5, 4, 11, 14, 14, 14, 14, 7, 14, 11, 12, 16, 10, 12, 11];
+function dimodeRowOf(e) {
+  const d = entryDimode(e);
+  return [d.year, d.week, d.part, d.iodate1, d.section1, d.section2, d.section3, d.section4, d.iopersid, d.iopers, d.money, d.partner, d.etc, d.countman, d.obankName, d.receit];
+}
+function dimodeAoa(entries) {
+  const aoa = [DIMODE_HEAD1.slice(), DIMODE_HEAD2.slice()];
+  entries.forEach(e => aoa.push(dimodeRowOf(e)));
+  return aoa;
+}
+function dimodeSheetOf(entries) {
+  const aoa = dimodeAoa(entries);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = DIMODE_COL_W.map(w => ({ wch: w }));
+  /* 금액(K열, 0부터 10)은 천단위 구분 숫자 서식 */
+  for (let r = 2; r < aoa.length; r++) {
+    const cell = ws[XLSX.utils.encode_cell({ r, c: 10 })];
+    if (cell && typeof cell.v === 'number') cell.z = '#,##0';
+  }
+  return ws;
 }
 
 async function buildExcel() {
   try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
   const entries = exportRangeEntries();
   if (!entries.length) { toast('해당 기간에 기록이 없습니다', 'err'); return; }
-  const cols = S.settings.dimode.cols;
-  const on = cols.filter(c => c.on);
-  if (!on.length) { toast('내보낼 열을 하나 이상 골라 주세요', 'err'); return; }
 
-  const aoa = [on.map(c => c.label || c.key)];
-  exportRows(entries, cols).forEach(r => aoa.push(r));
-
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = on.map(c => ({ wch: c.key === 'amount' ? 12 : (c.key === 'memo' ? 22 : (c.key === 'date' ? 12 : 12)) }));
-  // 금액 열 숫자 서식
-  const amtIdx = on.findIndex(c => c.key === 'amount');
-  if (amtIdx >= 0) {
-    for (let r = 1; r < aoa.length; r++) {
-      const addr = XLSX.utils.encode_cell({ r, c: amtIdx });
-      const cell = ws[addr];
-      if (cell && typeof cell.v === 'number') cell.z = '#,##0';
-    }
-  }
-  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: on.length - 1 } }) };
-
+  const ws = dimodeSheetOf(entries);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, '헌금내역');
+  XLSX.utils.book_append_sheet(wb, ws, '헌금목록');
 
-  if ($('#optSummarySheet').checked) {
+  if ($('#optSummarySheet') && $('#optSummarySheet').checked) {
     const byItem = {}, bySvc = {};
     entries.forEach(e => {
       byItem[e.itemName] = (byItem[e.itemName] || 0) + (+e.amount || 0);
@@ -1511,7 +1885,19 @@ async function buildExcel() {
   const from = $('#expFrom').value || 'all';
   const to = $('#expTo').value || todayStr();
   XLSX.writeFile(wb, `디모데헌금_${from}_${to}.xlsx`);
-  toast(`${entries.length}건 엑셀을 만들었습니다`, 'ok');
+  toast(`${entries.length}건 디모데 엑셀을 만들었습니다`, 'ok');
+}
+
+function buildDimodeCsv() {
+  const entries = exportRangeEntries();
+  if (!entries.length) { toast('해당 기간에 기록이 없습니다', 'err'); return; }
+  const rows = dimodeAoa(entries);
+  const csv = '\ufeff' + rows.map(r => r.map(v => {
+    const s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\r\n');
+  saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `디모데헌금목록_${$('#expFrom').value || 'all'}_${$('#expTo').value || todayStr()}.csv`);
+  toast('디모데 헌금목록 CSV를 내려받았습니다', 'ok');
 }
 
 /* 금전출납부 CSV */
@@ -1588,6 +1974,15 @@ async function restoreAll(file) {
 }
 
 /* ─────────── 설정 반영 ─────────── */
+function syncDimodeAutoFields() {
+  const date = ($('#entryDate') && $('#entryDate').value) || todayStr();
+  const svc = ($('#entryService') && $('#entryService').value) || '주일1부';
+  const set = (sel, v) => { const el = $(sel); if (el && document.activeElement !== el) el.value = (v == null ? '' : v); };
+  set('#entryYear', yearOfDate(date));
+  set('#entryWeek', isoWeekOf(date));
+  set('#entryPart', partFromService(svc));
+}
+
 function applySettingsToUI() {
   const st = S.settings;
   $('#churchName').value = S.church || '';
@@ -1619,6 +2014,13 @@ function applySettingsToUI() {
   renderLabelItemChips();
   $('#entryService').value = st.lastService || '주일1부';
   $('#entryDate').value = $('#entryDate').value || todayStr();
+  const gateName = (window.BarcodeGate && window.BarcodeGate.name) || '';
+  const dmCfg = st.dimode || {};
+  const cmEl = $('#entryCountman');
+  if (cmEl && document.activeElement !== cmEl) cmEl.value = dmCfg.countman || gateName || (S.access && S.access.admin) || '';
+  const bkEl = $('#entryBank');
+  if (bkEl && document.activeElement !== bkEl) bkEl.value = dmCfg.bank || '';
+  syncDimodeAutoFields();
   const doc = st.doc || {};
   if ($('#docChurch')) $('#docChurch').value = S.church || '';
   if ($('#docTitle')) $('#docTitle').value = doc.title || '수입내역서';
@@ -2124,8 +2526,12 @@ function bind() {
   });
   $('#btnAddEntry').addEventListener('click', addEntry);
   $('#scanMemo').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addEntry(); } });
-  $('#entryDate').addEventListener('change', () => { renderEntries(); if (current) current.dupDay = existsToday(current.member.no, current.item.code, $('#entryDate').value); renderScanResult(); });
-  $('#entryService').addEventListener('change', e => { S.settings.lastService = e.target.value; save(); });
+  $('#entryDate').addEventListener('change', () => { syncDimodeAutoFields(); renderEntries(); if (current) current.dupDay = existsToday(current.member.no, current.item.code, $('#entryDate').value); renderScanResult(); });
+  $('#entryService').addEventListener('change', e => { S.settings.lastService = e.target.value; save(); syncDimodeAutoFields(); });
+  const eCountmanEl = $('#entryCountman');
+  if (eCountmanEl) eCountmanEl.addEventListener('change', () => { S.settings.dimode.countman = eCountmanEl.value.trim(); save(); });
+  const eBankEl = $('#entryBank');
+  if (eBankEl) eBankEl.addEventListener('change', () => { S.settings.dimode.bank = eBankEl.value.trim(); save(); });
   $('#btnClearToday').addEventListener('click', () => {
     const d = $('#entryDate').value;
     const n = entriesOf(d).length;
@@ -2168,6 +2574,8 @@ function bind() {
     e.target.value = '';
   });
   $('#btnTemplate').addEventListener('click', downloadTemplate);
+  const btnExportMembers = $('#btnExportMembers');
+  if (btnExportMembers) btnExportMembers.addEventListener('click', exportMembers);
   $('#btnAddMember').addEventListener('click', () => editMember(null));
   $('#memberSearch').addEventListener('input', renderMembers);
   $('#memberList').addEventListener('click', e => {
@@ -2253,33 +2661,24 @@ function bind() {
     const code = row.dataset.code;
     const act = e.target.closest('[data-act]');
     if (!act) return;
-    if (act.dataset.act === 'edit') {
-      const it = S.items.find(x => x.code === code);
-      openModal({
-        title: '항목 이름 수정',
-        body: `<label class="field block"><span>코드</span><input id="itCode" type="text" maxlength="2" inputmode="numeric" value="${esc(it.code)}"></label>
-               <label class="field block"><span>이름</span><input id="itName" type="text" maxlength="12" value="${esc(it.name)}"></label>
-               <p class="hintLine">코드를 바꾸면 이미 만든 라벨의 막대 바코드와 달라집니다.</p>`,
-        actions: [
-          { label: '취소', cls: 'ghost' },
-          {
-            label: '저장', cls: 'primary', onClick: () => {
-              const nc = pad2(digits($('#itCode').value)).slice(-2);
-              const nm = $('#itName').value.trim();
-              if (!nm) { toast('이름을 넣어 주세요', 'err'); return; }
-              if (nc !== it.code && S.items.some(x => x.code === nc)) { toast('이미 쓰는 코드입니다', 'err'); return; }
-              it.code = nc; it.name = nm; it.upd = Date.now();
-              save(); renderItems(); renderLabelSelectors(); closeModal(); toast('수정했습니다', 'ok');
-            }
-          }
-        ]
-      });
+    const idx = S.items.findIndex(x => x.code === code);
+    if (act.dataset.act === 'up' && idx > 0) {
+      [S.items[idx - 1], S.items[idx]] = [S.items[idx], S.items[idx - 1]];
+      S.items.forEach((x, i) => { x.ord = i; x.upd = Date.now(); });
+      save(); renderItems(); renderLabelSelectors(); toast('항목 순서를 위로 옮겼습니다', 'ok'); return;
     }
+    if (act.dataset.act === 'dn' && idx >= 0 && idx < S.items.length - 1) {
+      [S.items[idx + 1], S.items[idx]] = [S.items[idx], S.items[idx + 1]];
+      S.items.forEach((x, i) => { x.ord = i; x.upd = Date.now(); });
+      save(); renderItems(); renderLabelSelectors(); toast('항목 순서를 아래로 옮겼습니다', 'ok'); return;
+    }
+    if (act.dataset.act === 'edit') { editItem(code); return; }
     if (act.dataset.act === 'del') {
       const it = S.items.find(x => x.code === code);
+      if (!it) return;
       openModal({
         title: '항목 삭제',
-        body: `<div class="mSum"><b>${esc(it.name)}</b> 항목을 지웁니다. 이미 집계된 기록은 그대로 남습니다.</div>`,
+        body: `<div class="mSum"><b>${esc(it.name)}</b> (${esc(it.code)}) 항목을 지웁니다. 이미 집계된 기록은 그대로 남습니다.</div>`,
         actions: [
           { label: '취소', cls: 'ghost' },
           {
@@ -2307,7 +2706,7 @@ function bind() {
     const cur = multiItemCodes();
     setMultiItems(cur.indexOf(code) >= 0 ? cur.filter(c => c !== code) : cur.concat([code]));
   });
-  if ($('#btnLabelItemAll')) $('#btnLabelItemAll').addEventListener('click', () => setMultiItems(S.items.map(i => i.code)));
+    if ($('#btnLabelItemAll')) $('#btnLabelItemAll').addEventListener('click', () => setMultiItems(selectableItems().map(i => i.code)));
   if ($('#btnLabelItemNone')) $('#btnLabelItemNone').addEventListener('click', () => setMultiItems([]));
   if ($('#multiOrder')) $('#multiOrder').addEventListener('click', e => {
     const b = e.target.closest('button[data-order]');
@@ -2378,56 +2777,65 @@ function bind() {
     if (p === 'all') { $('#expFrom').value = ''; $('#expTo').value = ''; }
     updateExportCount();
   }));
-  $('#colList').addEventListener('click', e => {
-    const row = e.target.closest('.colRow'); if (!row) return;
-    const i = +row.dataset.i, cols = S.settings.dimode.cols;
-    if (e.target.dataset.act === 'up' && i > 0) { [cols[i - 1], cols[i]] = [cols[i], cols[i - 1]]; }
-    if (e.target.dataset.act === 'dn' && i < cols.length - 1) { [cols[i + 1], cols[i]] = [cols[i], cols[i + 1]]; }
-    save(); renderColEditor();
-  });
-  $('#colList').addEventListener('change', e => {
-    const row = e.target.closest('.colRow'); if (!row) return;
-    const i = +row.dataset.i, cols = S.settings.dimode.cols;
-    if (e.target.dataset.act === 'on') { cols[i].on = e.target.checked; save(); renderColEditor(); }
-    if (e.target.dataset.act === 'label') { cols[i].label = e.target.value.slice(0, 14); save(); renderColEditor(); }
-  });
+  /* 예전 열 구성 편집기(프리셋)는 디모데 「헌금목록」 16열 고정 양식으로 바뀌었다 — 남아 있을 때만 연결 */
+  if ($('#colList')) {
+    $('#colList').addEventListener('click', e => {
+      const row = e.target.closest('.colRow'); if (!row) return;
+      const i = +row.dataset.i, cols = S.settings.dimode.cols;
+      if (e.target.dataset.act === 'up' && i > 0) { [cols[i - 1], cols[i]] = [cols[i], cols[i - 1]]; }
+      if (e.target.dataset.act === 'dn' && i < cols.length - 1) { [cols[i + 1], cols[i]] = [cols[i], cols[i + 1]]; }
+      save(); renderColEditor();
+    });
+    $('#colList').addEventListener('change', e => {
+      const row = e.target.closest('.colRow'); if (!row) return;
+      const i = +row.dataset.i, cols = S.settings.dimode.cols;
+      if (e.target.dataset.act === 'on') { cols[i].on = e.target.checked; save(); renderColEditor(); }
+      if (e.target.dataset.act === 'label') { cols[i].label = e.target.value.slice(0, 14); save(); renderColEditor(); }
+    });
+  }
   $('#btnExcel').addEventListener('click', buildExcel);
+  const btnDimodeCsv = $('#btnDimodeCsv');
+  if (btnDimodeCsv) btnDimodeCsv.addEventListener('click', buildDimodeCsv);
   $('#btnCsv').addEventListener('click', buildCsv);
   $('#btnJson').addEventListener('click', buildJson);
   $('#btnReport').addEventListener('click', printReport);
-  $('#btnSavePreset').addEventListener('click', () => {
-    openModal({
-      title: '열 구성 프리셋 저장',
-      body: `<label class="field block"><span>프리셋 이름</span><input id="presetName" type="text" maxlength="24" placeholder="예: 디모데 기본"></label>`,
-      actions: [
-        { label: '취소', cls: 'ghost' },
-        {
-          label: '저장', cls: 'primary', onClick: () => {
-            const name = $('#presetName').value.trim();
-            if (!name) { toast('이름을 넣어 주세요', 'err'); return; }
-            S.settings.dimode.presets = S.settings.dimode.presets.filter(p => p.name !== name);
-            S.settings.dimode.presets.push({ name, cols: S.settings.dimode.cols.map(c => ({ ...c })) });
-            save(); renderPresetSelect(); closeModal(); toast('프리셋을 저장했습니다', 'ok');
+  if ($('#btnSavePreset')) {
+    $('#btnSavePreset').addEventListener('click', () => {
+      openModal({
+        title: '열 구성 프리셋 저장',
+        body: `<label class="field block"><span>프리셋 이름</span><input id="presetName" type="text" maxlength="24" placeholder="예: 디모데 기본"></label>`,
+        actions: [
+          { label: '취소', cls: 'ghost' },
+          {
+            label: '저장', cls: 'primary', onClick: () => {
+              const name = $('#presetName').value.trim();
+              if (!name) { toast('이름을 넣어 주세요', 'err'); return; }
+              S.settings.dimode.presets = S.settings.dimode.presets.filter(p => p.name !== name);
+              S.settings.dimode.presets.push({ name, cols: S.settings.dimode.cols.map(c => ({ ...c })) });
+              save(); renderPresetSelect(); closeModal(); toast('프리셋을 저장했습니다', 'ok');
+            }
           }
-        }
-      ]
+        ]
+      });
     });
-  });
-  $('#dimodePreset').addEventListener('change', e => {
-    const i = e.target.value;
-    if (i === '') return;
-    const p = S.settings.dimode.presets[+i];
-    if (!p) return;
-    S.settings.dimode.cols = p.cols.map(c => ({ ...c }));
-    save(); renderColEditor();
-    toast('프리셋을 불러왔습니다', 'ok');
-  });
-  $('#btnDelPreset').addEventListener('click', () => {
-    const i = $('#dimodePreset').value;
-    if (i === '') { toast('지울 프리셋을 골라 주세요', 'err'); return; }
-    S.settings.dimode.presets.splice(+i, 1);
-    save(); renderPresetSelect(); toast('지웠습니다', 'ok');
-  });
+  }
+  if ($('#dimodePreset')) {
+    $('#dimodePreset').addEventListener('change', e => {
+      const i = e.target.value;
+      if (i === '') return;
+      const p = S.settings.dimode.presets[+i];
+      if (!p) return;
+      S.settings.dimode.cols = p.cols.map(c => ({ ...c }));
+      save(); renderColEditor();
+      toast('프리셋을 불러왔습니다', 'ok');
+    });
+    $('#btnDelPreset').addEventListener('click', () => {
+      const i = $('#dimodePreset').value;
+      if (i === '') { toast('지울 프리셋을 골라 주세요', 'err'); return; }
+      S.settings.dimode.presets.splice(+i, 1);
+      save(); renderPresetSelect(); toast('지웠습니다', 'ok');
+    });
+  }
   $('#btnBackup').addEventListener('click', backupAll);
   $('#btnRestore').addEventListener('click', () => $('#restoreFile').click());
   $('#restoreFile').addEventListener('change', e => {
@@ -2567,16 +2975,13 @@ function bind() {
 }
 
 function addItem() {
-  const code = pad2(digits($('#newItemCode').value)).slice(-2);
+  const code = digits($('#newItemCode').value);
   const name = $('#newItemName').value.trim();
   if (!name) { toast('항목 이름을 넣어 주세요', 'err'); return; }
-  let c = code === '00' ? '' : code;
-  if (!c || S.items.some(x => x.code === c)) {
-    let n = 1; while (S.items.some(x => x.code === pad2(n))) n++;
-    c = pad2(n);
-  }
-  if (S.items.some(x => x.name === name)) { toast('같은 이름의 항목이 있습니다', 'err'); return; }
-  S.items.push({ code: c, name, upd: Date.now() });
+  if (code.length !== 6) { toast('디모데 코드는 6자리 숫자로 넣어 주세요 (예: 100020)', 'err'); return; }
+  if (S.items.some(x => x.code === code)) { toast('이미 쓰는 코드입니다', 'err'); return; }
+  const ord = S.items.reduce((m, x) => Math.max(m, x.ord != null ? x.ord : -1), -1) + 1;
+  S.items.push({ code, name, section1: name, section2: '', section3: '', section4: '', isGroup: false, ord, upd: Date.now() });
   save(); renderItems(); renderLabelSelectors();
   $('#newItemCode').value = ''; $('#newItemName').value = '';
   toast('항목을 추가했습니다', 'ok');
@@ -2587,12 +2992,12 @@ function showHelp() {
     title: '이렇게 쓰세요',
     body: `
       <ul>
-        <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. 교인번호가 없으면 자동으로 붙습니다.</li>
+        <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. ID(교인번호)·이름·배우자·생년월일·직분·구역·연락처를 넣습니다. 교인번호가 없으면 자동으로 붙습니다.</li>
         <li><b>2. 라벨</b> — 대상(한 교인의 여러 항목 · 전체 교인의 여러 항목 · 구역별)을 고르고 항목을 체크한 뒤 <b>미리보기</b> → <b>인쇄</b>. A4 라벨지에 맞춰 칸이 나뉘고, 이름이 길어도 잘리지 않게 글자 크기가 자동으로 맞춰집니다. 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 두세요.</li>
         <li><b>3. 스캔</b> — 라벨을 카메라로 비추면 교인과 항목이 자동으로 잡히고, 금액을 눌러 <b>집계에 추가</b>합니다. 사진으로 읽기, USB 스캐너도 됩니다.</li>
         <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>헌금 집계표(3단 서식)·수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. <b>헌금 집계표</b>는 교회 종이 서식과 같은 3단(성명·금액 × 3열, 한 단 24줄) 모양에 항목명·날짜·명단이 자동으로 들어가고, <b>1부·2부 끝부분 합계 넣기(1부 계 / 2부 계)</b>를 체크박스로 켜고 끌 수 있으며 <b>인쇄된 종이 서식 위에 글자만</b> 얹어 인쇄할 수도 있습니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
         <li><b>5. 통계</b> — 기간·예배·항목별 건수·금액·비율을 막대그래프로 보여 주고 A4로 인쇄합니다.</li>
-        <li><b>6. 내보내기</b> — 디모데 재정에 올릴 엑셀을 만듭니다. 열 이름·순서는 디모데 양식에 맞게 바꿔 <b>프리셋</b>으로 저장하세요. 여기서 <b>폰↔PC 동기화</b>(암호화 구글 시트)도 연결합니다.</li>
+        <li><b>6. 내보내기</b> — 디모데 재정의 <b>「헌금목록」 시트</b>(2줄 헤더 한글+영문 · 16열: year~receit)로 그대로 내려받습니다. 헌금 항목에 맞춘 항목1~4단계·회계연도·주·부·계전자·은행·배우자·생년월일이 모두 들어갑니다. 여기서 <b>폰↔PC 동기화</b>(암호화 구글 시트)도 연결합니다.</li>
         <li><b>7. 내역</b> — 저장된 헌금 기록을 <b>주간 전체</b>나 <b>선택 항목</b>(기간·예배·항목·성도명)으로 불러와 바로 고치고 지우고 다시 저장합니다.</li>
       </ul>
       <div class="mSum">QR에는 <b>이름|항목|교인번호</b>, 막대 바코드에는 <b>교인번호-항목코드</b>가 들어 있습니다. 둘 다 폰 카메라로 읽힙니다.</div>
@@ -2605,7 +3010,7 @@ function showHelp() {
 /* ─────────── 바꿔치기 · 다른 모듈과의 연결 ─────────── */
 window.BarcodeApp = {
   get state() { return S; },
-  replaceState(st) { S = normalizeState(st); applySettingsToUI(); save(true); renderAll(); },
+  replaceState(st) { S = normalizeState(st); _itemsMigrated = false; applySettingsToUI(); save(true); renderAll(); },
   saveNow, save, markDel,
   renderAll, renderSaveBadge, renderStorageInfo, renderSyncCard,
   renderPrintQueue, renderFormats, renderEntries, updateExportCount,
@@ -2616,6 +3021,8 @@ window.BarcodeApp = {
   fillGridPages, paginate, PRESETS,
   entriesInRange, exportRangeEntries, queueAdd, goTab,
   normalizeAccess,
+  itemByCode, findItemByCode: itemByCode, selectableItems, itemPathText, itemSections, entryDimode, bankOptionsHtml,
+  SERVICE_LIST, syncDimodeAutoFields, yearOfDate, isoWeekOf, partFromService, dateNum, fmtBirth, normBirth,
   setPrintRoot(html) { const r = $('#printRoot'); r.innerHTML = html; },
   doPrint() { setTimeout(() => window.print(), 120); },
   afterprint(fn) { window.addEventListener('afterprint', fn, { once: true }); }
@@ -2626,6 +3033,8 @@ async function init() {
   initQR();
   const raw = await Store.get();
   S = normalizeState(raw);
+  const migrated = _itemsMigrated;
+  _itemsMigrated = false;
   /* 이름 입장 잠금 — 들어야 나머지 화면을 그립니다 */
   if (window.BarcodeGate) {
     try { await window.BarcodeGate.guard(); } catch (e) { console.warn(e); }
@@ -2633,6 +3042,7 @@ async function init() {
   applySettingsToUI();
   bind();
   renderAll();
+  if (migrated) save(true);   /* 예전 항목을 디모데 22개로 갈아 끼운 것을 이 기기에 저장·동기화 */
   $('#saveState') && renderSaveBadge(S.savedAt ? 'saved' : 'idle');
   const qt = new URLSearchParams(location.search).get('t');
   goTab(['scan', 'records', 'members', 'labels', 'print', 'stats', 'export'].indexOf(qt) >= 0 ? qt : 'scan');
