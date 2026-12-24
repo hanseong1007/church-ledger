@@ -1,6 +1,6 @@
 /* 성경통독 서비스워커 — 화면은 네트워크 먼저(실패하면 캐시),
    본문 팩(text/…/책.bin)은 한 번 받으면 바뀌지 않으므로 캐시 먼저 */
-var CACHE = 'bible-plus-read-v7';
+var CACHE = 'bible-plus-read-v8';
 var TEXT_CACHE = 'bible-plus-text-v2';
 var FILES = ['./', 'index.html', 'style.css', 'canon.js', 'lunar.js', 'plans.js', 'store.js', 'app.js', 'talk.js', 'talk.css', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   /* 본문 해설(3줄 요약·절 해설)과 사전 — 오프라인에서도 열리게 함께 받아 둔다 */
@@ -25,7 +25,7 @@ self.addEventListener('fetch', function (e) {
   if (url.hostname.indexOf('bskorea.or.kr') >= 0) return;
   if (url.hostname.indexOf('cloudfront.net') >= 0) return;
   /* 66권 분할 본문 팩 — 캐시 먼저 (없으면 받아서 저장) */
-  if (url.pathname.indexOf('/bible/text/') >= 0 || /\/text\/[A-Z0-9]{3}\/[A-Z0-9]{3}\.bin$/.test(url.pathname)) {
+  if (url.pathname.indexOf('/bible/text/') >= 0 || /\/text\/[A-Z0-9]{3,4}\/[A-Z0-9]{3}\.bin$/.test(url.pathname)) {
     e.respondWith(caches.match(e.request).then(function (hit) {
       if (hit) return hit;
       return fetch(e.request).then(function (res) {
