@@ -7,6 +7,10 @@
 (function (g) {
   'use strict';
   var BASE = (g.__BIBLE_TEXT_BASE__ || 'text/');
+  /* 본문 팩 캐시 규격 — 개역개정 장 경계 절번호를 고친 본문(2026-12-24)으로 바꾸며 올림.
+     기기 IndexedDB 키(book2:…)와 요청 주소(?r=2)를 바꿔 옛 캐시·CDN(immutable) 캐시를 피한다. */
+  var PACK_KEY = 'book2:';
+  var PACK_REV = '2';
   var MEM = {}, PACKP = {}, KEY = null;
   var CAN_GZ = (typeof DecompressionStream === 'function');
   var SEARCH_CACHE = {};
@@ -39,18 +43,18 @@
     var mk = ver + '.' + book;
     if (MEM[mk]) return Promise.resolve(MEM[mk]);
     if (PACKP[mk]) return PACKP[mk];
-    PACKP[mk] = DB.get('kv', 'book:' + mk).then(function (hit) {
+    PACKP[mk] = DB.get('kv', PACK_KEY + mk).then(function (hit) {
       if (hit && hit.c) { MEM[mk] = hit; return hit; }
       if (!CAN_GZ) throw new Error('no_gzip');
       return key().then(function (k) {
         if (!k) throw new Error('no_key');
-        return fetch(BASE + ver + '/' + book + '.bin', { cache: 'force-cache' })
+        return fetch(BASE + ver + '/' + book + '.bin?r=' + PACK_REV, { cache: 'force-cache' })
           .then(function (r) { if (!r.ok) throw new Error('pack ' + r.status); return r.arrayBuffer(); })
           .then(function (buf) { return decryptBook(buf, k); })
           .then(function (bk) {
             if (!bk || !bk.c) throw new Error('pack_bad');
             MEM[mk] = bk;
-            DB.put('kv', 'book:' + mk, bk);
+            DB.put('kv', PACK_KEY + mk, bk);
             return bk;
           });
       });

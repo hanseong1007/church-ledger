@@ -1,7 +1,7 @@
 /* 성경통독 서비스워커 — 화면은 네트워크 먼저(실패하면 캐시),
    본문 팩(text/…/책.bin)은 한 번 받으면 바뀌지 않으므로 캐시 먼저 */
-var CACHE = 'bible-nkt-v13';
-var TEXT_CACHE = 'bible-text-v1';
+var CACHE = 'bible-nkt-v14';
+var TEXT_CACHE = 'bible-text-v2';
 var FILES = ['./', 'index.html', 'style.css', 'canon.js', 'lunar.js', 'plans.js', 'store.js', 'app.js', 'talk.js', 'talk.css', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -9,7 +9,10 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k.indexOf('bible-nkt-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    /* 내 앱 캐시만 지운다 — 화면(bible-nkt-…)과 옛 본문 팩 캐시(bible-text-v1, 절번호 수정 전) */
+    return Promise.all(keys.filter(function (k) {
+      return (k.indexOf('bible-nkt-') === 0 && k !== CACHE) || (k.indexOf('bible-text-') === 0 && k !== TEXT_CACHE);
+    }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {

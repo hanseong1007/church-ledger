@@ -2,8 +2,12 @@
 (function (global) {
   var API_URL = global.__BIBLE_API__ || 'https://script.google.com/macros/s/AKfycbyncu1KBKKKvK2yLJUELEBT6ffxs_-_3w_54JBG7a0nrbyAZFZNQVJJqX7ebHypco4t/exec';
   var TEXT_BASE = global.__BIBLE_TEXT_BASE__ || 'text/';
+  /* 본문 팩 캐시 규격 — 개역개정 장 경계 절번호를 고친 본문(2026-12-24)으로 바꾸며 올림.
+     기기 IndexedDB 키(book2:…)와 요청 주소(?r=2)를 바꿔 옛 캐시·CDN(immutable) 캐시를 피한다. */
+  var PACK_KEY = 'book2:';
+  var PACK_REV = '2';
   var LS = {
-    token: 'bible.token.v1', me: 'bible.me.v1', cache: 'bible.text.v2', set: 'bible.set.v1', queue: 'bible.queue.v1'
+    token: 'bible.token.v1', me: 'bible.me.v1', cache: 'bible.text.v3', set: 'bible.set.v1', queue: 'bible.queue.v1'
   };
 
   var S = {
@@ -331,16 +335,16 @@
     var key = ver + '.' + book;
     if (MEM[key]) return Promise.resolve(MEM[key]);
     if (PACK_P[key]) return PACK_P[key];
-    PACK_P[key] = kvGet('book:' + key).then(function (hit) {
+    PACK_P[key] = kvGet(PACK_KEY + key).then(function (hit) {
       if (hit && hit.c) { MEM[key] = hit; return hit; }
       if (!CAN_GZ) throw new Error('no_gzip');
-      return fetch(TEXT_BASE + ver + '/' + book + '.bin', { cache: 'force-cache' })
+      return fetch(TEXT_BASE + ver + '/' + book + '.bin?r=' + PACK_REV, { cache: 'force-cache' })
         .then(function (r) { if (!r.ok) throw new Error('pack ' + r.status); return r.arrayBuffer(); })
         .then(decryptBook)
         .then(function (bk) {
           if (!bk || !bk.c) throw new Error('pack_bad');
           MEM[key] = bk;
-          kvPut('book:' + key, bk);
+          kvPut(PACK_KEY + key, bk);
           return bk;
         });
     }).then(function (bk) { delete PACK_P[key]; return bk; }, function (e) { delete PACK_P[key]; throw e; });
@@ -409,7 +413,7 @@
         var r = tx.objectStore('kv').getAllKeys();
         r.onsuccess = function () {
           var keys = r.result || [], n = 0;
-          for (var i = 0; i < keys.length; i++) if (String(keys[i]).indexOf('book:' + v + '.') === 0) n++;
+          for (var i = 0; i < keys.length; i++) if (String(keys[i]).indexOf(PACK_KEY + v + '.') === 0) n++;
           resolve(n);
         };
         r.onerror = function () { resolve(0); };
