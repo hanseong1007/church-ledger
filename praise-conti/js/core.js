@@ -7,7 +7,7 @@ window.PC = window.PC || {};
   'use strict';
   const PC = window.PC;
 
-  PC.VERSION = '2.0.2';
+  PC.VERSION = '2.0.3';
   PC.STATE_KEY = 'praise_conti_state_v1';
   PC.SYNC_KEY = 'praise_conti_sync_v1';
   PC.SESSION_KEY = 'praise_conti_session_v1';       /* v2.0.0: 이 기기에 로그인한 계정(기기별) */
@@ -420,7 +420,33 @@ window.PC = window.PC || {};
     };
   };
   PC.defaultState = function () {
-    return { v: 2, songs: [], contis: [], accounts: [], team: null, settings: PC.defaultSettings(), updatedAt: u.now(), createdAt: u.now() };
+    /* v2.0.3: 빈 새 기기 상태는 '샘플 상태'로 본다 — 실제 시트 백업이 있으면 어떤 과거 시각이든 백업이 항상 우선 */
+    return { v: 2, songs: [], contis: [], accounts: [], team: null, settings: PC.defaultSettings(), updatedAt: 0, createdAt: u.now(), isSampleOnly: true };
+  };
+  /* v2.0.3: 샘플만 있는(또는 빈) 새 기기 상태인지 판별 — 시트 백업 덮어쓰기 방지용.
+     처음 깔면 들어 있는 샘플 2곡(제목 끝 '(샘플)' · 아티스트 '찬양팀 샘플')과 샘플 콘티만 있으면 샘플 상태.
+     ※ 계정·팀을 새로 만들었어도 곡이 전부 샘플 2곡뿐이면 샘플 상태로 본다(실제 백업을 덮어쓰지 않게). */
+  function allSampleSongs(st) {
+    const songs = Array.isArray(st.songs) ? st.songs : [], contis = Array.isArray(st.contis) ? st.contis : [];
+    if (!songs.length) return false;
+    return songs.every(function (s) { return s && /\(샘플\)\s*$/.test(String(s.title || '')) && String(s.artist || '') === '찬양팀 샘플'; })
+      && contis.every(function (c) { return c && c.title === '주일예배 콘티'; });
+  }
+  PC.isSampleContentOnly = allSampleSongs;
+  function looksSampleOnly(st) {
+    /* v2.0.3 이전 저장 상태(플래그 없음) 판정 — 계정·팀이 없고 빈 상태이거나 샘플 곡만 있으면 샘플 상태 */
+    const songs = Array.isArray(st.songs) ? st.songs : [], contis = Array.isArray(st.contis) ? st.contis : [];
+    const hasAccount = (Array.isArray(st.accounts) && st.accounts.length > 0) || !!(st.team && st.team.code);
+    if (hasAccount) return false;
+    if (!songs.length && !contis.length) return true;
+    return allSampleSongs(st);
+  }
+  PC.looksSampleOnly = looksSampleOnly;
+  PC.isSampleOnlyState = function (st) {
+    st = st || PC.state;
+    if (!st) return true;
+    if (st.isSampleOnly === true) return true;
+    return allSampleSongs(st);   /* 플래그가 없거나 false 여도 곡이 전부 샘플뿐이면 샘플 상태 */
   };
   let saveT = null;
   let saveDirty = false;
@@ -438,7 +464,17 @@ window.PC = window.PC || {};
     try { localStorage.setItem(PC.STATE_KEY, stateJson()); } catch (e) { PC.toast('저장 공간이 부족해요', 'err'); }
   }
   PC.flushState = function () { if (saveT) { clearTimeout(saveT); saveT = null; } if (saveDirty) writeStateNow(); };
-  PC.saveState = function (immediate) {
+  PC.saveState = function (immediate, opts) {
+    opts = opts || {};
+    /* v2.0.3: 샘플(빈) 새 기기 상태 — updatedAt 0 · isSampleOnly 로 표시해 실제 백업이 항상 우선되게 하고,
+       이 상태가 시트의 기존 백업을 덮어쓰지 않도록 한다 (sync.js 안전 가드). 자동 동기화는 부르지 않는다. */
+    if (opts.sample === true) {
+      PC.state.isSampleOnly = true; PC.state.updatedAt = 0;
+      if (saveT) { clearTimeout(saveT); saveT = null; }
+      writeStateNow();
+      return;
+    }
+    PC.state.isSampleOnly = false;
     PC.state.updatedAt = u.now();
     const fireSync = function () { try { if (PC.sync && PC.sync.onLocalSave) PC.sync.onLocalSave(); } catch (e) { } };
     if (immediate) { if (saveT) { clearTimeout(saveT); saveT = null; } writeStateNow(); fireSync(); return; }
@@ -460,6 +496,10 @@ window.PC = window.PC || {};
     st.songs = Array.isArray(st.songs) ? st.songs : [];
     st.contis = Array.isArray(st.contis) ? st.contis : [];
     st.v = 2;
+    /* v2.0.3: 샘플 보호 — v2.0.2 이하에서 샘플만 있고 updatedAt 이 현재 시각으로 찍힌 상태도 샘플 상태로 인식해
+       updatedAt 을 0 으로 되돌린다 (실제 백업이 어떤 과거 시각이든 항상 우선). */
+    if (typeof st.isSampleOnly !== 'boolean') st.isSampleOnly = looksSampleOnly(st);
+    if (st.isSampleOnly === true) st.updatedAt = 0;
     /* v2.0.0: 계정·팀 — 기존 기기 데이터는 그대로 두고 빈 값만 채운다 */
     st.accounts = Array.isArray(st.accounts) ? st.accounts : [];
     st.accounts.forEach(function (a) {
@@ -502,6 +542,6 @@ window.PC = window.PC || {};
   PC.findSong = function (id) { return PC.state.songs.find(s => s.id === id) || null; };
   PC.findConti = function (id) { return PC.state.contis.find(c => c.id === id) || null; };
   PC.contiSong = function (c, it) { return PC.findSong(it.songId); };
-  PC.touch = function (obj) { if (obj) obj.updatedAt = u.now(); PC.state.updatedAt = u.now(); };
+  PC.touch = function (obj) { if (obj) obj.updatedAt = u.now(); PC.state.updatedAt = u.now(); PC.state.isSampleOnly = false; };
   PC.emit = function (name, detail) { try { window.dispatchEvent(new CustomEvent('pc:' + name, { detail })); } catch (e) { } };
 })();

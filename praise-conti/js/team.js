@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   🎵 찬양콘티 — team.js (v2.0.2)
+   🎵 찬양콘티 — team.js (v2.0.3)
    팀 계정(이름=아이디 · SHA-256) · 4개 역할(관리자·인도자·찬양팀·사용자) · 가입 승인
    · 참여코드(팀 초대코드 / 콘티 참여코드) · 팀 동기화(같은 /exec · 팀 코드로 암호화) · 초대·앱 보내기
    · v2.0.2: 비밀이 아닌 팀 존재 표시(meta:team) — 새 기기가 처음 실행될 때 이미 관리자가 있는 팀이면
@@ -568,7 +568,7 @@ PC.screens = PC.screens || {};
         onConflict: async function (remote) {
           if (remote && remote.doc) {
             const rd = PC.sync.sanitizeDoc(remote.doc);
-            if (rd && Number(rd.updatedAt || 0) > Number(PC.state.updatedAt || 0)) { await applyRemoteTeam(remote); return 'abort'; }
+            if (rd && PC.sync.shouldAdoptRemote(rd)) { await applyRemoteTeam(remote); return 'abort'; }
           }
           return 'force';
         }
@@ -586,7 +586,8 @@ PC.screens = PC.screens || {};
       const got = await PC.sync.kvGet('team:' + code, code);
       if (!got || !got.payload || !got.payload.doc) { tsBusy = false; return false; }
       const rd = PC.sync.sanitizeDoc(got.payload.doc);
-      if (rd && Number(rd.updatedAt || 0) > Number(PC.state.updatedAt || 0)) {
+      /* v2.0.3: 샘플(updatedAt 0) 새 기기 ← 실제 팀 백업은 시각과 상관없이 복원 · 샘플끼리는 최신 시각 기준 (sync.shouldAdoptRemote) */
+      if (rd && PC.sync.shouldAdoptRemote(rd)) {
         await applyRemoteTeam(got.payload);
         if (!quiet) PC.toast('팀 최신 자료를 받았어요', 'ok');
         tsBusy = false; return true;

@@ -158,15 +158,18 @@ window.PC = window.PC || {};
         const b = await buildSample();
         PC.state.songs.push.apply(PC.state.songs, b.songs);
         PC.state.contis.push.apply(PC.state.contis, b.contis);
-        PC.saveState(true);
+        /* v2.0.3: 처음 생성되는 샘플 상태는 updatedAt = 0 · isSampleOnly = true — 실제 시트 백업이 항상 우선 */
+        PC.saveState(true, { sample: true });
         return true;
       } catch (e) { console.warn('sample seed failed', e); return false; }
     },
     async addSampleConti() {
+      const wasSample = PC.isSampleOnlyState(PC.state);
       const b = await buildSample();
       PC.state.songs.push.apply(PC.state.songs, b.songs);
       PC.state.contis.push.apply(PC.state.contis, b.contis);
-      PC.saveState(true);
+      /* 빈 기기·샘플 상태에서 샘플을 더 넣은 것이면 여전히 샘플 상태 (실제 사용자 곡이 있으면 일반 저장) */
+      PC.saveState(true, wasSample ? { sample: true } : undefined);
       return b.contis[0];
     }
   };

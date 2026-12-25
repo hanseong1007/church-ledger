@@ -8,6 +8,10 @@
    - Code.gs 는 40,000자 청크로 나눠 시트에 저장 (셀 글자 수 제한 회피 · 악보 이미지 포함 가능)
    - v1.2.0: PBKDF2(12만 회) 결과 CryptoKey 를 암호별 메모리 캐시(keyCacheMap) → 저장·동기화마다 다시 계산하지 않음
    - v1.2.0: 저장 후 3초 디바운스 백그라운드 전송 + 같은 내용(해시)은 다시 올리지 않음
+   - v2.0.3: 샘플 상태 보호 — 새 기기의 샘플(updatedAt 0 · isSampleOnly)은 어떤 과거 시트 백업보다도 늦게 본다.
+     autoTick/connectAndSync/push 는 샘플 상태로 시트의 기존 백업을 절대 덮어쓰지 않고 먼저 복원한다.
+     수동 `지금 받기` 는 샘플·오래된 로컬이면 즉시 복원, 로컬이 더 최신이면 백업 정보(시각·곡·콘티)를
+     보여 주고 확인 뒤 강제 복원(pull(false, { force:true })), 원인별 안내(빈 시트 / 다른 암호)까지 구분한다.
    ══════════════════════════════════════════════════════════════ */
 window.PC = window.PC || {};
 (function () {
@@ -175,7 +179,7 @@ window.PC = window.PC || {};
   const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbw6GlBNSwCRxG-ApGPXN2pxP0lR39N6AOBIfUyABoQ1VNt9ADXuGb8oD4hqk4faAPTqog/exec';
 
   let cfg = { url: DEFAULT_URL, key: '', auto: false, withImages: true, rev: 0, lastAt: 0, pushedAt: 0, lastHash: '' };
-  let busy = false, timer = null, status = 'idle';
+  let busy = false, timer = null, status = 'idle', autoHold = 0;   /* v2.0.3: autoHold>0 이면 자동 동기화가 잠시 멈춘다(수동 확인창) */
   /* v1.2.0: 암호별 CryptoKey 메모리 캐시 (PBKDF2 12만 회 반복 방지) + 진단 카운터 */
   const keyCacheMap = new Map();
   const stats = { deriveCount: 0, encCount: 0, decCount: 0, skipCount: 0, pushCount: 0 };
@@ -225,6 +229,7 @@ window.PC = window.PC || {};
      v1.2.0: 내용 해시(updatedAt 제외)도 같이 돌려줘 같은 내용이면 다시 올리지 않는다 */
   async function packDoc() {
     const doc = JSON.parse(JSON.stringify(PC.state)); doc.updatedAt = PC.state.updatedAt || u.now();
+    delete doc.isSampleOnly;   /* v2.0.3: 샘플 표시는 기기 로컬 전용 — 백업에는 넣지 않는다 */
     const payload = { doc };
     if (cfg.withImages) {
       const imgs = {};
@@ -249,6 +254,7 @@ window.PC = window.PC || {};
     out.songs = Array.isArray(d.songs) ? d.songs : []; out.contis = Array.isArray(d.contis) ? d.contis : [];
     out.settings = Object.assign(PC.defaultSettings(), d.settings || {});
     out.updatedAt = Number(d.updatedAt) || u.now(); out.createdAt = Number(d.createdAt) || u.now();
+    out.isSampleOnly = false;   /* 시트에서 받은 자료는 항상 '실제 자료' */
     /* v2.0.0: 팀 계정·팀 정보도 함께 살린다 (팀 동기화·참여코드 문서에 들어 있음) */
     out.accounts = Array.isArray(d.accounts) ? d.accounts.map(function (a) {
       a = a || {};
@@ -288,12 +294,53 @@ window.PC = window.PC || {};
     if (!quiet) PC.toast('구글 시트 자료로 맞췄어요', 'ok');
   }
 
-  async function push(quiet, force, allowSame) {
+  /* v2.0.3: 시트에서 원격 문서를 읽어 복호화만 한다 (busy 는 호출자가 관리).
+     반환: { status:'ok', rdoc, imgs, updatedAt, songs, contis } | { status:'empty' } | { status:'decrypt-fail' } — 서버 오류는 throw */
+  async function fetchRemote() {
+    const res = await PC.plat.httpPost(cfg.url, { action: 'get', key: cfg.key });
+    if (!res || !res.ok) throw new Error((res && res.message) || '동기화 서버 오류');
+    cfg.rev = Number(res.rev || 0); cfg.lastAt = Date.now(); saveCfg();
+    if (!res.data) return { status: 'empty' };
+    let remote, rdoc;
+    try { remote = unpackDoc(await decrypt(res.data, cfg.key)); rdoc = sanitizeDoc(remote && remote.doc); }
+    catch (e) { return { status: 'decrypt-fail' }; }
+    if (!rdoc) return { status: 'empty' };
+    return { status: 'ok', rdoc: rdoc, imgs: remote && remote.imgs, updatedAt: Number(rdoc.updatedAt) || 0, songs: rdoc.songs.length, contis: rdoc.contis.length };
+  }
+
+  /* v2.0.3: 원격 문서를 이 기기에 적용할지 판단 — 샘플 새 기기 ← 실제 백업은 시각과 상관없이 복원(핵심 버그 수정),
+     실제 자료 기기 ← 샘플뿐인 백업은 자동으로 덮어쓰지 않는다(확인 뒤 force 로만), 나머지는 최신 시각 기준. */
+  function shouldAdoptRemote(rdoc) {
+    if (!rdoc) return false;
+    const localSample = PC.isSampleOnlyState(PC.state), remoteSample = PC.isSampleOnlyState(rdoc);
+    const newer = Number(rdoc.updatedAt || 0) > Number(PC.state ? (PC.state.updatedAt || 0) : 0);
+    return (localSample && !remoteSample) || (newer && (localSample || !remoteSample));
+  }
+
+  async function push(quiet, force, allowSame, opts) {
+    opts = opts || {};
     if (!configured()) return false;
     if (!haveCrypto()) { if (!quiet) PC.toast('이 기기는 암호화를 지원하지 않아요', 'err'); return false; }
     if (busy) return false;
     busy = true; setStatus('syncing');
     try {
+      /* v2.0.3 안전 가드: 샘플만 있는 새 기기는 시트의 기존 백업을 절대 덮어쓰지 않는다.
+         시트에 실제 자료가 있으면 올리지 않고 그 자료를 먼저 복원한다 (opts.allowSample 은 빈 시트에 첫 백업을 올릴 때만). */
+      if (!opts.allowSample && PC.isSampleOnlyState(PC.state)) {
+        const rem = await fetchRemote();
+        if (rem.status === 'decrypt-fail') {
+          setStatus('ok'); busy = false;
+          if (!quiet) PC.toast('암호가 달라 시트 자료를 확인할 수 없어요 — 덮어쓰지 않았어요', 'err', 3200);
+          return false;
+        }
+        if (rem.status === 'ok' && !PC.isSampleOnlyState(rem.rdoc)) {
+          await applyDoc(rem.rdoc, rem.imgs, true);
+          setStatus('ok'); busy = false;
+          if (!quiet) PC.toast('시트의 기존 백업을 먼저 복원했어요 — 곡 ' + rem.songs + '개 · 콘티 ' + rem.contis + '개 (샘플로 덮어쓰지 않았어요)', 'ok', 3400);
+          return 'restored';
+        }
+        /* 시트가 비어 있거나 샘플뿐이면 이어서 올려도 안전 */
+      }
       const packed = await packDoc();
       const enc = packed.enc;
       /* v1.2.0: 같은 내용이면 서버에 다시 올리지 않는다 (해시·revision 비교) */
@@ -315,7 +362,7 @@ window.PC = window.PC || {};
         const remote = unpackDoc(await decrypt(res.data, cfg.key));
         cfg.rev = Number(res.rev || 0); saveCfg();
         const rdoc = sanitizeDoc(remote && remote.doc);
-        if (rdoc && rdoc.updatedAt > PC.state.updatedAt) {
+        if (rdoc && (rdoc.updatedAt > PC.state.updatedAt || PC.isSampleOnlyState(PC.state))) {
           await applyDoc(rdoc, remote.imgs, quiet); busy = false;
           if (!quiet) PC.toast('다른 기기의 최신 자료를 받았어요', 'ok');
           return true;
@@ -326,25 +373,52 @@ window.PC = window.PC || {};
     } catch (e) { setStatus('err'); busy = false; if (!quiet) PC.toast('동기화하지 못했어요: ' + (e.message || e), 'err'); return false; }
   }
 
-  async function pull(quiet) {
-    if (!configured() || !haveCrypto() || busy) return false;
+  /* v2.0.3: 시트에서 받기.
+     - 시트에 복호화 가능한 문서가 있고 (원격이 더 최신) 또는 (이 기기가 샘플 상태) → 즉시 복원
+     - 이 기기의 실제 자료가 더 최신 → opts.force 가 아니면 아무것도 바꾸지 않고 'newer-local'(원격 정보 포함) 반환
+     opts.detail: 결과를 { status: 'restored' | 'newer-local' | 'empty' | 'decrypt-fail' | 'no-key' | 'no-crypto' | 'busy' | 'error', ... } 로 돌려준다 */
+  async function pull(quiet, opts) {
+    opts = opts || {};
+    const detail = !!opts.detail;
+    if (!configured()) return detail ? { status: 'no-key' } : false;
+    if (!haveCrypto()) return detail ? { status: 'no-crypto' } : false;
+    if (busy) return detail ? { status: 'busy' } : false;
     busy = true; setStatus('syncing');
     try {
-      const res = await PC.plat.httpPost(cfg.url, { action: 'get', key: cfg.key });
-      if (!res || !res.ok) throw new Error((res && res.message) || '동기화 서버 오류');
-      cfg.rev = Number(res.rev || 0); cfg.lastAt = Date.now(); saveCfg();
-      if (!res.data) { setStatus('ok'); busy = false; return false; }
-      const remote = unpackDoc(await decrypt(res.data, cfg.key));
-      const rdoc = sanitizeDoc(remote && remote.doc);
-      setStatus('ok');
-      if (!rdoc) { busy = false; return false; }
-      if (!PC.state || rdoc.updatedAt > (PC.state.updatedAt || 0)) {
-        await applyDoc(rdoc, remote.imgs, true); busy = false;
-        if (!quiet) PC.toast('최신 시트 자료를 받았어요', 'ok');
-        return true;
+      const rem = await fetchRemote();
+      if (rem.status === 'empty') { setStatus('ok'); busy = false; return detail ? { status: 'empty' } : false; }
+      if (rem.status === 'decrypt-fail') {
+        setStatus('ok'); busy = false;
+        if (detail) return { status: 'decrypt-fail' };
+        if (!quiet) PC.toast('암호가 달라 복호화할 수 없어요', 'err', 3000);
+        return false;
       }
-      busy = false; return false;
-    } catch (e) { setStatus('err'); busy = false; if (!quiet) PC.toast('내려받지 못했어요: ' + (e.message || e), 'err'); return false; }
+      const localSample = PC.isSampleOnlyState(PC.state);
+      const remoteSample = PC.isSampleOnlyState(rem.rdoc);
+      const newer = rem.updatedAt > (PC.state ? (PC.state.updatedAt || 0) : 0);
+      const info = { updatedAt: rem.updatedAt, songs: rem.songs, contis: rem.contis, remoteSample: remoteSample };
+      /* v2.0.3: 샘플 새 기기 ← 실제 백업은 시각과 상관없이 복원(핵심 버그 수정).
+         반대로 실제 자료가 있는 기기 ← 샘플뿐인 백업은 자동으로 덮어쓰지 않는다(확인 뒤 force 로만). */
+      const shouldApply = !!opts.force || shouldAdoptRemote(rem.rdoc);
+      if (shouldApply) {
+        const forcedBack = !!opts.force && !newer && !(localSample && !remoteSample);
+        await applyDoc(rem.rdoc, rem.imgs, true);
+        setStatus('ok'); busy = false;
+        if (!quiet) PC.toast(forcedBack
+          ? ('시트 백업으로 되돌려 복원했어요 — 곡 ' + rem.songs + '개 · 콘티 ' + rem.contis + '개')
+          : ('시트에서 곡 ' + rem.songs + '개 · 콘티 ' + rem.contis + '개를 복원했어요'), 'ok', 3400);
+        return detail ? Object.assign({ status: 'restored', wasSample: localSample, forced: forcedBack }, info) : true;
+      }
+      setStatus('ok'); busy = false;
+      if (detail) return Object.assign({ status: 'newer-local' }, info);
+      if (!quiet) PC.toast('이 기기의 자료가 시트 백업보다 최신이에요', 'ok', 3000);
+      return false;
+    } catch (e) {
+      setStatus('err'); busy = false;
+      if (detail) return { status: 'error', message: String((e && e.message) || e) };
+      if (!quiet) PC.toast('내려받지 못했어요: ' + (e.message || e), 'err');
+      return false;
+    }
   }
 
   /* ══════════════════════ v2.0.0: 범용 암호문 채널 (팀 동기화 · 참여코드 조회) ══════════════════════
@@ -418,6 +492,14 @@ window.PC = window.PC || {};
   async function autoTick() {
     if (!configured() || !cfg.auto) return;
     if (busy) { scheduleAuto(1500); return; }
+    if (autoHold > 0) { scheduleAuto(1500); return; }   /* v2.0.3: 수동 확인창(지금 받기) 중에는 자동으로 올리지 않는다 */
+    /* v2.0.3: 샘플(빈) 새 기기 상태에서는 시트로 절대 먼저 올리지 않는다 — 시트에 기존 백업이 있으면 받아서 복원하고,
+       시트가 정말 비어 있을 때만(dirty 면) 샘플을 첫 백업으로 올린다. */
+    if (PC.isSampleOnlyState(PC.state)) {
+      const r = await pull(true, { detail: true });
+      if (r && r.status === 'empty' && dirty()) await push(true, false, false, { allowSample: true });
+      return;
+    }
     if (dirty()) { await push(true, false); }
     else { const got = await pull(true); if (!got && dirty()) await push(true, false); }
   }
@@ -426,6 +508,7 @@ window.PC = window.PC || {};
   const sync = PC.sync = {
     configured, get cfg() { return cfg; }, defaultUrl: DEFAULT_URL, stats,
     kvGet, kvPush, serverAction, packPayload, quickHash, sanitizeDoc: sanitizeDoc, baseUrl: baseUrl,
+    shouldAdoptRemote: shouldAdoptRemote,
     saveSetup(url, key, auto) {
       const u0 = String(url || '').trim() || DEFAULT_URL, k0 = String(key || '').trim();
       if (cfg.url !== u0 || cfg.key !== k0) { cfg.rev = 0; cfg.pushedAt = 0; cfg.lastHash = ''; }
@@ -435,22 +518,35 @@ window.PC = window.PC || {};
     },
     setWithImages(v) { cfg.withImages = !!v; saveCfg(); },
     test() { if (!configured()) return Promise.reject(new Error('주소와 암호를 먼저 넣어 주세요')); return PC.plat.httpPost(cfg.url, { action: 'get', key: cfg.key }).then(res => { if (!res || !res.ok) throw new Error((res && res.message) || '서버 응답 오류'); setStatus('ok'); return res; }); },
-    /* 3단계 버튼: 연결 테스트 → 자동 동기화 켜기 → (원격이 비면 올리기 / 아니면 최신 받기·올리기) */
+    /* 3단계 버튼: 연결 테스트 → 자동 동기화 켜기 → (샘플이면 먼저 받기 복원 / 아니면 최신 받기·올리기) */
     async connectAndSync() {
       if (!configured()) throw new Error('웹 앱 주소와 동기화 암호를 먼저 넣어 주세요');
       setStatus('connecting');
       const res = await this.test();
       if (!cfg.auto) { cfg.auto = true; saveCfg(); startTimer(); }
       const hadRemote = !!(res && res.data);
-      const got = await pull(true);
-      if (!got) {
-        /* 사용자가 직접 누른 3단계 버튼 — 같은 내용이어도 한 번은 올려 시트를 확실히 맞춘다(allowSame) */
-        if (dirty() || !hadRemote) await push(true, hadRemote ? false : true, true);
+      /* v2.0.3: 샘플(빈) 상태면 시트에 자료가 있는지 먼저 확인 → 있으면 무조건 복원 (샘플로 덮어쓰지 않는다) */
+      const got = await pull(true, { detail: true });
+      if (got && got.status === 'restored') {
+        PC.toast('시트에서 곡 ' + got.songs + '개 · 콘티 ' + got.contis + '개를 복원했어요', 'ok', 3400);
+        setStatus('ok');
+        return true;
       }
+      if (PC.isSampleOnlyState(PC.state)) {
+        /* 새 시트(비어 있음)일 때만 샘플을 첫 백업으로 올려 둔다 — 기존 백업은 건드리지 않는다 */
+        if (!hadRemote) await push(true, true, true, { allowSample: true });
+        setStatus('ok');
+        return true;
+      }
+      /* 사용자가 직접 누른 3단계 버튼 — 같은 내용이어도 한 번은 올려 시트를 확실히 맞춘다(allowSame) */
+      if (dirty() || !hadRemote) await push(true, hadRemote ? false : true, true);
       setStatus('ok');
       return true;
     },
-    push() { return push(false, false); }, pull() { return pull(false); }, autoTick,
+    push(quiet, force, allowSame, opts) { return push(!!quiet, !!force, !!allowSame, opts); },
+    pull(quiet, opts) { return pull(quiet, opts); },
+    autoTick,
+    isSampleOnly: function () { return PC.isSampleOnlyState(PC.state); },
     /* v1.2.0: 저장 후 3초 디바운스 — 연달아 저장해도 마지막 한 번만 조용히 올린다 */
     onLocalSave() {
       if (cfg.auto && configured()) { scheduleAuto(AUTO_DEBOUNCE_MS); }
@@ -489,14 +585,15 @@ window.PC = window.PC || {};
           '<button type="button" class="btn sm ghost" id="btnSyncTest">연결 테스트</button>' +
           '<button type="button" class="btn sm ghost" id="btnSyncPush">지금 올리기</button>' +
           '<button type="button" class="btn sm ghost" id="btnSyncPull">지금 받기</button></div>' +
+          '<button type="button" class="btn sm ghost" id="btnSyncForcePull" style="margin-top:6px;width:100%">☁️ 시트 백업으로 강제 복원</button>' +
+          '<p class="fine" style="margin:6px 0 0">새 기기에서 시트에 백업이 있으면 <b>지금 받기</b>만 눌러도 자동으로 복원돼요 — 샘플 상태는 시트의 기존 백업을 절대 덮어쓰지 않아요.</p>' +
           '<p class="m-status small muted" id="syStatus" aria-live="polite" style="margin:8px 0 0"></p>' +
         '</div>' +
         '</div>';
     },
     bind(root) {
       const sc = $('#syncCard', root); if (!sc) return;
-      const stEl = $('#syStatus', sc);
-      const say = t => { if (stEl) stEl.textContent = t; };
+      const say = t => { const el = document.getElementById('syStatus'); if (el) el.textContent = t; };
       const fields = () => ({ url: $('#syUrl', sc).value, key: $('#syKey', sc).value, auto: $('#syAuto', sc).checked });
       $('#btnCodeCopy', sc).onclick = () => { PC.plat.copy(CODE_GS); PC.toast('Code.gs(v3) 전체를 복사했어요 — Apps Script에 붙여넣고 새 버전으로 배포하세요', 'ok', 3000); };
       $('#btnAppsScript', sc).onclick = () => PC.plat.openUrl('https://script.google.com/home');
@@ -516,8 +613,52 @@ window.PC = window.PC || {};
         sync.connectAndSync().then(() => { say('연결됐어요 ✓ · 지금 동기화 완료 — 이제 저장할 때마다 조용히 자동으로 동기화해요'); PC.toast('구글 시트 동기화를 연결했어요 — 이제 자동으로 조용히 동기화해요', 'ok', 3200); })
           .catch(e => say('연결 실패: ' + (e.message || e)));
       };
-      $('#btnSyncPush', sc).onclick = () => { sync.push().then(ok => say(ok ? '올렸어요 ✓' : '올리지 못했어요')); };
-      $('#btnSyncPull', sc).onclick = () => { sync.pull().then(ok => { say(ok ? '받았어요 ✓' : '새 자료가 없어요'); if (ok) PC.render(); }); };
+      const fmtWhen = ts => { const d = new Date(Number(ts) || 0); return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + u.pad2(d.getHours()) + ':' + u.pad2(d.getMinutes()); };
+      /* v2.0.3: 수동 `지금 받기` — 샘플·오래된 로컬이면 즉시 복원, 로컬이 더 최신이면 백업 정보를 보여 주고
+         확인 뒤 강제 복원(pull(false, { force:true })), 빈 시트·다른 암호는 원인별로 안내한다 */
+      const runPull = async function () {
+        const f = fields(); sync.saveSetup(f.url, f.key, f.auto);
+        if (!configured()) { say('공용 동기화 암호를 먼저 넣어 주세요'); PC.toast('공용 동기화 암호를 먼저 넣어 주세요', 'err', 3000); return; }
+        say('시트에서 받는 중…');
+        const r = await sync.pull(false, { detail: true });
+        if (r.status === 'restored') { PC.render(); say('시트에서 곡 ' + r.songs + '개 · 콘티 ' + r.contis + '개' + (r.forced ? '를 되돌려 복원했어요 ✓' : '를 복원했어요 ✓')); return; }
+        if (r.status === 'no-key') { say('공용 동기화 암호를 먼저 넣어 주세요'); PC.toast('공용 동기화 암호를 먼저 넣어 주세요', 'err', 3000); return; }
+        if (r.status === 'empty') { say('시트에 이 키의 자료가 없어요'); PC.toast('시트에 이 키의 자료가 없어요 — 암호를 확인해 주세요', 'err', 3200); return; }
+        if (r.status === 'decrypt-fail') { say('암호가 달라 복호화할 수 없어요'); PC.toast('암호가 달라 복호화할 수 없어요', 'err', 3200); return; }
+        if (r.status === 'error') { say('내려받지 못했어요: ' + r.message); PC.toast('내려받지 못했어요: ' + r.message, 'err', 3200); return; }
+        if (r.status === 'newer-local') {
+          say('이 기기의 자료가 시트 백업보다 최신이에요 — 시트 백업: ' + fmtWhen(r.updatedAt) + ' · 곡 ' + r.songs + '개 · 콘티 ' + r.contis + '개');
+          autoHold++;
+          let ok = false;
+          try {
+            ok = await PC.confirm('☁️ 시트 백업으로 되돌려 복원할까요?',
+              '시트 백업: ' + fmtWhen(r.updatedAt) + ' · 곡 ' + r.songs + '개 · 콘티 ' + r.contis + '개\n\n' +
+              '이 기기의 자료가 시트 백업보다 최신이에요 (이 기기: 곡 ' + (PC.state.songs || []).length + '개 · 콘티 ' + (PC.state.contis || []).length + '개).\n' +
+              '복원하면 이 기기의 자료가 시트 백업 내용으로 바뀌어요.',
+              '시트 백업으로 복원');
+          } finally { autoHold = Math.max(0, autoHold - 1); }
+          if (!ok) { say('취소했어요 — 이 기기의 자료를 그대로 둬요'); return; }
+          say('시트 백업으로 되돌리는 중…');
+          const r2 = await sync.pull(false, { detail: true, force: true });
+          if (r2.status === 'restored') { PC.render(); say('시트 백업으로 되돌려 복원했어요 ✓ — 곡 ' + r2.songs + '개 · 콘티 ' + r2.contis + '개'); }
+          else if (r2.status === 'error') say('복원하지 못했어요: ' + r2.message);
+          else say('복원하지 못했어요');
+          return;
+        }
+        say('받은 자료가 없어요');
+      };
+      $('#btnSyncPush', sc).onclick = () => {
+        const f = fields(); sync.saveSetup(f.url, f.key, f.auto);
+        if (!configured()) { say('공용 동기화 암호를 먼저 넣어 주세요'); PC.toast('공용 동기화 암호를 먼저 넣어 주세요', 'err', 3000); return; }
+        say('시트에 올리는 중…');
+        sync.push().then(r => {
+          if (r === 'restored') say('시트의 기존 백업을 먼저 복원했어요 (샘플로 덮어쓰지 않음)');
+          else if (r === 'skip') say('이미 최신 자료예요 (다시 올리지 않았어요)');
+          else say(r ? '올렸어요 ✓' : '올리지 못했어요');
+        });
+      };
+      $('#btnSyncPull', sc).onclick = () => { runPull(); };
+      const fp = $('#btnSyncForcePull', sc); if (fp) fp.onclick = () => { runPull(); };
       setStatus(configured() ? (status === 'idle' ? 'ok' : status) : 'idle');
     },
     codeGs: CODE_GS
