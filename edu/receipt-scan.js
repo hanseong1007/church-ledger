@@ -1,4 +1,4 @@
-/*! ChurchReceiptScan v1.0.0 — 덕신교회 「🧾 영수증 촬영 → 서식 자동 채우기」 공용 모듈
+/*! ChurchReceiptScan v1.4.0 — 덕신교회 「🧾 영수증 촬영 → 서식 자동 채우기」 공용 모듈
  *  금전출납부(/church-ledger/) · 부서업무 회계(/church-ledger/edu/) 두 앱이 같은 파일을 쓴다.
  *
  *  ▸ APK 안(네이티브 Google ML Kit)
@@ -24,11 +24,20 @@
  *          를 정의하면 자동으로 연결됩니다. 저장/수정/삭제는 이 기기에 먼저 반영되고 뒤에서 조용히 올라가며,
  *          보관함을 열 때·주기적으로·장부 동기화(sync_all/doc_pull)에 곁들여 바뀐 것만 내려받습니다.
  *          같은 id 는 updatedAt 이 큰 쪽이 이기고, 삭제는 deletedAt tombstone 으로 남아 되살아나지 않습니다.
+ *
+ *  ▸ 🧾 영수증 확인 팝업 (v1.4.0 · 2026-12-25)
+ *      장부(금전출납부·부서업무 회계)에서 첨부한 영수증 사진/썸네일을 누르면 ReceiptScan.openReceiptViewer(opts) 가
+ *      보관함의 내역서(사진·품목·합계·작성자·동기화 상태)를 팝업으로 보여줍니다.
+ *      · 명시적 연결(archiveId 또는 이 기기의 entryId↔archiveId 지도)을 먼저 찾고,
+ *        없으면 같은 날짜·같은 금액의 보관함 내역서를 적요(상호명)·앱·최신 수정 순으로 고릅니다(여러 건이면 전환 가능).
+ *      · 보관함에 연결된 내역서가 없으면 사진만 크게 보는 팝업 + “보관함에 연결된 내역서가 없어요.” 안내.
+ *      · 사진을 누르면 전체 화면 확대·이동(핀치/휠/버튼/두 번 탭) 라이트박스가 열립니다.
+ *      · [내역서 수정] 은 보관함의 해당 내역서 편집 화면으로, [인쇄] 는 A4 영수증 내역서 인쇄로 이어집니다.
  */
 (function (global) {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var SCRIPT_BASE = (function () {
     try {
       var s = document.currentScript;
@@ -849,7 +858,52 @@
     '.rcs-arc-sync.off{background:#f1f3f2;color:#6a7f75}' +
     '.rcs-arc-sync.err{background:#fde9e6;color:#b23a32}' +
     '.rcs-foot .rcs-frow.det{justify-content:space-between}' +
-    '.rcs-foot .rcs-frow.det .rcs-btn{flex:0 1 auto;font-size:12.5px;padding:0 9px;height:44px;white-space:nowrap}';
+    '.rcs-foot .rcs-frow.det .rcs-btn{flex:0 1 auto;font-size:12.5px;padding:0 9px;height:44px;white-space:nowrap}' +
+    /* 🧾 영수증 확인 팝업 (v1.4.0) */
+    '.rcs-cue{display:inline-flex;align-items:center;gap:3px;margin-top:6px;font-size:11px;font-weight:800;color:ACCENT;background:#f1f7f4;border:1px solid #d7e5de;border-radius:999px;padding:3px 9px;line-height:1.3;cursor:zoom-in;white-space:nowrap}' +
+    '.rcs-pv-sheet{max-width:560px}' +
+    '.rcs-pv-photo{display:block;position:relative;width:100%;border:0;padding:0;margin:0;border-radius:14px;overflow:hidden;background:#0f1a15;cursor:zoom-in;font-family:inherit;text-align:left}' +
+    '.rcs-pv-photo img{display:block;width:100%;max-height:300px;object-fit:contain;background:#0f1a15}' +
+    '.rcs-pv-photo:active img{opacity:.86}' +
+    '.rcs-pv-zoom{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;background:rgba(9,20,15,.8);color:#fff;font-size:11.5px;font-weight:800;border-radius:999px;padding:5px 10px;line-height:1.2;pointer-events:none}' +
+    '.rcs-pv-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 7px}' +
+    '.rcs-pv-link{font-size:11px;font-weight:700;color:#5d7168;text-align:right}' +
+    '.rcs-pv-alts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:11.5px;color:#5d7168;font-weight:700}' +
+    '.rcs-pv-alt{border:1.5px solid #cfdad4;background:#fff;border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:800;color:#39504a;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit}' +
+    '.rcs-pv-alt.on{background:ACCENT;border-color:ACCENT;color:#fff}' +
+    '.rcs-pv-tiles{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0 0}' +
+    '.rcs-pv-tile{background:#f6f9f7;border:1px solid #e1ebe5;border-radius:11px;padding:7px 9px;min-width:0}' +
+    '.rcs-pv-tile span{display:block;font-size:10.5px;font-weight:800;color:#6a7f75;letter-spacing:.2px}' +
+    '.rcs-pv-tile b{display:block;font-size:13px;color:#1b2a24;margin-top:1px;word-break:break-word;line-height:1.35}' +
+    '.rcs-pv-tile.total{background:#f1f8f4;border-color:#cfe3d8}' +
+    '.rcs-pv-tile.total b{font-size:17px;font-weight:900;color:ACCENT}' +
+    '.rcs-pv-tile.wide{grid-column:1 / -1}' +
+    '.rcs-pv-itbox{margin:11px 0 0;background:#f7faf8;border:1px solid #e0e9e4;border-radius:12px;padding:9px 10px 6px}' +
+    '.rcs-pv-ithead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 6px;font-size:12.5px;font-weight:800;color:#39504a}' +
+    '.rcs-pv-ithead small{font-weight:700;font-size:10.5px;color:#7a8f85}' +
+    '.rcs-pv-tbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}' +
+    '.rcs-pv-tbl th{font-size:10.5px;font-weight:800;color:#6a7f75;text-align:right;padding:0 3px 5px;border-bottom:1px solid #dfe9e4}' +
+    '.rcs-pv-tbl th:first-child{text-align:left;width:auto}' +
+    '.rcs-pv-tbl th:nth-child(2){width:34px}.rcs-pv-tbl th:nth-child(3){width:66px}.rcs-pv-tbl th:nth-child(4){width:76px}' +
+    '.rcs-pv-tbl td{padding:6px 3px;border-top:1px dashed #e1ebe5;vertical-align:top;color:#1b2a24;word-break:break-word}' +
+    '.rcs-pv-tbl td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}' +
+    '.rcs-pv-tbl td.c{text-align:center;font-variant-numeric:tabular-nums}' +
+    '.rcs-pv-tbl td.nm{font-weight:700}' +
+    '.rcs-pv-tbl tr:first-child td{border-top:0}' +
+    '.rcs-pv-tbl tfoot td{border-top:1.5px solid #dfe9e4;font-weight:900;padding-top:8px;font-size:13px}' +
+    '.rcs-pv-tbl tfoot td.r{color:ACCENT}' +
+    '.rcs-pv-note{margin:11px 0 0;padding:11px 12px;background:#f6f9f7;border:1px dashed #cfded7;border-radius:12px;text-align:center;font-size:12.5px;color:#4f645b;line-height:1.55}' +
+    '.rcs-pv-note b{display:block;color:#1b2a24;font-size:13.5px;margin-bottom:2px}' +
+    '.rcs-pv-meta{margin:9px 2px 0;font-size:11.5px;color:#5d7168;line-height:1.5;text-align:center}' +
+    '.rcs-lb{position:fixed;inset:0;z-index:4450;background:rgba(4,10,7,.97);display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top,0px)) 8px calc(10px + env(safe-area-inset-bottom,0px));box-sizing:border-box;font-family:inherit}' +
+    '.rcs-lb-bar{display:flex;align-items:center;gap:8px;color:#fff;padding:2px 4px 8px;flex:0 0 auto}' +
+    '.rcs-lb-bar b{font-size:12.5px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.rcs-lb-x{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:10px;height:36px;padding:0 12px;font-size:12.5px;font-weight:800;cursor:pointer;flex:0 0 auto}' +
+    '.rcs-lb-stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#000}' +
+    '.rcs-lb-stage img{max-width:100%;max-height:100%;user-select:none;-webkit-user-select:none;touch-action:none;will-change:transform;transform-origin:center center;display:block}' +
+    '.rcs-lb-tools{display:flex;gap:6px;justify-content:center;padding:9px 0 0;flex:0 0 auto}' +
+    '.rcs-lb-tools button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;height:36px;padding:0 13px;font-size:12.5px;font-weight:800;cursor:pointer}' +
+    '.rcs-lb-hint{text-align:center;color:rgba(255,255,255,.68);font-size:11px;padding:7px 0 0;line-height:1.4;flex:0 0 auto}';
 
   function injectStyle(accent) {
     if (accent) ACCENT = accent;
@@ -1472,6 +1526,7 @@
       var out = collectValues(true);
       if (!out) return;
       var rec = recordFromValues(out, app, 'applied');
+      out.archiveId = rec.id;   /* v1.4.0 — 장부 저장 시 보관함 내역서와 바로 연결할 수 있게 */
       archivePut(rec).then(function () { refreshBadges(); archiveSyncSoon(); rcsToast('📚 보관함에 저장했습니다 (입력 반영됨)'); }).catch(function () {});
       doClose(false);
       cb(out);
@@ -2442,7 +2497,7 @@
     }
     var app = opts.app || 'generic';
     var cats = normCatList(opts.categories).map(function (c) { return c.value; });
-    var st = { all: [], q: '', month: '', status: '', view: 'list', cur: null, dItems: [], dTotalManual: false };
+    var st = { all: [], q: '', month: '', status: '', view: 'list', cur: null, dItems: [], dTotalManual: false, openId: String(opts.openId || '') };
 
     var root = document.createElement('div');
     root.className = 'rcs-mask';
@@ -2509,6 +2564,12 @@
         setCachedCount(st.all.length);
         updateBadgesDom(st.all.length);
         renderList();
+        /* v1.4.0 — 영수증 확인 팝업의 [내역서 수정] 으로 열면 그 내역서 편집 화면을 바로 보여줍니다 */
+        if (st.openId) {
+          var wantId = st.openId; st.openId = '';
+          var wantRec = findById(wantId);
+          if (wantRec) openDetail(wantRec);
+        }
         /* 보관함을 열 때 원격에 바뀐 것이 있으면 받아옵니다 (조용히·뒤에서) */
         if (SYNC.cfg && archiveLoggedIn()) archiveSyncTick('open');
       }).catch(function (e) {
@@ -2898,6 +2959,414 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════
+     13.7 🧾 영수증 확인 팝업 · 크게 보기 라이트박스 (v1.4.0 · 2026-12-25)
+     ══════════════════════════════════════════════════════════════════ */
+  var LINK_KEY = 'deoksin_receipt_entry_links_v1';
+  var ESC_STACK = [];
+  function pushEsc(fn) { ESC_STACK.push(fn); }
+  function popEsc(fn) {
+    for (var i = ESC_STACK.length - 1; i >= 0; i--) { if (ESC_STACK[i] === fn) { ESC_STACK.splice(i, 1); break; } }
+  }
+  try {
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !ESC_STACK.length) return;
+      e.stopPropagation(); e.preventDefault();
+      var top = ESC_STACK[ESC_STACK.length - 1];
+      if (typeof top === 'function') top();
+    }, true);
+  } catch (e0) {}
+
+  /* 장부 기록 id ↔ 보관함 내역서 id (이 기기 지도 · 서버 스키마를 건드리지 않는 선택 필드) */
+  function archiveLinkMap() {
+    try { var m = JSON.parse(global.localStorage.getItem(LINK_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; }
+  }
+  function archiveLinkKey(app, entryId) { return String(app || 'root') + ':' + String(entryId || ''); }
+  function archiveLinkGet(app, entryId) {
+    if (!entryId) return '';
+    var m = archiveLinkMap();
+    return String(m[archiveLinkKey(app, entryId)] || '');
+  }
+  function archiveLinkSet(app, entryId, archiveId) {
+    if (!entryId) return;
+    var m = archiveLinkMap();
+    var k = archiveLinkKey(app, entryId);
+    if (archiveId) m[k] = String(archiveId); else delete m[k];
+    var keys = Object.keys(m);
+    if (keys.length > 600) { for (var i = 0; i < keys.length - 500; i++) delete m[keys[i]]; }
+    try { global.localStorage.setItem(LINK_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  function archiveLinkRemove(app, entryId) { archiveLinkSet(app, entryId, null); }
+
+  function normMatchTxt(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, '').replace(/[·,.\/\-()\[\]（）]/g, '').toLowerCase();
+  }
+  function memoTokenHit(merchant, memoN) {
+    if (!merchant || !memoN) return 0;
+    var toks = String(merchant).split(/[\s·,.\/\-()\[\]（）]+/);
+    var hit = 0, seen = {};
+    for (var i = 0; i < toks.length; i++) {
+      var t = normMatchTxt(toks[i]);
+      if (t.length < 2 || seen[t]) continue;
+      seen[t] = 1;
+      if (memoN.indexOf(t) >= 0) hit++;
+    }
+    return hit;
+  }
+  /**
+   * 장부 기록과 보관함 내역서를 잇는 후보 목록 (첫 번째가 대표).
+   * q: { archiveId, entryId, app, date, amount, memo }
+   *   1) 명시적 archiveId / 이 기기의 entryId↔archiveId 지도
+   *   2) 같은 날짜 + 같은 금액 → 적요(상호명) 토큰 일치 · 같은 앱 · 최근 수정 순
+   */
+  function matchArchiveList(all, q) {
+    q = q || {};
+    var live = [];
+    for (var i = 0; i < (all || []).length; i++) { var it = all[i]; if (it && !it.deletedAt && !it._del) live.push(it); }
+    var byId = {};
+    for (var j = 0; j < live.length; j++) byId[live[j].id] = live[j];
+    var explicit = null;
+    var qid = q.archiveId || (q.entryId ? archiveLinkGet(q.app, q.entryId) : '');
+    if (qid && byId[qid]) explicit = byId[qid];
+    var d = String(q.date || '').slice(0, 10);
+    var amt = Math.abs(Math.round(Number(q.amount) || 0));
+    var memoN = normMatchTxt(q.memo || '');
+    var cands = [];
+    if (d && amt) {
+      for (var k = 0; k < live.length; k++) {
+        var r = live[k];
+        if (String(r.date || '').slice(0, 10) !== d) continue;
+        if (Math.abs(Math.round(Number(r.amount) || 0)) !== amt) continue;
+        cands.push(r);
+      }
+    }
+    function sc(r) {
+      var sameApp = (q.app && r.app === q.app) ? 1 : 0;
+      return memoTokenHit(r.merchant || '', memoN) * 10 + sameApp * 3;
+    }
+    cands.sort(function (a, b) { return (sc(b) - sc(a)) || ((Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)); });
+    var out = [];
+    if (explicit) out.push(explicit);
+    for (var n = 0; n < cands.length; n++) { if (!explicit || cands[n].id !== explicit.id) out.push(cands[n]); }
+    return out;
+  }
+  function fmtDateDot(d) {
+    var p = String(d || '').split('-');
+    if (p.length < 3) return String(d || '-');
+    return p[0] + '. ' + Number(p[1]) + '. ' + Number(p[2]) + '.';
+  }
+  function authorTextOf(r) {
+    var c = String((r && r.createdBy) || '').trim(), u = String((r && r.updatedBy) || '').trim();
+    if (!c && !u) return '알 수 없음';
+    if (c && u && u !== c) return c + ' (수정 ' + u + ')';
+    return c || u;
+  }
+  function viewerSyncText() {
+    var t = '';
+    try { t = archiveSyncStatusText(); } catch (e) {}
+    return t || '이 기기에 저장';
+  }
+
+  /**
+   * 🧾 영수증 확인 팝업 — 장부에 첨부된 영수증 사진을 누르면 보관함 내역서와 함께 보여줍니다.
+   * opts: { app, entryId, archiveId, date, amount, memo, category, method, image, accent, categories,
+   *         allowItemsMode, onEdit, onOpenArchive, onLoad }
+   */
+  function openReceiptViewer(opts) {
+    opts = opts || {};
+    injectStyle(opts.accent);
+    archiveAutoConfigure();
+    var app = opts.app || 'generic';
+    var root = document.createElement('div');
+    root.className = 'rcs-mask top';
+    root.id = 'rcs-pv';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', '영수증 확인');
+    root.innerHTML = '<div class="rcs-sheet rcs-pv-sheet">' +
+      '<div class="rcs-head"><b data-pv="title">🧾 영수증 확인</b><span class="rcs-arc-sync" data-arc="sync" style="display:none"></span><button type="button" class="rcs-x" data-pv="close">닫기</button></div>' +
+      '<div class="rcs-body" data-pv="body"></div>' +
+      '<div class="rcs-foot col" data-pv="foot"></div>' +
+      '</div>';
+    var prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.body.appendChild(root);
+    var body = root.querySelector('[data-pv="body"]');
+    var foot = root.querySelector('[data-pv="foot"]');
+    var titleEl = root.querySelector('[data-pv="title"]');
+    var st = { matches: [], idx: 0, closed: false, rec: null, imgSrc: '' };
+
+    function escFn() { close(); }
+    function close() {
+      if (st.closed) return;
+      st.closed = true;
+      popEsc(escFn);
+      if (root.parentNode) root.parentNode.removeChild(root);
+      document.body.style.overflow = prevOverflow || '';
+    }
+    function photoHtml(src) {
+      return '<button type="button" class="rcs-pv-photo" data-pv="zoom" aria-label="영수증 사진 크게 보기">' +
+        '<img src="' + src + '" alt="영수증 사진">' +
+        '<span class="rcs-pv-zoom">🔍 눌러서 크게 보기</span></button>';
+    }
+    function explicitIdNow() {
+      var qid = opts.archiveId || (opts.entryId ? archiveLinkGet(app, opts.entryId) : '');
+      if (!qid) return '';
+      for (var i = 0; i < st.matches.length; i++) if (st.matches[i].id === qid) return qid;
+      return '';
+    }
+    function paint() {
+      var rec = st.matches[st.idx] || null;
+      st.rec = rec;
+      var imgSrc = (rec && rec.image && rec.image.dataUrl) || opts.image || '';
+      st.imgSrc = imgSrc;
+      if (!rec) {
+        titleEl.textContent = '🧾 영수증 사진';
+        var h0 = '';
+        if (imgSrc) h0 += photoHtml(imgSrc);
+        else h0 += '<div class="rcs-arc-empty" style="padding:16px">📷 첨부된 영수증 사진이 없습니다</div>';
+        h0 += '<div class="rcs-pv-note"><b>보관함에 연결된 내역서가 없어요.</b>사진만 첨부된 기록입니다. 사진을 눌러 크게 확대해 볼 수 있어요.</div>';
+        var meta = [];
+        if (opts.date) meta.push('거래일 ' + escHtml(fmtDateDot(opts.date)));
+        if (Number(opts.amount)) meta.push((fmtWon(Math.abs(Number(opts.amount))) || '0') + '원');
+        if (opts.category) meta.push(escHtml(opts.category));
+        if (opts.memo) meta.push(escHtml(String(opts.memo).slice(0, 40)));
+        if (meta.length) h0 += '<div class="rcs-pv-meta">장부 기록 · ' + meta.join(' · ') + '</div>';
+        body.innerHTML = h0;
+        foot.innerHTML = '<div class="rcs-frow">' +
+          '<button type="button" class="rcs-btn" data-pv="archive">📚 보관함 열기</button>' +
+          '<button type="button" class="rcs-btn primary" data-pv="close">닫기</button></div>';
+        return;
+      }
+      titleEl.textContent = '🧾 영수증 확인';
+      var sc = rec.status === 'applied' ? 'applied' : 'draft';
+      var items = normItemsArr(rec.items || []);
+      var sum = 0;
+      for (var i = 0; i < items.length; i++) sum += Number(items[i].amount) || 0;
+      var exId = explicitIdNow();
+      var h = '';
+      h += '<div class="rcs-pv-top"><span class="rcs-arc-st ' + sc + '">' + (STATUS_LABEL[sc] || '') + '</span>' +
+           '<span class="rcs-pv-link">' + (exId && exId === rec.id ? '🔗 연결된 보관함 내역서' : '같은 날짜·금액의 보관함 내역서') + '</span></div>';
+      if (st.matches.length > 1) {
+        h += '<div class="rcs-pv-alts"><span>같은 날짜·금액 내역서 ' + st.matches.length + '건</span>';
+        for (var a = 0; a < st.matches.length; a++) {
+          var mr = st.matches[a];
+          h += '<button type="button" class="rcs-pv-alt' + (a === st.idx ? ' on' : '') + '" data-pv="alt" data-i="' + a + '">' + escHtml(mr.merchant || '(상호 없음)') + '</button>';
+        }
+        h += '</div>';
+      }
+      if (imgSrc) h += photoHtml(imgSrc);
+      else h += '<div class="rcs-arc-empty" style="padding:14px">📷 첨부된 영수증 사진이 없습니다</div>';
+      h += '<div class="rcs-pv-tiles">' +
+        '<div class="rcs-pv-tile"><span>거래일</span><b>' + escHtml(fmtDateDot(rec.date)) + '</b></div>' +
+        '<div class="rcs-pv-tile total"><span>총합계</span><b>' + (fmtWon(rec.amount) || '0') + '원</b></div>' +
+        '<div class="rcs-pv-tile wide"><span>매장 (상호명)</span><b>' + escHtml(rec.merchant || '(상호 없음)') + '</b></div>' +
+        '<div class="rcs-pv-tile"><span>결제수단</span><b>' + escHtml(rec.method || '-') + '</b></div>' +
+        '<div class="rcs-pv-tile"><span>항목</span><b>' + escHtml(rec.category || '-') + '</b></div>' +
+        '<div class="rcs-pv-tile"><span>작성자</span><b>' + escHtml(authorTextOf(rec)) + '</b></div>' +
+        '<div class="rcs-pv-tile"><span>동기화 상태</span><b>' + escHtml(viewerSyncText()) + '</b></div>' +
+        '</div>';
+      h += '<div class="rcs-pv-itbox"><div class="rcs-pv-ithead"><span>🧾 품목 내역 ' + items.length + '개</span><small>수량 × 단가 → 합계</small></div>';
+      if (items.length) {
+        h += '<table class="rcs-pv-tbl"><thead><tr><th>품목명</th><th>수량</th><th>단가</th><th>합계</th></tr></thead><tbody>';
+        for (var t = 0; t < items.length; t++) {
+          var it = items[t];
+          h += '<tr><td class="nm">' + escHtml(it.name || '') + '</td><td class="c">' + (Number(it.qty) || 1) + '</td>' +
+               '<td class="r">' + (fmtWon(it.unitPrice) || '0') + '</td><td class="r">' + (fmtWon(it.amount) || '0') + '</td></tr>';
+        }
+        h += '</tbody><tfoot><tr><td colspan="3">품목 합계</td><td class="r">' + (fmtWon(sum) || '0') + '원</td></tr></tfoot></table>';
+      } else {
+        h += '<div class="rcs-empty" style="border-top:0">품목 내역이 저장되어 있지 않아요.</div>';
+      }
+      h += '</div>';
+      h += '<div class="rcs-pv-meta">보관함 저장 ' + escHtml(fmtDateTime(rec.savedAt)) +
+           (rec.updatedAt && rec.updatedAt !== rec.savedAt ? ' · 고친 때 ' + escHtml(fmtDateTime(rec.updatedAt)) : '') + '</div>';
+      body.innerHTML = h;
+      foot.innerHTML = '<div class="rcs-frow">' +
+        '<button type="button" class="rcs-btn" data-pv="edit">✏️ 내역서 수정</button>' +
+        '<button type="button" class="rcs-btn" data-pv="print">🖨️ 인쇄</button></div>' +
+        '<button type="button" class="rcs-btn primary" data-pv="close">닫기</button>';
+    }
+    function editFromViewer(rec) {
+      close();
+      var o = { app: app, categories: opts.categories || [], accent: opts.accent, openId: rec.id, allowItemsMode: !!opts.allowItemsMode };
+      if (typeof opts.onEdit === 'function') { try { opts.onEdit(rec, o); return; } catch (e) {} }
+      openArchive(o, opts.onLoad);
+    }
+    function openArchiveFromViewer() {
+      close();
+      if (typeof opts.onOpenArchive === 'function') { try { opts.onOpenArchive(); return; } catch (e) {} }
+      openArchive({ app: app, categories: opts.categories || [], accent: opts.accent, allowItemsMode: !!opts.allowItemsMode }, opts.onLoad);
+    }
+    root.addEventListener('click', function (e) {
+      if (e.target === root) { close(); return; }
+      var t = e.target && e.target.closest ? e.target.closest('[data-pv]') : null;
+      if (!t) return;
+      var a = t.getAttribute('data-pv');
+      if (a === 'close') { close(); return; }
+      if (a === 'zoom') {
+        openLightbox(st.imgSrc, st.rec ? ((st.rec.merchant || '영수증') + ' · ' + fmtDateDot(st.rec.date)) : (opts.date ? fmtDateDot(opts.date) + ' 영수증 사진' : '영수증 사진'));
+        return;
+      }
+      if (a === 'alt') { st.idx = Number(t.getAttribute('data-i')) || 0; paint(); try { root.querySelector('.rcs-sheet').scrollTop = 0; } catch (e2) {} return; }
+      if (a === 'edit' && st.rec) { editFromViewer(st.rec); return; }
+      if (a === 'print' && st.rec) { printArchiveRecord(st.rec); return; }
+      if (a === 'archive') { openArchiveFromViewer(); return; }
+    });
+
+    pushEsc(escFn);
+    body.innerHTML = '<div class="rcs-arc-empty"><div class="rcs-spin" style="margin:0 auto 10px;border-color:rgba(20,60,45,.18);border-top-color:' + ACCENT + '"></div>영수증을 확인하는 중…</div>';
+    foot.innerHTML = '<button type="button" class="rcs-btn primary" data-pv="close">닫기</button>';
+    archiveAll().then(function (list) {
+      if (st.closed) return;
+      st.matches = matchArchiveList(list, { archiveId: opts.archiveId, entryId: opts.entryId, app: app, date: opts.date, amount: opts.amount, memo: opts.memo });
+      st.idx = 0;
+      paint();
+      try { archiveUpdateSyncUi(); } catch (e3) {}
+      /* 다른 기기·담당자가 바꾼 내역서가 있으면 조용히 받아 둡니다 */
+      if (SYNC.cfg && archiveLoggedIn()) archiveSyncTick('viewer');
+    }).catch(function () {
+      if (st.closed) return;
+      st.matches = []; st.idx = 0; paint();
+    });
+  }
+
+  /** 영수증 사진 전체 화면 크게 보기 — 핀치·휠·버튼 확대, 끌어서 이동, 두 번 탭 원래 크기. */
+  function openLightbox(src, caption) {
+    if (!src) return;
+    injectStyle();
+    var lb = document.createElement('div');
+    lb.className = 'rcs-lb';
+    lb.id = 'rcs-lightbox';
+    lb.setAttribute('role', 'dialog');
+    lb.setAttribute('aria-modal', 'true');
+    lb.setAttribute('aria-label', '영수증 사진 크게 보기');
+    lb.innerHTML = '<div class="rcs-lb-bar"><b>' + escHtml(caption || '영수증 사진') + '</b><button type="button" class="rcs-lb-x" data-lb="close">닫기</button></div>' +
+      '<div class="rcs-lb-stage" data-lb="stage"><img data-lb="img" src="' + src + '" alt="영수증 사진 크게 보기" draggable="false"></div>' +
+      '<div class="rcs-lb-tools"><button type="button" data-lb="out">− 축소</button><button type="button" data-lb="in">＋ 확대</button><button type="button" data-lb="reset">100%</button></div>' +
+      '<div class="rcs-lb-hint">두 손가락·휠·버튼으로 확대 · 끌어서 이동 · 두 번 탭 원래 크기</div>';
+    document.body.appendChild(lb);
+    var stage = lb.querySelector('[data-lb="stage"]');
+    var img = lb.querySelector('[data-lb="img"]');
+    var sc = 1, tx = 0, ty = 0, MIN = 1, MAX = 6;
+    var pointers = {}, startDist = 1, startSc = 1, startMid = null, startTx = 0, startTy = 0;
+    var downPos = null, downTime = 0, moved = false, downOnImg = false, lastTap = 0, closed = false;
+    function clamp() {
+      var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+      var iw = img.clientWidth || sw, ih = img.clientHeight || sh;
+      var mx = Math.max(0, (iw * sc - sw) / 2);
+      var my = Math.max(0, (ih * sc - sh) / 2);
+      tx = Math.max(-mx, Math.min(mx, tx));
+      ty = Math.max(-my, Math.min(my, ty));
+    }
+    function apply() {
+      clamp();
+      img.style.transform = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px) scale(' + sc.toFixed(3) + ')';
+    }
+    function setScale(ns, cx, cy) {
+      ns = Math.max(MIN, Math.min(MAX, ns));
+      var k = ns / sc;
+      tx = tx * k + (cx || 0) * (1 - k);
+      ty = ty * k + (cy || 0) * (1 - k);
+      sc = ns;
+      if (sc <= 1.001) { sc = 1; tx = 0; ty = 0; }
+      apply();
+    }
+    function close() {
+      if (closed) return;
+      closed = true;
+      popEsc(escFn);
+      if (lb.parentNode) lb.parentNode.removeChild(lb);
+    }
+    function escFn() { close(); }
+    pushEsc(escFn);
+    lb.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-lb]') : null;
+      if (!t) return;
+      var a = t.getAttribute('data-lb');
+      if (a === 'close') close();
+      else if (a === 'in') setScale(sc * 1.4, 0, 0);
+      else if (a === 'out') setScale(sc / 1.4, 0, 0);
+      else if (a === 'reset') { sc = 1; tx = 0; ty = 0; apply(); }
+    });
+    stage.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var r = stage.getBoundingClientRect();
+      var cx = e.clientX - (r.left + r.width / 2), cy = e.clientY - (r.top + r.height / 2);
+      setScale(sc * (e.deltaY < 0 ? 1.2 : 1 / 1.2), cx, cy);
+    }, { passive: false });
+    stage.addEventListener('pointerdown', function (e) {
+      try { stage.setPointerCapture(e.pointerId); } catch (er) {}
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) {
+        downPos = { x: e.clientX, y: e.clientY }; downTime = Date.now(); moved = false;
+        downOnImg = (e.target === img);
+        startTx = tx; startTy = ty;
+      } else if (ids.length === 2) {
+        var p1 = pointers[ids[0]], p2 = pointers[ids[1]];
+        startDist = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
+        startSc = sc; startTx = tx; startTy = ty;
+        startMid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        moved = true;
+      }
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) {
+        if (!downPos) return;
+        var dx = e.clientX - downPos.x, dy = e.clientY - downPos.y;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+        if (sc > 1.001 && moved) { tx = startTx + dx; ty = startTy + dy; apply(); }
+      } else if (ids.length >= 2 && startMid) {
+        var p1 = pointers[ids[0]], p2 = pointers[ids[1]];
+        var d = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
+        var mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        var ns = Math.max(MIN, Math.min(MAX, startSc * d / startDist));
+        sc = ns;
+        if (sc <= 1.001) { sc = 1; tx = 0; ty = 0; }
+        else { tx = startTx + (mid.x - startMid.x); ty = startTy + (mid.y - startMid.y); }
+        apply();
+      }
+    });
+    function endPointer(e) {
+      if (!pointers[e.pointerId]) return;
+      var n = Object.keys(pointers).length;
+      delete pointers[e.pointerId];
+      try { stage.releasePointerCapture(e.pointerId); } catch (er) {}
+      if (n === 1 && e.type !== 'pointercancel') {
+        var dt = Date.now() - downTime;
+        if (!moved && dt < 350) {
+          if (downOnImg) {
+            var now = Date.now();
+            if (now - lastTap < 340) {
+              var r = stage.getBoundingClientRect();
+              var cx = e.clientX - (r.left + r.width / 2), cy = e.clientY - (r.top + r.height / 2);
+              if (sc > 1.05) { sc = 1; tx = 0; ty = 0; apply(); }
+              else setScale(2.6, cx, cy);
+              lastTap = 0;
+            } else lastTap = now;
+          } else if (sc <= 1.001) {
+            close();
+          }
+        }
+      }
+      if (Object.keys(pointers).length === 1) {
+        var rest = pointers[Object.keys(pointers)[0]];
+        downPos = { x: rest.x, y: rest.y }; startTx = tx; startTy = ty; downTime = Date.now(); moved = true;
+      } else {
+        downPos = null;
+      }
+    }
+    stage.addEventListener('pointerup', endPointer);
+    stage.addEventListener('pointercancel', endPointer);
+    img.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    img.addEventListener('load', function () { apply(); });
+    if (img.complete) apply();
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
      14. 공개 API
      ══════════════════════════════════════════════════════════════════ */
 
@@ -2919,6 +3388,13 @@
     version: VERSION,
     scan: scan,
     openArchive: openArchive,
+    /* 🧾 영수증 확인 팝업 · 장부↔보관함 연결 (v1.4.0) */
+    openReceiptViewer: openReceiptViewer,
+    openLightbox: openLightbox,
+    archiveLinkSet: archiveLinkSet,
+    archiveLinkGet: archiveLinkGet,
+    archiveLinkRemove: archiveLinkRemove,
+    matchArchiveList: matchArchiveList,
     archiveList: archiveAll,
     archiveCount: refreshBadges,
     cachedCount: cachedCount,
@@ -2957,6 +3433,8 @@
       parseDateText: parseDateText,
       buildArchivePrintHtml: buildArchivePrintHtml,
       recordFromValues: recordFromValues,
+      matchArchiveList: matchArchiveList,
+      memoTokenHit: memoTokenHit,
       splitChunks: archiveSplitChunks,
       sanitizeRecord: archiveSanitizeRecord,
       groupRows: groupArcRows,

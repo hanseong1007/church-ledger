@@ -348,7 +348,8 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 
 /* ---------- 회계 ---------- */
 .led-item .tx { cursor: pointer; }
-.receipt-thumb { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; border: 1px solid var(--line2); }
+.receipt-thumb { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; border: 1px solid var(--line2); cursor: zoom-in; transition: transform .12s; }
+.receipt-thumb:active { transform: scale(.97); }
 
 /* 회계 대량 입력 (2026-12-06) */
 .lgb-rows { display: flex; flex-direction: column; gap: 10px; }

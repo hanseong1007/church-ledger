@@ -1,7 +1,7 @@
 /* 덕신교회 부서업무 서비스워커
  * /edu/ 화면 파일만 캐시합니다. 구글 시트 동기화(script.google.com)는 손대지 않습니다.
  */
-const VERSION = 'deoksin-edu-v5.0.27';
+const VERSION = 'deoksin-edu-v5.0.28';
 const SHELL = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const SHELL = [
   './ledger-report.js',
   './ledger-import.js',
   './receipt-scan.js',
+  './receipt-scan.js?v=1.4.0',
   './sheet-import.js',
   './plansheet.js',
   './report-form.js',

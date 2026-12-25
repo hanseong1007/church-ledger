@@ -160,7 +160,8 @@ main{max-width:860px;margin:0 auto;padding:12px 12px calc(var(--tabh) + 26px + v
 .ramt{font-size:14.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em}
 .ramt.in{color:var(--in)}
 .ramt.out{color:var(--out)}
-.rthumb{width:34px;height:34px;border-radius:7px;object-fit:cover;border:1px solid var(--line);display:block;cursor:zoom-in}
+.rthumb{width:34px;height:34px;border-radius:7px;object-fit:cover;border:1px solid var(--brand-line);box-shadow:0 0 0 2px #fff;display:block;cursor:zoom-in;transition:transform .12s}
+.rthumb:active{transform:scale(.93)}
 .rmeth{font-size:10.5px;color:var(--muted);background:var(--surface2);border:1px solid var(--line2);border-radius:5px;padding:0 5px}
 .empty{text-align:center;padding:30px 14px;color:var(--muted)}
 .empty .em{width:52px;height:52px;border-radius:16px;background:var(--surface2);border:1px solid var(--line);display:grid;place-items:center;margin:0 auto 10px;color:var(--brand)}
@@ -344,8 +345,9 @@ textarea.inp{height:auto;min-height:64px;padding:10px 12px;line-height:1.5;resiz
 .rec-zone{border:1px dashed var(--line);border-radius:12px;padding:10px;background:var(--surface2)}
 .rec-empty{display:flex;gap:8px}
 .rec-empty .btn{flex:1;height:42px;font-size:13px}
-.rec-have{display:flex;gap:10px;align-items:center}
-.rec-have img{width:74px;height:74px;border-radius:9px;object-fit:cover;border:1px solid var(--line);background:#fff;cursor:zoom-in}
+.rec-have{display:flex;gap:10px;align-items:center;cursor:zoom-in}
+.rec-have img{width:74px;height:74px;border-radius:9px;object-fit:cover;border:1px solid var(--line);background:#fff;cursor:zoom-in;transition:transform .12s}
+.rec-have:active img{transform:scale(.96)}
 .rec-have .meta{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.4}
 .rec-have .meta b{display:block;color:var(--ink);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ferr{color:var(--danger);font-size:12.5px;font-weight:700;padding:0 16px}
@@ -1002,11 +1004,12 @@ body.pp-lock{overflow:hidden}
               <svg class="svg" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.8 16l4.6-4.6 3.4 3.4 2.6-2.6 5.6 5.6"/></svg>갤러리
             </button>
           </div>
-          <div class="rec-have" id="recHave" hidden>
+          <div class="rec-have" id="recHave" hidden role="button" tabindex="0" aria-label="영수증 내용 보기">
             <img id="recThumb" alt="첨부한 영수증">
             <div class="meta">
               <b id="recName">receipt.jpg</b>
               <span id="recSize">0 KB</span>
+              <span class="rcs-cue" id="recCue">🔍 눌러서 보기</span>
             </div>
             <button class="ibtn del" type="button" id="recDel" aria-label="영수증 삭제">
               <svg class="svg" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13"/></svg>
@@ -1047,7 +1050,7 @@ body.pp-lock{overflow:hidden}
 </div><!-- /appRoot -->
 
 <script src="sheet-import.js" defer></script>
-<script src="receipt-scan.js" defer></script>
+<script src="receipt-scan.js?v=1.4.0" defer></script>
 <script>
 (function(){
   "use strict";
@@ -1447,7 +1450,7 @@ body.pp-lock{overflow:hidden}
           '<div class="rside">' +
             '<div class="ramt ' + (((e.type === "income") === (e.amount >= 0)) ? "in" : "out") + '">' +
               (((e.type === "income") === (e.amount >= 0)) ? "+" : "−") + won(Math.abs(e.amount)) + "</div>" +
-            (e.receipt ? '<img class="rthumb" src="' + e.receipt.d + '" alt="영수증" data-receipt="' + e.id + '">' : "") +
+            (e.receipt ? '<img class="rthumb" src="' + e.receipt.d + '" alt="영수증" title="영수증 내용 보기" aria-label="영수증 내용 보기" data-receipt="' + e.id + '">' : "") +
           "</div>" +
         "</div>";
       });
@@ -1467,7 +1470,7 @@ body.pp-lock{overflow:hidden}
     if (thumb){
       ev.stopPropagation();
       var e1 = findEntry(thumb.getAttribute("data-receipt"));
-      if (e1 && e1.receipt) openImage(e1);
+      if (e1 && e1.receipt) openReceiptViewerFor(e1);
       return;
     }
     var row = ev.target.closest(".row");
@@ -1590,7 +1593,7 @@ body.pp-lock{overflow:hidden}
     var b = ev.target.closest("[data-receipt]");
     if (!b) return;
     var e = findEntry(b.getAttribute("data-receipt"));
-    if (e && e.receipt) openImage(e);
+    if (e && e.receipt) openReceiptViewerFor(e);
   });
 
   /* =========================================================
@@ -1944,10 +1947,12 @@ body.pp-lock{overflow:hidden}
      ========================================================= */
   var editId = null;          // null이면 새 기록
   var pendingReceipt = null;  // {d,n,w,h}
+  var pendingArchiveId = null; // 🧾 이 영수증 사진이 연결된 보관함 내역서 id (v1.4.0)
 
   function openSheet(entry, presetType){
     editId = entry ? entry.id : null;
     pendingReceipt = entry && entry.receipt ? entry.receipt : null;
+    pendingArchiveId = null;
     $("sheetTitle").textContent = entry ? "기록 수정" : (type === "expense" ? "지출 기록" : "수입 기록");
     var type = entry ? entry.type : (presetType || "income");
     setType(type, true);
@@ -1970,7 +1975,7 @@ body.pp-lock{overflow:hidden}
     $("sheetWrap").classList.remove("open");
     $("sheetWrap").setAttribute("aria-hidden","true");
     document.body.style.overflow = "";
-    editId = null; pendingReceipt = null;
+    editId = null; pendingReceipt = null; pendingArchiveId = null;
   }
 
   function setType(type, silent){
@@ -2030,11 +2035,19 @@ body.pp-lock{overflow:hidden}
 
   $("btnCamera").addEventListener("click", function(){ $("fileCamera").click(); });
   $("btnGallery").addEventListener("click", function(){ $("fileGallery").click(); });
-  $("recThumb").addEventListener("click", function(){
-    if (pendingReceipt) showImage(pendingReceipt.d, "첨부한 영수증", "receipt.jpg");
+  $("recHave").addEventListener("click", function(ev){
+    if (ev.target.closest("#recDel")) return;
+    if (pendingReceipt) openReceiptViewerFor(null);
   });
-  $("recDel").addEventListener("click", function(){
-    pendingReceipt = null;
+  $("recHave").addEventListener("keydown", function(ev){
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target === $("recHave")){
+      ev.preventDefault();
+      if (pendingReceipt) openReceiptViewerFor(null);
+    }
+  });
+  $("recDel").addEventListener("click", function(ev){
+    ev.stopPropagation();
+    pendingReceipt = null; pendingArchiveId = null;
     renderReceiptSlot();
   });
   /* =========================================================
@@ -2068,6 +2081,7 @@ body.pp-lock{overflow:hidden}
   function applyReceiptToSheet(res){
     if (!$("sheetWrap").classList.contains("open")) openSheet(null, "expense");
     setType("expense");
+    pendingArchiveId = res.archiveId || null;   // 🧾 보관함 내역서와의 연결 (v1.4.0)
     if (res.date) $("fDate").value = res.date;
     var amt = Math.round(Number(res.amount) || 0);
     $("fAmount").value = amt ? won(amt) : "";
@@ -2169,6 +2183,7 @@ body.pp-lock{overflow:hidden}
           return;
         }
         pendingReceipt = res;
+        pendingArchiveId = null;   // 직접 찍은·고른 사진은 보관함 연결 해제
         renderReceiptSlot();
         toast("영수증을 첨부했습니다 (" + Math.round(res.d.length*0.75/1024) + "KB)");
       });
@@ -2335,6 +2350,8 @@ body.pp-lock{overflow:hidden}
     if (!account){ showErr("항목을 골라 주세요."); return; }
 
     var rec = pendingReceipt;
+    var linkArchive = pendingArchiveId;
+    var linkEntryId = editId;
     if (editId){
       var e = findEntry(editId);
       if (!e){ showErr("기록을 찾지 못했습니다."); return; }
@@ -2343,13 +2360,18 @@ body.pp-lock{overflow:hidden}
       e.receipt = rec;
       e.updatedAt = Date.now();
     }else{
+      var newEntryId = uid();
+      linkEntryId = newEntryId;
       state.entries.push({
-        id: uid(), date: date, type: type, account: account, amount: amount,
+        id: newEntryId, date: date, type: type, account: account, amount: amount,
         memo: $("fMemo").value.trim(), method: $("fMethod").value,
         receipt: rec, created: Date.now(), updatedAt: Date.now()
       });
     }
     if (!save()){ return; }   // save() 안에서 안내 + 상태 복구
+    if (window.ReceiptScan && window.ReceiptScan.archiveLinkSet){
+      try { window.ReceiptScan.archiveLinkSet("root", linkEntryId, linkArchive || null); } catch (eLink) {}
+    }
     closeSheet();
     renderLedger();
     if (!$("view-month").classList.contains("active")){
@@ -2375,6 +2397,7 @@ body.pp-lock{overflow:hidden}
     state.tombstones[e.id] = Date.now();
     state.entries.splice(idx,1);
     if (save()){
+      if (window.ReceiptScan && window.ReceiptScan.archiveLinkRemove){ try { window.ReceiptScan.archiveLinkRemove("root", e.id); } catch (eLink) {} }
       closeSheet(); renderLedger(); toast("삭제했습니다");
     }else{
       state.entries = backup;
@@ -2394,8 +2417,38 @@ body.pp-lock{overflow:hidden}
   });
 
   /* =========================================================
-     영수증 확대
+     영수증 확대 (기존) · 🧾 영수증 확인 팝업 (v1.4.0)
      ========================================================= */
+  function openReceiptViewerFor(entry){
+    var e = entry || null;
+    var date = e ? e.date : $("fDate").value;
+    var rawAmt = e ? e.amount : parseAmount($("fAmount").value);
+    if (!e && /^[-−]/.test(String($("fAmount").value).trim())) rawAmt = -rawAmt;
+    var memo = e ? (e.memo || "") : $("fMemo").value.trim();
+    var cat = e ? e.account : ($("fAccount").value === "__custom" ? $("fCustom").value.trim() : $("fAccount").value);
+    var method = e ? e.method : $("fMethod").value;
+    var img = e ? (e.receipt ? e.receipt.d : "") : (pendingReceipt ? pendingReceipt.d : "");
+    if (!img) return;
+    if (!window.ReceiptScan || !window.ReceiptScan.openReceiptViewer){
+      showImage(img, date + " · " + (cat || "") + " · " + wonW(rawAmt || 0), "영수증_" + date + ".jpg");
+      return;
+    }
+    try {
+      window.ReceiptScan.openReceiptViewer({
+        app: "root",
+        entryId: e ? e.id : editId,
+        archiveId: pendingArchiveId || null,
+        date: date, amount: rawAmt, memo: memo, category: cat || "", method: method || "",
+        image: img, accent: "#1c6b4b",
+        categories: state.accounts.expense.slice(),
+        allowItemsMode: false,
+        onOpenArchive: openReceiptArchive,
+        onLoad: function(res){ if (res) applyReceiptToSheet(res); }
+      });
+    } catch (err) {
+      showImage(img, date + " · " + (cat || "") + " · " + wonW(rawAmt || 0), "영수증_" + date + ".jpg");
+    }
+  }
   var imgEntryId = null;
   function openImage(entry){
     imgEntryId = entry.id;

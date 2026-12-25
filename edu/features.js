@@ -1096,6 +1096,7 @@ function ledgerModal(entry, type) {
   const isNew = !entry;
   const e = entry || { date: ymd(), type: type || 'in', category: '', memo: '', amount: '', deptId: V.ledDept || (visibleDepts()[0] || {}).id || '' };
   V.receiptDraft = e.receipt || null;
+  V.receiptArchiveId = e.archiveId || null;   // 🧾 보관함 내역서 연결 (v1.4.0)
   const cats = (typeof catListFor === 'function') ? catListFor(e.type, e.category) : (e.type === 'in' ? ['헌금', '주일헌금', '감사헌금', '특별헌금', '찬조', '기타수입'] : ['교육자료', '간식·식비', '행사물품', '선물·상품', '교통비', '기타지출']);
   let h = '';
   h += '<div class="row" style="gap:6px;margin-bottom:10px"><button type="button" class="btn primary" style="flex:1.3;min-width:0" data-act="ledger-scan">🧾 영수증 촬영</button><button type="button" class="btn" style="flex:1;min-width:0" data-act="ledger-archive">📚 영수증 보관함 <span class="rcp-badge" data-rcp-badge>0</span></button></div>';
@@ -1105,15 +1106,18 @@ function ledgerModal(entry, type) {
   h += '<div class="field"><label>항목</label><select id="lgCat">' + opts(cats.map(c => [c, c]).concat([['직접입력', '＋ 직접 입력…']]), e.category) + '</select></div>';
   h += '<div class="field"><label>세부 내역(적요)</label><input id="lgMemo" value="' + esc(e.memo || '') + '" placeholder="예: 11월 둘째주일 헌금 / 1여전도회"><div class="hint">통계·개별 항목 조회에서 이 이름이 표의 <b>항목</b> 칸에 들어갑니다.</div></div>';
   h += '<div class="field"><label>부서</label><select id="lgDept">' + opts(visibleDepts().map(d => [d.id, d.name]), e.deptId) + '</select></div>';
-  h += '<div class="field"><label>영수증 사진</label><div class="row"><button class="btn sm" data-act="pick-receipt">📷 사진 올리기</button><span class="sp"></span><span class="muted" id="rcvInfo">' + (V.receiptDraft ? '첨부됨' : '없음') + '</span></div><div id="rcvBox">' + (V.receiptDraft ? receiptImg(V.receiptDraft, 120) : '') + '</div><div class="hint">사진은 이 기기에서 줄이고 암호화해 저장합니다(원본은 보내지 않습니다).</div></div>';
+  h += '<div class="field"><label>영수증 사진</label><div class="row"><button class="btn sm" data-act="pick-receipt">📷 사진 올리기</button><span class="sp"></span><span class="muted" id="rcvInfo">' + (V.receiptDraft ? '첨부됨' : '없음') + '</span></div><div id="rcvBox">' + (V.receiptDraft ? receiptImg(V.receiptDraft, 120) + receiptCue() : '') + '</div><div class="hint">사진은 이 기기에서 줄이고 암호화해 저장합니다(원본은 보내지 않습니다).</div></div>';
   h += '<div class="row" style="margin-top:10px">' + (isNew ? '' : '<button class="btn" style="color:#c33e5f" data-act="del-ledger" data-id="' + esc(e.id) + '">삭제</button>') + '<span class="sp"></span><button class="btn" data-act="modal-close">취소</button><button class="btn primary" data-act="save-ledger" data-id="' + esc(isNew ? '' : e.id) + '">저장</button></div>';
   openModal(isNew ? (e.type === 'in' ? '수입 기록' : '지출 기록') : '회계 수정', h, { focus: 'lgAmount' });
   V.ledDraftType = e.type;
 }
 
-function receiptImg(r, w) {
+function receiptImg(r, w, extra) {
   if (!r || !r.b64) return '';
-  return '<img class="receipt-thumb" style="max-width:' + (w || 200) + 'px" src="data:image/jpeg;base64,' + r.b64 + '" alt="영수증">';
+  return '<img class="receipt-thumb" style="max-width:' + (w || 200) + 'px" src="data:image/jpeg;base64,' + r.b64 + '" alt="영수증"' + (extra || ' data-act="led-receipt-view"') + '>';
+}
+function receiptCue(extra) {
+  return '<span class="rcs-cue"' + (extra || ' data-act="led-receipt-view"') + '>🔍 눌러서 보기</span>';
 }
 
 function readImage(file) {
@@ -1164,7 +1168,8 @@ function saveLedger(id) {
   const type = V.ledDraftType || 'in';
   const row = {
     date: date, type: type, category: cat || (type === 'in' ? '수입' : '지출'),
-    memo: val('lgMemo'), amount: amount, deptId: val('lgDept') || '', receipt: V.receiptDraft || null
+    memo: val('lgMemo'), amount: amount, deptId: val('lgDept') || '', receipt: V.receiptDraft || null,
+    archiveId: V.receiptArchiveId || null
   };
   if (id) {
     const e = (S.state.ledger || []).find(x => x.id === id);
@@ -1178,6 +1183,7 @@ function saveLedger(id) {
   }
   closeModal();
   V.receiptDraft = null;
+  V.receiptArchiveId = null;
   Sync.save().then(() => { renderApp(); toast('저장했습니다', 'ok'); });
 }
 
@@ -1185,7 +1191,7 @@ function saveLedger(id) {
    여러 줄을 한 화면에서 적고 한 번에 저장합니다. 빈 줄은 저장하지 않고,
    줄마다 영수증 사진을 붙일 수 있습니다. 저장 방식은 기존 장부와 같습니다(암호화 동기화). */
 function lgBulkRow(date, type) {
-  return { type: type === 'in' ? 'in' : 'out', cat: '', memo: '', amount: '', date: date || ymd(), receipt: null, _err: '' };
+  return { type: type === 'in' ? 'in' : 'out', cat: '', memo: '', amount: '', date: date || ymd(), receipt: null, archiveId: null, _err: '' };
 }
 function lgBulkOpen(type) {
   if (typeof can === 'function' && !can('ledger.manage')) return toast('회계를 고칠 권한이 없습니다', 'err');
@@ -1233,7 +1239,7 @@ function lgBulkRowHtml(r, i) {
   h += '<div class="field"><label>항목</label><select id="lgbCat' + i + '" data-lgcat="' + i + '">' + opts(catOpts, r.cat || '') + '</select></div>';
   h += '<div class="field"><label>세부 내역(적요)</label><input id="lgbMemo' + i + '" value="' + esc(r.memo || '') + '" placeholder="예: 달란트시장 과자류"></div>';
   h += '<div class="row" style="gap:6px"><button type="button" class="btn sm' + (r.receipt ? ' mint' : '') + '" data-act="lgb-receipt" data-i="' + i + '">📷 ' + (r.receipt ? '영수증 바꾸기' : '영수증 올리기') + '</button><span class="sp"></span><span class="muted" id="lgbRcvInfo' + i + '" style="font-size:11px">' + (r.receipt ? '첨부됨' : '없음') + '</span></div>';
-  h += '<div id="lgbRcvBox' + i + '">' + (r.receipt ? receiptImg(r.receipt, 110) : '') + '</div>';
+  h += '<div id="lgbRcvBox' + i + '">' + (r.receipt ? receiptImg(r.receipt, 110, ' data-act="lgb-receipt-view" data-i="' + i + '"') + receiptCue(' data-act="lgb-receipt-view" data-i="' + i + '"') : '') + '</div>';
   h += '</div>';
   return h;
 }
@@ -1348,7 +1354,8 @@ async function lgBulkSave() {
     made.push({
       id: 'lg-' + Crypto.uid(), year: yearOfDate(r.date) || curYear(), by: S.me.uid, u: now + i,
       date: r.date, type: r.type, category: r.cat || (r.type === 'in' ? '수입' : '지출'),
-      memo: String(r.memo || '').trim(), amount: amount, deptId: st.deptId || '', receipt: r.receipt || null
+      memo: String(r.memo || '').trim(), amount: amount, deptId: st.deptId || '', receipt: r.receipt || null,
+      archiveId: r.archiveId || null
     });
     if (r.type === 'in') inc += amount; else out += amount;
   });
@@ -1379,6 +1386,16 @@ function eduReceiptScan(optsIn, cb) {
 }
 /* 📚 영수증 내역서 보관함 (2026-12-25) — 저장해 둔 영수증을 단건 입력(총합계 1줄) 또는
    대량 입력(품목별 여러 줄)으로 다시 불러옵니다. */
+function eduArchiveLoaded(res) {
+  if (!res) return;
+  if (res.archiveLoadMode === 'items' && res.items && res.items.length) {
+    lgBulkOpen('out');
+    setTimeout(function () { eduFillBulkRow(Object.assign({}, res, { mode: 'items', target: '0' })); }, 80);
+  } else {
+    ledgerModal(null, 'out');
+    setTimeout(function () { eduFillLedgerModal(res); }, 80);
+  }
+}
 function eduOpenReceiptArchive() {
   if (typeof can === 'function' && !can('ledger.manage')) return toast('회계를 고칠 권한이 없습니다', 'err');
   if (!window.ReceiptScan || !window.ReceiptScan.openArchive) { toast('영수증 보관함을 불러오지 못했습니다', 'err'); return; }
@@ -1388,16 +1405,55 @@ function eduOpenReceiptArchive() {
     categories: cats,
     accent: '#f2604f',
     allowItemsMode: true
-  }, function (res) {
-    if (!res) return;
-    if (res.archiveLoadMode === 'items' && res.items && res.items.length) {
-      lgBulkOpen('out');
-      setTimeout(function () { eduFillBulkRow(Object.assign({}, res, { mode: 'items', target: '0' })); }, 80);
-    } else {
-      ledgerModal(null, 'out');
-      setTimeout(function () { eduFillLedgerModal(res); }, 80);
-    }
-  });
+  }, eduArchiveLoaded);
+}
+/* 🧾 영수증 확인 팝업 (v1.4.0) — 목록 [보기] · 입력 모달 썸네일 · 대량 입력 썸네일 어디서든 같은 팝업 */
+function eduReceiptImageData(r) {
+  return (r && r.b64) ? ('data:image/jpeg;base64,' + r.b64) : '';
+}
+function eduViewerCats() {
+  return (typeof ledgerCatsOf === 'function') ? ledgerCatsOf('out').slice() : ['기타지출'];
+}
+function eduOpenReceiptViewerForEntry(e) {
+  if (!e || !e.receipt) return;
+  if (!window.ReceiptScan || !window.ReceiptScan.openReceiptViewer) { toast('영수증 확인 창을 불러오지 못했습니다', 'err'); return; }
+  try {
+    window.ReceiptScan.openReceiptViewer({
+      app: 'edu', entryId: e.id, archiveId: e.archiveId || null,
+      date: e.date, amount: e.amount, memo: e.memo || '', category: e.category || '', method: '',
+      image: eduReceiptImageData(e.receipt), accent: '#f2604f', categories: eduViewerCats(), allowItemsMode: true,
+      onOpenArchive: eduOpenReceiptArchive, onLoad: eduArchiveLoaded
+    });
+  } catch (err) { toast('영수증 확인 창을 열지 못했습니다', 'err'); }
+}
+function eduOpenReceiptViewerFromForm() {
+  if (!V.receiptDraft) return;
+  if (!window.ReceiptScan || !window.ReceiptScan.openReceiptViewer) { toast('영수증 확인 창을 불러오지 못했습니다', 'err'); return; }
+  const amt = Number(String(val('lgAmount') || '').replace(/[^0-9]/g, '')) || 0;
+  try {
+    window.ReceiptScan.openReceiptViewer({
+      app: 'edu', entryId: null, archiveId: V.receiptArchiveId || null,
+      date: val('lgDate'), amount: amt, memo: val('lgMemo'), category: val('lgCat') === '직접입력' ? '' : val('lgCat'), method: '',
+      image: eduReceiptImageData(V.receiptDraft), accent: '#f2604f', categories: eduViewerCats(), allowItemsMode: true,
+      onOpenArchive: eduOpenReceiptArchive, onLoad: eduArchiveLoaded
+    });
+  } catch (err) { toast('영수증 확인 창을 열지 못했습니다', 'err'); }
+}
+function eduOpenReceiptViewerFromBulk(i) {
+  try { lgBulkRead(); } catch (e) {}
+  const st = V.lgBulk;
+  const row = st && st.rows && st.rows[i];
+  if (!row || !row.receipt) return;
+  if (!window.ReceiptScan || !window.ReceiptScan.openReceiptViewer) { toast('영수증 확인 창을 불러오지 못했습니다', 'err'); return; }
+  const amt = Number(String(row.amount || '').replace(/[^0-9]/g, '')) || 0;
+  try {
+    window.ReceiptScan.openReceiptViewer({
+      app: 'edu', entryId: null, archiveId: row.archiveId || null,
+      date: row.date || st.date, amount: amt, memo: row.memo || '', category: row.cat || '', method: '',
+      image: eduReceiptImageData(row.receipt), accent: '#f2604f', categories: eduViewerCats(), allowItemsMode: true,
+      onOpenArchive: eduOpenReceiptArchive, onLoad: eduArchiveLoaded
+    });
+  } catch (err) { toast('영수증 확인 창을 열지 못했습니다', 'err'); }
 }
 function eduReceiptMemo(r, itemName) {
   let memo = String((r && r.merchant) || '').trim();
@@ -1413,6 +1469,7 @@ function eduReceiptDraft(r) {
 }
 function eduFillLedgerModal(r) {
   V.ledDraftType = 'out';
+  V.receiptArchiveId = r.archiveId || null;   // 🧾 보관함 내역서와의 연결 (v1.4.0)
   document.querySelectorAll('[data-act="led-type"]').forEach(b => {
     const on = b.dataset.v === 'out';
     b.classList.toggle('rose', on);
@@ -1430,7 +1487,7 @@ function eduFillLedgerModal(r) {
   const draft = eduReceiptDraft(r);
   if (draft) {
     V.receiptDraft = draft;
-    const box = document.getElementById('rcvBox'); if (box) box.innerHTML = receiptImg(V.receiptDraft, 150);
+    const box = document.getElementById('rcvBox'); if (box) box.innerHTML = receiptImg(V.receiptDraft, 150) + receiptCue();
     const info = document.getElementById('rcvInfo'); if (info) info.textContent = '첨부됨 (약 ' + Math.round(draft.b64.length / 1024) + 'KB)';
   }
   toast('영수증 내용을 채웠습니다 · 확인 후 저장하세요', 'ok');
@@ -1461,9 +1518,10 @@ function eduFillBulkRow(r) {
         row.amount = String(amt || '');
         row.cat = cat; row.memo = memo;
         if (draft) row.receipt = draft;
+        if (r.archiveId) row.archiveId = r.archiveId;
       } else {
         row = Object.assign(lgBulkRow(r.date || st.date, 'out'), {
-          date: r.date || st.date, amount: String(amt || ''), cat: cat, memo: memo, receipt: draft
+          date: r.date || st.date, amount: String(amt || ''), cat: cat, memo: memo, receipt: draft, archiveId: r.archiveId || null
         });
         st.rows.push(row);
       }
@@ -1478,7 +1536,7 @@ function eduFillBulkRow(r) {
   let idx = Number(r.target);
   if (r.target === 'new' || !(idx >= 0 && idx < st.rows.length)) {
     st.rows.push(Object.assign(lgBulkRow(r.date || st.date, 'out'), {
-      date: r.date || st.date, amount: String(r.amount || ''), cat: cat, memo: memo, receipt: draft
+      date: r.date || st.date, amount: String(r.amount || ''), cat: cat, memo: memo, receipt: draft, archiveId: r.archiveId || null
     }));
     idx = st.rows.length - 1;
   } else {
@@ -1488,6 +1546,7 @@ function eduFillBulkRow(r) {
     row.amount = String(r.amount || '');
     row.cat = cat; row.memo = memo;
     if (draft) row.receipt = draft;
+    if (r.archiveId) row.archiveId = r.archiveId;
   }
   lgBulkModal();
   toast((idx + 1) + '번째 줄에 영수증 내용을 채웠습니다', 'ok');
@@ -2198,6 +2257,8 @@ document.addEventListener('click', async function (ev) {
       }
       case 'ledger-scan': eduReceiptScan({}, r => { if (r) eduFillLedgerModal(r); }); return;
       case 'ledger-archive': eduOpenReceiptArchive(); return;
+      case 'led-receipt-view': eduOpenReceiptViewerFromForm(); return;
+      case 'lgb-receipt-view': eduOpenReceiptViewerFromBulk(Number(t.dataset.i)); return;
       case 'lgb-scan': lgbScanFlow(); return;
       case 'lg-bulk-open': lgBulkOpen(t.dataset.type); return;
       case 'lgb-type': lgBulkType(Number(t.dataset.i), t.dataset.v); return;
@@ -2235,8 +2296,9 @@ document.addEventListener('click', async function (ev) {
         try {
           toast('사진을 줄이는 중…');
           V.receiptDraft = await compressReceipt(f);
+          V.receiptArchiveId = null;   // 직접 고른 사진은 보관함 연결 해제
           const box = document.getElementById('rcvBox');
-          if (box) box.innerHTML = receiptImg(V.receiptDraft, 150);
+          if (box) box.innerHTML = receiptImg(V.receiptDraft, 150) + receiptCue();
           const info = document.getElementById('rcvInfo');
           if (info) info.textContent = '첨부됨 (약 ' + Math.round(V.receiptDraft.b64.length / 1024) + 'KB)';
         } catch (e) { toast((e && e.message) || '사진을 올리지 못했습니다', 'err'); }
@@ -2244,7 +2306,7 @@ document.addEventListener('click', async function (ev) {
       case 'led-receipt': {
         const e = (S.state.ledger || []).find(x => x.id === t.dataset.id);
         if (!e || !e.receipt) return;
-        openModal('영수증', '<div style="text-align:center">' + receiptImg(e.receipt, 560) + '</div><div class="kv"><span>금액</span><b>' + money(e.amount) + '원</b></div><div class="kv"><span>날짜</span><b>' + esc(fmtDate(e.date)) + '</b></div>');
+        eduOpenReceiptViewerForEntry(e);
         return;
       }
       case 'led-print': printLedger(); return;
