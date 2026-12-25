@@ -2139,7 +2139,11 @@
   function archivePushDirty() {
     return archiveAllRaw().then(function (list) {
       var dirty = [];
-      for (var i = 0; i < list.length; i++) if (list[i]._dirty) dirty.push(list[i]);
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        /* _dirty: 이 기기에서 바꾼 기록 · 아직 한 번도 시트로 안 올라간(v1.2.0 시절) 기록도 첫 동기화에 올린다 */
+        if (r._dirty === true || (!r._syncAt && (Number(r.updatedAt) || 0) > 0)) dirty.push(r);
+      }
       if (!dirty.length) return { pushed: 0 };
       var n = 0;
       var chain = Promise.resolve();
