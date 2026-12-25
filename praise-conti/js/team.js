@@ -1,7 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   🎵 찬양콘티 — team.js (v2.0.0)
+   🎵 찬양콘티 — team.js (v2.0.2)
    팀 계정(이름=아이디 · SHA-256) · 4개 역할(관리자·인도자·찬양팀·사용자) · 가입 승인
    · 참여코드(팀 초대코드 / 콘티 참여코드) · 팀 동기화(같은 /exec · 팀 코드로 암호화) · 초대·앱 보내기
+   · v2.0.2: 비밀이 아닌 팀 존재 표시(meta:team) — 새 기기가 처음 실행될 때 이미 관리자가 있는 팀이면
+     '🛡️ 처음 시작 — 첫 관리자 만들기' 카드를 숨기고 로그인·참여코드·가입 신청만 보여 준다
    ══════════════════════════════════════════════════════════════ */
 window.PC = window.PC || {};
 PC.screens = PC.screens || {};
@@ -15,6 +17,18 @@ PC.screens = PC.screens || {};
   /* 배포 주소 — 초대 메시지에 그대로 담긴다 */
   const APK_URL = 'https://drive.google.com/file/d/1VaGOPUMuQYV-nKCfaFCsK3Oejdo3mNBc/view';
   const IOS_URL = 'https://deoksin-church.pages.dev/praise-conti/';
+
+  /* ── v2.0.2: 비밀이 아닌 '팀 존재 표시'(meta:team) ──
+     새 기기가 처음 실행될 때 "이미 관리자가 있는 팀인지"만 알아보고 첫 관리자 만들기 카드를 숨기기 위한 공개 표지예요.
+     · 시트의 meta:team 칸에는 { exists:true, teamName, updatedAt } 만 담는다.
+       비밀번호·비밀번호 해시·salt·팀 초대코드(teamCode)·콘티 참여코드(joinCode)·관리자 이름은 절대 넣지 않는다.
+     · 서버(Code.gs)가 enc1: 암호문만 받으므로, 비밀이 아닌 이 표지는 앱에 박힌 공개 상수 열쇠(META_PW)로 감싼다
+       (보안이 아니라 형식만 맞추는 읽기 전용 표지). 기존 get/push 규약만 쓰므로 Apps Script 재배포는 필요 없다. */
+  const META_KEY = 'meta:team';
+  const META_PW = 'praise-conti-team-meta-v1';
+  const META_MS = 3800;                               /* 첫 실행 조회 타임아웃 — 오래 멈추지 않게 */
+  const META_PUSH_KEY = 'praise_conti_team_meta_push_v1';   /* 이 기기에서 마지막으로 올린 표지 */
+  let meta = { state: 'idle', teamName: '', at: 0, updatedAt: 0, exists: false };   /* state: idle | checking | exists | none | fail */
 
   const ROLE_ORDER = ['admin', 'leader', 'team', 'user'];
   const ROLE_META = {
@@ -106,6 +120,73 @@ PC.screens = PC.screens || {};
   function teamCodeStr() { const t = teamInfo(); return t ? String(t.code) : ''; }
   function teamNameStr() { const t = teamInfo(); return String((t && t.name) || (PC.state && PC.state.settings && PC.state.settings.teamName) || '덕신'); }
 
+  /* ── v2.0.2: 팀 존재 표시(meta:team) 조회·등록 ── */
+  function hasAdminAccountLocal() { return accounts().some(function (a) { return a.role === 'admin' && a.status === 'active'; }); }
+  function hasAnyActiveLocal() { return accounts().some(function (a) { return a.status === 'active'; }); }
+  function isLoginRoute() { return !!(PC.ui && PC.ui.route && PC.ui.route.name === 'login' && !loggedIn()); }
+  function metaOnline() { return !(typeof navigator !== 'undefined' && navigator.onLine === false); }
+  function loadMetaPush() { try { const raw = localStorage.getItem(META_PUSH_KEY); return raw ? (JSON.parse(raw) || null) : null; } catch (e) { return null; } }
+  function saveMetaPush(rec) { try { localStorage.setItem(META_PUSH_KEY, JSON.stringify(rec || {})); } catch (e) { } }
+  function parseMetaPayload(p) {
+    if (!p || typeof p !== 'object' || p.exists !== true) return null;
+    const tn = String(p.teamName == null ? '' : p.teamName).trim().slice(0, 20);
+    return { exists: true, teamName: tn || '우리 팀', updatedAt: Number(p.updatedAt) || 0 };
+  }
+  /* 새 기기 첫 실행 — meta:team 조회 (짧은 타임아웃 · APK 는 httpPostAsync, 브라우저는 fetch) */
+  async function lookupTeamMeta(opts) {
+    opts = opts || {};
+    if (!metaOnline() || !PC.sync || !PC.sync.kvGet) { meta = { state: 'fail', teamName: '', at: Date.now(), updatedAt: 0, exists: false }; return meta; }
+    meta.state = 'checking'; meta.at = Date.now();
+    try {
+      const got = await PC.sync.kvGet(META_KEY, META_PW, { ms: opts.ms || META_MS, meta: true });
+      const pm = (got && got.payload) ? parseMetaPayload(got.payload) : null;
+      if (pm) meta = { state: 'exists', teamName: pm.teamName, at: Date.now(), updatedAt: pm.updatedAt, exists: true };
+      else meta = { state: 'none', teamName: '', at: Date.now(), updatedAt: 0, exists: false };
+    } catch (e) {
+      meta = { state: 'fail', teamName: '', at: Date.now(), updatedAt: 0, exists: false };
+    }
+    return meta;
+  }
+  /* 비밀이 아닌 최소 정보만 — 이 함수가 meta:team 에 쓰는 유일한 내용이다 */
+  function teamMetaPayload() {
+    return { exists: true, teamName: teamNameStr().trim().slice(0, 20) || '덕신', updatedAt: u.now() };
+  }
+  async function pushTeamMeta(opts) {
+    opts = opts || {};
+    if (!teamInfo() || !PC.sync || !PC.sync.kvPush) return false;
+    try {
+      await PC.sync.kvPush(META_KEY, META_PW, teamMetaPayload(), { force: true, ms: opts.ms || 4500, meta: true });
+      saveMetaPush({ teamName: teamNameStr(), code: teamCodeStr(), at: Date.now() });
+      meta = { state: 'exists', teamName: teamNameStr(), at: Date.now(), updatedAt: u.now(), exists: true };
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 관리자 기기(로컬에 admin 계정) — 시트의 meta:team 이 없거나 팀명이 다르면 조용히 올려 둔다 (v2.0.0/v2.0.1 마이그레이션) */
+  async function ensureTeamMeta(force) {
+    if (!teamInfo() || !hasAdminAccountLocal()) return false;
+    if (!metaOnline() || !PC.sync || !PC.sync.kvGet || !PC.sync.kvPush) return false;
+    const tn = teamNameStr(), tc = teamCodeStr();
+    const rec = loadMetaPush();
+    if (!force && rec && rec.teamName === tn && rec.code === tc) return false;
+    let needPush = true;
+    try {
+      const got = await PC.sync.kvGet(META_KEY, META_PW, { ms: 4000, meta: true });
+      const pm = (got && got.payload) ? parseMetaPayload(got.payload) : null;
+      if (pm && pm.teamName === tn) needPush = false;
+    } catch (e) { return false; }
+    if (needPush) return await pushTeamMeta({ ms: 4500 });
+    saveMetaPush({ teamName: tn, code: tc, at: Date.now() });
+    return false;
+  }
+  /* 앱 시작 — 새 기기면 바로 조회(로그인 화면의 '첫 관리자 만들기' 표시를 정한다), 관리자 기기면 조용히 마이그레이션 */
+  function bootTeamMeta() {
+    if (loggedIn() || hasAnyActiveLocal()) {
+      if (hasAdminAccountLocal() && teamInfo()) setTimeout(function () { ensureTeamMeta(false).catch(function () { }); }, 500);
+      return;
+    }
+    lookupTeamMeta().then(function () { if (isLoginRoute()) PC.render(); }).catch(function () { if (isLoginRoute()) PC.render(); });
+  }
+
   /* ── 권한 ── */
   function can(action) {
     const a = me(); if (!a) return false;
@@ -186,6 +267,8 @@ PC.screens = PC.screens || {};
     writeSession(acc); clearPending();
     PC.emit('login', acc);
     kickTeamSync(true);
+    /* v2.0.2: 팀을 만들면 비밀이 아닌 팀 존재 표시(meta:team)를 바로 올려 둔다 — 다른 기기 첫 관리자 카드 숨김 */
+    try { pushTeamMeta().catch(function () { }); } catch (e) { }
     return acc;
   }
   function login(name, pw) {
@@ -197,6 +280,8 @@ PC.screens = PC.screens || {};
     if (passHash(acc.name, pw, acc.salt) !== acc.hash) throw new Error('이름 또는 비밀번호가 맞지 않아요');
     writeSession(acc); PC.emit('login', acc);
     kickTeamSync(false);
+    /* v2.0.2: 관리자 기기에서 로그인하면 meta:team 이 없거나 다를 때 조용히 등록 */
+    if (acc.role === 'admin') { try { ensureTeamMeta(false).catch(function () { }); } catch (e) { } }
     return acc;
   }
   function logout() {
@@ -483,7 +568,7 @@ PC.screens = PC.screens || {};
           return 'force';
         }
       });
-      if (res && res.ok) { ts.lastHash = hash; ts.code = code; ts.lastAt = Date.now(); ts.pushedAt = PC.state.updatedAt; saveTs(); if (!quiet) PC.toast('팀 동기화를 올렸어요', 'ok'); tsBusy = false; return true; }
+      if (res && res.ok) { ts.lastHash = hash; ts.code = code; ts.lastAt = Date.now(); ts.pushedAt = PC.state.updatedAt; saveTs(); if (!quiet) PC.toast('팀 동기화를 올렸어요', 'ok'); tsBusy = false; if (hasAdminAccountLocal()) { try { ensureTeamMeta(false).catch(function () { }); } catch (e) { } } return true; }
       if (res && res.conflict) { tsBusy = false; return 'pulled'; }
       tsBusy = false; return false;
     } catch (e) { tsBusy = false; if (!quiet) PC.toast('팀 동기화 실패: ' + (e.message || e), 'err'); return false; }
@@ -545,6 +630,13 @@ PC.screens = PC.screens || {};
     const hasTeam = accts.some(function (a) { return a.status === 'active'; });
     const pid = pendingId();
     const pacc = pid ? findAccount(pid) : null;
+    /* v2.0.2: 시트의 비밀이 아닌 팀 존재 표시(meta:team) — 새 기기에서 이미 관리자가 있는 팀이면 '첫 관리자 만들기' 카드를 숨긴다 */
+    const ms = meta.state;
+    const remoteExists = ms === 'exists';
+    const metaChecking = !hasTeam && (ms === 'checking' || ms === 'idle');
+    const metaFail = !hasTeam && ms === 'fail';
+    const showFirstAdmin = !hasTeam && (ms === 'none' || metaFail);
+    const loginTeamName = (!hasTeam && remoteExists) ? (meta.teamName || teamNameStr()) : teamNameStr();
     let h = '<div class="login-wrap" id="loginWrap">';
     h += '<div class="brand login-brand"><div class="logo">🎵</div><div style="flex:1"><h1>찬양콘티</h1><p>예배 찬양 콘티 · 팀 계정으로 함께 써요</p></div></div>';
 
@@ -554,7 +646,25 @@ PC.screens = PC.screens || {};
         '<div class="grid2"><button type="button" class="btn primary" id="lgPendCheck">🔄 승인 확인</button><button type="button" class="btn ghost" id="lgPendCancel">신청 취소</button></div></div>';
     }
 
-    if (!hasTeam) {
+    if (metaChecking) {
+      /* v2.0.2: 짧은 로딩 상태 — 팀 존재 여부를 조회하는 동안 (최대 3.8초) */
+      h += '<div class="card login-card meta-card" id="metaCheckingCard">' +
+        '<div class="row" style="margin-bottom:4px"><span class="meta-ico">📡</span><b>팀 정보 확인 중…</b></div>' +
+        '<p class="fine" style="margin:0">이미 관리자가 있는 팀인지 잠깐 확인하고 있어요.</p></div>';
+      h += '<p class="fine center" style="margin:4px 6px 0">v' + u.esc(PC.VERSION) + ' · 계정·비밀번호는 이 기기(과 팀 시트의 암호문)에만 저장돼요.</p>';
+      h += '</div>';
+      return h;
+    }
+
+    if (metaFail) {
+      /* v2.0.2: 오프라인·조회 실패 — 다시 확인 버튼 (오프라인이어도 새 팀이면 첫 관리자는 만들 수 있다) */
+      h += '<div class="card login-card meta-card" id="metaFailCard">' +
+        '<div class="row" style="margin-bottom:4px"><span class="meta-ico">📡</span><b>팀 정보를 확인하지 못했어요</b></div>' +
+        '<p class="fine" style="margin:0 0 10px">인터넷에 연결되면 다시 확인할 수 있어요. 이미 관리자가 있는 팀이면 아래 <b>첫 관리자 만들기</b>가 나타나지 않아요.</p>' +
+        '<button type="button" class="btn ghost big" id="metaRetry" style="width:100%">🔄 다시 확인</button></div>';
+    }
+
+    if (showFirstAdmin) {
       h += '<div class="card login-card" id="firstAdminCard">' +
         '<div class="row" style="margin-bottom:6px"><b>🛡️ 처음 시작 — 첫 관리자 만들기</b></div>' +
         '<p class="fine" style="margin:0 0 10px">팀의 첫 관리자가 <b>이름과 비밀번호</b>를 직접 정해 팀을 열어요. (이름이 곧 아이디 · 비밀번호는 해시로만 저장)</p>' +
@@ -565,9 +675,10 @@ PC.screens = PC.screens || {};
         '<button type="button" class="btn primary big" id="lgSetupBtn" style="width:100%">🛡️ 팀 만들기 · 관리자로 시작</button>' +
         '<p class="fine" style="margin:8px 0 0">기기에 있던 곡·콘티·악보는 그대로 남아요. 팀을 만들면 모든 콘티에 6자리 참여코드가 자동으로 붙어요.</p>' +
         '</div>';
-    } else {
+    } else if (hasTeam || remoteExists) {
       h += '<div class="card login-card" id="loginCard">' +
-        '<div class="row" style="margin-bottom:6px"><b>👤 이름으로 로그인</b><span class="spacer"></span><span class="chip">' + u.esc(teamNameStr()) + '</span></div>' +
+        '<div class="row" style="margin-bottom:6px"><b>👤 이름으로 로그인</b><span class="spacer"></span><span class="chip" id="loginTeamChip">' + u.esc(loginTeamName) + '</span></div>' +
+        ((!hasTeam && remoteExists) ? '<p class="fine" style="margin:0 0 8px"><b>' + u.esc(loginTeamName) + '</b> 팀은 이미 열려 있어요. 이 기기에서 전에 쓰던 이름·비밀번호가 있으면 여기로 들어와요. 처음이면 아래 <b>🔑 참여코드로 입장</b>이나 <b>🙋 가입 신청</b>을 써 주세요.</p>' : '') +
         '<label class="fld"><span>이름 (아이디)</span><input type="text" id="lgName" maxlength="12" placeholder="내 이름" autocomplete="username"></label>' +
         '<label class="fld"><span>비밀번호</span><input type="password" id="lgPw" maxlength="64" placeholder="비밀번호" autocomplete="current-password"></label>' +
         '<button type="button" class="btn primary big" id="lgLoginBtn" style="width:100%">로그인</button>' +
@@ -589,6 +700,9 @@ PC.screens = PC.screens || {};
       '<div class="grid2"><label class="fld"><span>이름 (아이디)</span><input type="text" id="lgSuName" maxlength="12" placeholder="내 이름" autocomplete="off"></label>' +
       '<label class="fld"><span>비밀번호</span><input type="password" id="lgSuPw" maxlength="64" placeholder="4자 이상" autocomplete="new-password"></label></div>' +
       '<button type="button" class="btn ghost big" id="lgSignupBtn" style="width:100%">가입 신청하기</button></div>';
+    if (!hasTeam && remoteExists) {
+      h += '<p class="fine center meta-exists-note" id="metaExistsNote">이미 관리자가 있는 팀입니다.</p>';
+    }
     h += '<p class="fine center" style="margin:4px 6px 0">v' + u.esc(PC.VERSION) + ' · 계정·비밀번호는 이 기기(과 팀 시트의 암호문)에만 저장돼요. 비밀번호는 SHA-256 해시로만 저장하고 원문은 어디에도 남기지 않아요.</p>';
     h += '</div>';
     return h;
@@ -598,11 +712,24 @@ PC.screens = PC.screens || {};
     const scr = screen();
     const team = teamInfo();
     const firstBtn = $('#lgSetupBtn', scr);
-    if (firstBtn) firstBtn.onclick = function () {
+    if (firstBtn) firstBtn.onclick = async function () {
       const tn = ($('#lgTeamName', scr) || {}).value || '덕신';
       const nm = ($('#lgAdminName', scr) || {}).value || ''; const pw = ($('#lgAdminPw', scr) || {}).value || ''; const pw2 = ($('#lgAdminPw2', scr) || {}).value || '';
       try {
         if (pw !== pw2) { PC.toast('비밀번호 두 번이 서로 달라요', 'err'); return; }
+        const vErr = validateName(normName(nm)) || validatePw(pw);
+        if (vErr) { PC.toast(vErr, 'err', 3200); return; }
+        /* v2.0.2: 중복 관리자 생성 방지 — 제출 직전에 온라인이면 meta:team 을 한 번 더 조회한다 */
+        if (metaOnline()) {
+          const oldTxt = firstBtn.textContent; firstBtn.disabled = true; firstBtn.textContent = '팀 정보 다시 확인 중…';
+          const m = await lookupTeamMeta();
+          firstBtn.disabled = false; firstBtn.textContent = oldTxt;
+          if (m && m.state === 'exists') {
+            PC.toast('이미 관리자가 있는 팀이에요 — 이름으로 로그인하거나 참여코드로 입장해 주세요', 'err', 3800);
+            PC.render();
+            return;
+          }
+        }
         const acc = setupAdmin({ teamName: tn, name: nm, pw: pw });
         PC.toast(acc.name + ' 님, 관리자로 시작했어요 · 팀 초대코드 ' + teamCodeStr(), 'ok', 3200);
         PC.ui.go('home');
@@ -643,6 +770,16 @@ PC.screens = PC.screens || {};
     };
     const pcan = $('#lgPendCancel', scr);
     if (pcan) pcan.onclick = function () { clearPending(); PC.toast('가입 신청을 취소했어요'); PC.render(); };
+    /* v2.0.2: 팀 정보 다시 확인 — 오프라인·실패 뒤 연결되면 다시 조회 */
+    const mr = $('#metaRetry', scr);
+    if (mr) mr.onclick = async function () {
+      meta.state = 'checking'; meta.at = Date.now();
+      PC.render();
+      await lookupTeamMeta();
+      if (isLoginRoute()) PC.render();
+      if (meta.state === 'exists') PC.toast('관리자가 있는 팀을 찾았어요' + (meta.teamName ? ' (' + meta.teamName + ')' : ''), 'ok', 2800);
+      else if (meta.state === 'fail') PC.toast('아직 확인하지 못했어요 — 인터넷 연결을 확인해 주세요', 'err', 3000);
+    };
     if (team) { /* no-op: 팀 정보는 화면에 표시 */ }
   };
 
@@ -862,6 +999,8 @@ PC.screens = PC.screens || {};
     ensureJoinCodes(PC.state);
     const s = readSession();
     if (s) { const a = findAccount(s.id); if (!a || a.status !== 'active') writeSession(null); }
+    /* v2.0.2: 새 기기면 meta:team 조회(이미 관리자가 있는 팀이면 '첫 관리자 만들기' 숨김) · 기존 관리자 기기면 조용히 마이그레이션 */
+    try { bootTeamMeta(); } catch (e) { }
     let lastPoll = 0;
     async function tick() {
       if (document.hidden) return;
@@ -875,7 +1014,13 @@ PC.screens = PC.screens || {};
     setTimeout(tick, 2500);
     setInterval(tick, 12000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (loggedIn()) kickTeamSync(false); tick(); } });
-    window.addEventListener('online', function () { if (loggedIn()) kickTeamSync(false); });
+    window.addEventListener('online', function () {
+      if (loggedIn()) kickTeamSync(false);
+      if (hasAdminAccountLocal() && teamInfo()) { try { ensureTeamMeta(false).catch(function () { }); } catch (e) { } }
+      else if (!loggedIn() && !hasAnyActiveLocal() && (meta.state === 'fail' || meta.state === 'idle')) {
+        lookupTeamMeta().then(function () { if (isLoginRoute()) PC.render(); }).catch(function () { });
+      }
+    });
   }
 
   const team = PC.team = {
@@ -888,6 +1033,8 @@ PC.screens = PC.screens || {};
     joinByCode, lookupRemote, importRemoteConti, pullRequests,
     ensureJoinCodes, reissueContiCode, reissueTeamCode,
     init, kickTeamSync, onLocalSave, teamPull, teamPush, publishContiCodes, buildContiCodePayload,
+    /* v2.0.2: 비밀 아닌 팀 존재 표시(meta:team) */
+    META_KEY, META_PW, teamMeta: function () { return meta; }, lookupTeamMeta, pushTeamMeta, ensureTeamMeta, syncTeamMeta: ensureTeamMeta,
     inviteMessage, tsStatus: tsStatusText, tsAuto: function (v) { ts.auto = !!v; saveTs(); if (ts.auto) kickTeamSync(true); }
   };
   void team;

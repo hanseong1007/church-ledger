@@ -278,7 +278,7 @@ window.PC = window.PC || {};
     $('#setNotABC', scr).onclick = () => { s.notation = 'ABC'; PC.saveState(); PC.render(); };
     $('#setNotVCH', scr).onclick = () => { s.notation = 'VCH'; PC.saveState(); PC.render(); };
     const tnInp = $('#setTeamName', scr);
-    if (tnInp) tnInp.onchange = () => { s.teamName = tnInp.value.trim() || '덕신'; if (PC.state.team) PC.state.team.name = s.teamName; PC.saveState(); PC.toast('팀 이름을 "' + s.teamName + '"로 저장했어요'); };
+    if (tnInp) tnInp.onchange = () => { s.teamName = tnInp.value.trim() || '덕신'; if (PC.state.team) PC.state.team.name = s.teamName; PC.saveState(); PC.toast('팀 이름을 "' + s.teamName + '"로 저장했어요'); try { if (PC.team && PC.team.syncTeamMeta) PC.team.syncTeamMeta(true).catch(function () { }); } catch (e) { } };
     const stBtn = $('#setTeam', scr); if (stBtn) stBtn.onclick = () => ui.go('team');
     const siBtn = $('#setInvite', scr); if (siBtn) siBtn.onclick = () => PC.openInviteModal(null);
     const slBtn = $('#setLogout', scr);

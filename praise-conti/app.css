@@ -658,3 +658,9 @@ body.worship-immersive { background: #fff !important; }
 /* 사인 배지 + 메모가 함께 있을 때 겹치지 않게 (메모를 배지 아래로) */
 .w-stage.has-cue .w-msg { top: 104px; }
 .worship.immersive .w-stage.has-cue .w-msg { top: calc(150px + env(safe-area-inset-top, 0px)); }
+
+/* ── v2.0.2 — 로그인 화면: 팀 정보 확인 중 … · 확인 실패(다시 확인) · 이미 관리자가 있는 팀 안내 ── */
+.meta-card { border: 1.5px solid #dbe4ff; background: #f6f8ff; }
+.meta-card .meta-ico { font-size: 18px; line-height: 1; }
+.meta-card .fine { color: #44506a; }
+.meta-exists-note { color: var(--sub); margin: 6px 6px 0; font-weight: 700; }

@@ -192,22 +192,22 @@ window.PC = window.PC || {};
   function unb64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
   const te = new TextEncoder(), td = new TextDecoder();
 
-  function deriveKey(pw) {
+  function deriveKey(pw, quiet) {
     const k = String(pw || '');
     if (keyCacheMap.has(k)) return keyCacheMap.get(k);
     const p = crypto.subtle.importKey('raw', te.encode(k), 'PBKDF2', false, ['deriveKey']).then(base =>
       crypto.subtle.deriveKey({ name: 'PBKDF2', salt: te.encode('praise-conti-sync-v1'), iterations: 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
-    ).then(key => { stats.deriveCount++; return key; }).catch(err => { keyCacheMap.delete(k); throw err; });
+    ).then(key => { if (!quiet) stats.deriveCount++; return key; }).catch(err => { keyCacheMap.delete(k); throw err; });
     keyCacheMap.set(k, p);
     return p;
   }
-  function encrypt(text, pw) {
-    return deriveKey(pw).then(key => { const iv = crypto.getRandomValues(new Uint8Array(12)); return crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text)).then(ct => { stats.encCount++; return 'enc1:' + b64(iv) + '.' + b64(new Uint8Array(ct)); }); });
+  function encrypt(text, pw, quiet) {
+    return deriveKey(pw, quiet).then(key => { const iv = crypto.getRandomValues(new Uint8Array(12)); return crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text)).then(ct => { if (!quiet) stats.encCount++; return 'enc1:' + b64(iv) + '.' + b64(new Uint8Array(ct)); }); });
   }
-  function decrypt(data, pw) {
-    return deriveKey(pw).then(key => {
+  function decrypt(data, pw, quiet) {
+    return deriveKey(pw, quiet).then(key => {
       const s = String(data || ''); if (s.indexOf('enc1:') !== 0) throw new Error('암호문 형식이 아니에요');
-      const parts = s.slice(5).split('.'); return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(parts[0]) }, key, unb64(parts[1] || '')).then(buf => { stats.decCount++; return td.decode(buf); });
+      const parts = s.slice(5).split('.'); return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(parts[0]) }, key, unb64(parts[1] || '')).then(buf => { if (!quiet) stats.decCount++; return td.decode(buf); });
     });
   }
   /* v1.2.0: 같은 내용 중복 업로드 스킵용 빠른 해시 (큰 문자열도 표본만 훑어 오래 걸리지 않음) */
@@ -367,12 +367,13 @@ window.PC = window.PC || {};
 
   async function kvGet(key, password, opts) {
     if (!haveCrypto()) throw new Error('이 기기는 암호화를 지원하지 않아요');
+    const quiet = !!(opts && opts.meta);   /* v2.0.2: meta:team 공개 상수 열쇠 — 동기화 진단 카운터(stats)에는 넣지 않는다 */
     const res = await kvPost({ action: 'get', key: String(key) }, (opts && opts.ms) || 0);
     if (!res || !res.ok) throw new Error((res && res.message) || '동기화 서버 응답 오류');
     kvMeta[key] = { rev: Number(res.rev || 0), updatedAt: Number(res.updatedAt || 0) }; saveKvMeta();
     if (!res.data) return null;
     let payload = null;
-    try { payload = unpackDoc(await decrypt(res.data, password)); } catch (e) { payload = null; }
+    try { payload = unpackDoc(await decrypt(res.data, password, quiet)); } catch (e) { payload = null; }
     if (payload === null) return null;   /* 다른 종류의 코드로 암호화된 칸이거나 열쇠가 다름 → 없음 */
     return { rev: Number(res.rev || 0), updatedAt: Number(res.updatedAt || 0), payload: payload };
   }
@@ -381,9 +382,10 @@ window.PC = window.PC || {};
   async function kvPush(key, password, payload, opts) {
     opts = opts || {};
     if (!haveCrypto()) throw new Error('이 기기는 암호화를 지원하지 않아요');
+    const quiet = !!opts.meta;
     const json = JSON.stringify(payload);
     let comp; try { comp = 'z' + b64(pako.deflateRaw(json, { level: 5 })); } catch (e) { comp = json; }
-    const data = await encrypt(comp, password);
+    const data = await encrypt(comp, password, quiet);
     let rev = (kvMeta[key] && Number(kvMeta[key].rev)) || 0;
     const send = function (force) {
       const body = { action: 'push', key: String(key), data: data, rev: rev };
@@ -395,7 +397,7 @@ window.PC = window.PC || {};
     if (res && res.conflict) {
       kvMeta[key] = { rev: Number(res.rev || 0), updatedAt: Number(res.updatedAt || 0) }; saveKvMeta();
       let remote = null;
-      if (res.data) { try { remote = unpackDoc(await decrypt(res.data, password)); } catch (e) { remote = null; } }
+      if (res.data) { try { remote = unpackDoc(await decrypt(res.data, password, quiet)); } catch (e) { remote = null; } }
       if (opts.onConflict) { const verdict = await opts.onConflict(remote, Number(res.rev || 0)); if (verdict === 'abort') return { ok: false, conflict: true, remote: remote }; }
       res = await send(true);
       if (res && res.ok) { kvMeta[key] = { rev: Number(res.rev || 0), updatedAt: Date.now() }; saveKvMeta(); return { ok: true, rev: kvMeta[key].rev }; }

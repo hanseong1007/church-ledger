@@ -7,7 +7,7 @@ window.PC = window.PC || {};
   'use strict';
   const PC = window.PC;
 
-  PC.VERSION = '2.0.1';
+  PC.VERSION = '2.0.2';
   PC.STATE_KEY = 'praise_conti_state_v1';
   PC.SYNC_KEY = 'praise_conti_sync_v1';
   PC.SESSION_KEY = 'praise_conti_session_v1';       /* v2.0.0: 이 기기에 로그인한 계정(기기별) */
