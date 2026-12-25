@@ -179,6 +179,7 @@ function renderApp() {
   el('root').innerHTML = html;
   setSync(S.sync, S.syncMsg);
   syncSheetHint();
+  if (window.ReceiptScan && window.ReceiptScan.refreshBadges) { try { window.ReceiptScan.refreshBadges(); } catch (e) {} }
 }
 
 /* 월별계획표 — 표가 화면보다 넓을 때만 '좌우로 넘겨 보세요' 안내를 보입니다 */

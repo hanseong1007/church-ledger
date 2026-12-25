@@ -1004,7 +1004,7 @@ function ledgerBookBody() {
 
   h += '<div class="stat-grid" style="margin-bottom:12px"><div class="stat present"><b>' + money(inc) + '</b><span>이번 달 수입</span></div><div class="stat absent"><b>' + money(exp) + '</b><span>이번 달 지출</span></div><div class="stat enroll"><b>' + money(inc - exp) + '</b><span>이번 달 수지</span></div><div class="stat new"><b>' + money(yearBal) + '</b><span>누계 잔액</span></div></div>';
 
-  h += '<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn" data-act="new-ledger-scan">🧾 영수증 촬영</button><button class="btn mint" data-act="lg-bulk-open">📋 대량 입력</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
+  h += '<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="btn primary" data-act="new-ledger" data-type="in">＋ 수입 기록</button><button class="btn" data-act="new-ledger" data-type="out">－ 지출 기록</button><button class="btn" data-act="new-ledger-scan">🧾 영수증 촬영</button><button class="btn" data-act="ledger-archive">📚 영수증 보관함 <span class="rcp-badge" data-rcp-badge>0</span></button><button class="btn mint" data-act="lg-bulk-open">📋 대량 입력</button><button class="btn ghost" data-act="lgimp-open">📥 엑셀 올리기</button></div>';
 
   if (!list.length) h += '<div class="card">' + emptyBox('💰', '이 달 회계 기록이 없습니다', '수입·지출을 기록하면 주일보고 수입란에 자동으로 연결됩니다') + '</div>';
   else {
@@ -1098,7 +1098,7 @@ function ledgerModal(entry, type) {
   V.receiptDraft = e.receipt || null;
   const cats = (typeof catListFor === 'function') ? catListFor(e.type, e.category) : (e.type === 'in' ? ['헌금', '주일헌금', '감사헌금', '특별헌금', '찬조', '기타수입'] : ['교육자료', '간식·식비', '행사물품', '선물·상품', '교통비', '기타지출']);
   let h = '';
-  h += '<button type="button" class="btn block" data-act="ledger-scan" style="margin-bottom:10px">🧾 영수증 촬영으로 자동 입력</button>';
+  h += '<div class="row" style="gap:6px;margin-bottom:10px"><button type="button" class="btn primary" style="flex:1.3;min-width:0" data-act="ledger-scan">🧾 영수증 촬영</button><button type="button" class="btn" style="flex:1;min-width:0" data-act="ledger-archive">📚 영수증 보관함 <span class="rcp-badge" data-rcp-badge>0</span></button></div>';
   h += '<div class="row" style="gap:6px;margin-bottom:10px"><button class="chip big ' + (e.type === 'in' ? 'mint' : 'gray') + '" data-act="led-type" data-v="in">수입</button><button class="chip big ' + (e.type === 'out' ? 'rose' : 'gray') + '" data-act="led-type" data-v="out">지출</button></div>';
   h += '<div class="grid2"><div class="field"><label>날짜</label><input id="lgDate" type="date" value="' + esc(e.date) + '"></div>';
   h += '<div class="field"><label>금액(원)</label><input id="lgAmount" type="text" inputmode="numeric" value="' + esc(e.amount === '' ? '' : money(e.amount).replace(/,/g, '')) + '" placeholder="0"></div></div>';
@@ -1376,6 +1376,28 @@ function eduReceiptScan(optsIn, cb) {
   const dflt = cats.indexOf('기타지출') >= 0 ? '기타지출' : (cats[cats.length - 1] || '');
   const o = Object.assign({ app: 'edu', categories: cats, defaultCategory: dflt, accent: '#f2604f' }, optsIn || {});
   window.ReceiptScan.scan(o, cb);
+}
+/* 📚 영수증 내역서 보관함 (2026-12-25) — 저장해 둔 영수증을 단건 입력(총합계 1줄) 또는
+   대량 입력(품목별 여러 줄)으로 다시 불러옵니다. */
+function eduOpenReceiptArchive() {
+  if (typeof can === 'function' && !can('ledger.manage')) return toast('회계를 고칠 권한이 없습니다', 'err');
+  if (!window.ReceiptScan || !window.ReceiptScan.openArchive) { toast('영수증 보관함을 불러오지 못했습니다', 'err'); return; }
+  const cats = (typeof ledgerCatsOf === 'function') ? ledgerCatsOf('out').slice() : ['기타지출'];
+  window.ReceiptScan.openArchive({
+    app: 'edu',
+    categories: cats,
+    accent: '#f2604f',
+    allowItemsMode: true
+  }, function (res) {
+    if (!res) return;
+    if (res.archiveLoadMode === 'items' && res.items && res.items.length) {
+      lgBulkOpen('out');
+      setTimeout(function () { eduFillBulkRow(Object.assign({}, res, { mode: 'items', target: '0' })); }, 80);
+    } else {
+      ledgerModal(null, 'out');
+      setTimeout(function () { eduFillLedgerModal(res); }, 80);
+    }
+  });
 }
 function eduReceiptMemo(r, itemName) {
   let memo = String((r && r.merchant) || '').trim();
@@ -2175,6 +2197,7 @@ document.addEventListener('click', async function (ev) {
         return;
       }
       case 'ledger-scan': eduReceiptScan({}, r => { if (r) eduFillLedgerModal(r); }); return;
+      case 'ledger-archive': eduOpenReceiptArchive(); return;
       case 'lgb-scan': lgbScanFlow(); return;
       case 'lg-bulk-open': lgBulkOpen(t.dataset.type); return;
       case 'lgb-type': lgBulkType(Number(t.dataset.i), t.dataset.v); return;

@@ -13,11 +13,17 @@
  *
  *  파서가 찾는 값: 거래일(YYYY-MM-DD) · 합계 금액 · 상호명 · 주요 품목 · 결제수단 · 항목 추천
  *  의존: vendor/tesseract/* (tesseract.min.js·worker.min.js·tesseract-core-simd-lstm.wasm(.js)·lang/*.gz)
+ *
+ *  ▸ 📚 영수증 내역서 보관함 (v1.2.0 · 2026-12-25)
+ *      IndexedDB(deoksin_receipt_archive_v1)에 인식한 영수증 내역서(사진·품목·원문 포함)를 저장한다.
+ *      · 확인 모달 [💾 내역서만 저장] → status 'draft'(임시 보관)
+ *      · 확인 모달 [✓ 회계 입력에 불러오기] → status 'applied'(입력 반영됨) 자동 보관
+ *      · ReceiptScan.openArchive(opts, onLoad) → 검색·상세·수정·삭제·인쇄·JSON 백업/복원·CSV
  */
 (function (global) {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var SCRIPT_BASE = (function () {
     try {
       var s = document.currentScript;
@@ -795,7 +801,46 @@
     '.rcs-wait .box{background:#fff;border-radius:16px;max-width:320px;width:100%;padding:22px 18px;text-align:center;box-shadow:0 18px 46px rgba(0,0,0,.32)}' +
     '.rcs-wait b{font-size:14.5px;color:#1b2a24}' +
     '.rcs-wait p{font-size:12px;color:#5d7168;margin:7px 0 0}' +
-    '.rcs-wait .rcs-spin{margin:0 auto 10px;border-color:rgba(20,60,45,.18);border-top-color:ACCENT}';
+    '.rcs-wait .rcs-spin{margin:0 auto 10px;border-color:rgba(20,60,45,.18);border-top-color:ACCENT}' +
+    '.rcp-badge{display:inline-block;min-width:18px;text-align:center;background:ACCENT;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:2px 6px;line-height:1.25;vertical-align:1px}' +
+    '.rcs-foot.col{flex-direction:column;gap:8px}' +
+    '.rcs-frow{display:flex;gap:8px;width:100%}' +
+    '.rcs-foot-hint{font-size:11px;color:#6a7f75;text-align:center;line-height:1.45}' +
+    '.rcs-btn.soft{background:#fff7e6;border-color:#f0c36a;color:#7a4d00}' +
+    '.rcs-btn.danger{background:#fdeeea;border-color:#f0b5aa;color:#b23a2b}' +
+    '.rcs-btn.sm{height:42px;font-size:12.5px;border-radius:11px;padding:0 8px}' +
+    '.rcs-mask.top{z-index:4400}' +
+    '.rcs-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:4600;background:#16261f;color:#fff;font-size:13px;font-weight:700;padding:11px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90vw;text-align:center}' +
+    '.rcs-choice{background:#fff;border-radius:18px;max-width:360px;width:100%;padding:18px 16px 14px;box-shadow:0 18px 46px rgba(0,0,0,.35);color:#1b2a24}' +
+    '.rcs-choice b{display:block;font-size:15px;margin-bottom:6px}' +
+    '.rcs-choice p{margin:0 0 12px;font-size:12.5px;color:#4f645b;line-height:1.55;white-space:pre-line}' +
+    '.rcs-choice .rcs-btn{height:44px;font-size:13.5px}' +
+    '.rcs-arc-sheet{max-width:560px}' +
+    '.rcs-arc-bar{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:6px;margin:0 0 8px}' +
+    '.rcs-arc-bar input{height:40px;border:1.5px solid #cfdad4;border-radius:10px;padding:0 10px;font-size:13px;font-weight:600;min-width:0;width:100%;box-sizing:border-box;margin:0;background:#fff;color:#1b2a24}' +
+    '.rcs-arc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px}' +
+    '.rcs-arc-chip{border:1.5px solid #cfdad4;background:#fff;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:800;color:#39504a;cursor:pointer}' +
+    '.rcs-arc-chip.on{background:ACCENT;border-color:ACCENT;color:#fff}' +
+    '.rcs-arc-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid #e3ece7}' +
+    '.rcs-arc-tools .rcs-btn{flex:1 1 auto;height:40px;font-size:12px;border-radius:10px;padding:0 8px}' +
+    '.rcs-arc-card{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid #e0e9e4;background:#fff;border-radius:13px;padding:9px;margin:0 0 7px;cursor:pointer;box-sizing:border-box;font-family:inherit}' +
+    '.rcs-arc-card:active{background:#f4f8f6}' +
+    '.rcs-arc-card .ph{width:52px;height:66px;border-radius:8px;object-fit:cover;background:#eef3f0;border:1px solid #d7e2dc;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:22px}' +
+    '.rcs-arc-card .in{flex:1;min-width:0;display:block}' +
+    '.rcs-arc-card .t1{display:flex;align-items:center;gap:5px;font-size:13.5px;font-weight:800;color:#1b2a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.rcs-arc-card .t1 .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}' +
+    '.rcs-arc-card .t2{display:block;font-size:11.5px;color:#5d7168;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.rcs-arc-card .amt{font-size:13.5px;font-weight:900;color:#1b2a24;text-align:right;white-space:nowrap}' +
+    '.rcs-arc-st{display:inline-block;font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;white-space:nowrap;flex:0 0 auto}' +
+    '.rcs-arc-st.draft{background:#fff3d6;color:#8a5a00}' +
+    '.rcs-arc-st.applied{background:#e3f4ea;color:#1c6b4b}' +
+    '.rcs-arc-empty{text-align:center;padding:30px 12px;color:#5d7168;font-size:13px;line-height:1.65}' +
+    '.rcs-arc-empty b{color:#1b2a24}' +
+    '.rcs-arc-dtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}' +
+    '.rcs-arc-back{border:0;background:#eef3f0;border-radius:10px;height:34px;padding:0 11px;font-size:12.5px;font-weight:800;color:#345;cursor:pointer}' +
+    '.rcs-arc-photo{width:100%;max-height:260px;object-fit:contain;background:#0f1a15;border-radius:12px;display:block}' +
+    '.rcs-foot .rcs-frow.det{justify-content:space-between}' +
+    '.rcs-foot .rcs-frow.det .rcs-btn{flex:0 1 auto;font-size:12.5px;padding:0 9px;height:44px;white-space:nowrap}';
 
   function injectStyle(accent) {
     if (accent) ACCENT = accent;
@@ -1178,9 +1223,13 @@
           '<div class="rcs-err" data-rcs="err"></div>' +
           '<details class="rcs-raw"><summary>인식한 글자 원문 보기 (' + ((parsed.lines || []).length) + '줄)</summary><pre data-rcs="raw"></pre></details>' +
         '</div>' +
-        '<div class="rcs-foot">' +
-          '<button type="button" class="rcs-btn" data-rcs="cancel">취소</button>' +
+        '<div class="rcs-foot col">' +
+          '<div class="rcs-frow">' +
+            '<button type="button" class="rcs-btn" data-rcs="cancel">취소</button>' +
+            '<button type="button" class="rcs-btn soft" data-rcs="saveonly">💾 내역서만 저장</button>' +
+          '</div>' +
           '<button type="button" class="rcs-btn primary" data-rcs="ok">✓ 회계 입력에 불러오기</button>' +
+          '<div class="rcs-foot-hint">✓ 를 누르면 내역서가 📚 보관함에 자동 저장됩니다 · 💾 는 장부 입력 없이 보관만</div>' +
         '</div>' +
       '</div>';
     document.body.appendChild(root);
@@ -1317,18 +1366,7 @@
       dateEl.parentNode.appendChild(note2);
     }
 
-    function close(cancel) {
-      document.removeEventListener('keydown', onKey);
-      if (root.parentNode) root.parentNode.removeChild(root);
-      if (cancel) cb(null);
-    }
-    function onKey(e) { if (e.key === 'Escape') close(true); }
-    document.addEventListener('keydown', onKey);
-    root.addEventListener('click', function (e) { if (e.target === root) close(true); });
-    var cancels = root.querySelectorAll('[data-rcs="cancel"]');
-    for (var ci = 0; ci < cancels.length; ci++) cancels[ci].addEventListener('click', function () { close(true); });
-
-    $('ok').addEventListener('click', function () {
+    function collectValues(requireAmount) {
       var cleanItems = [];
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
@@ -1343,14 +1381,14 @@
       var amount = Number(digitsOf(amtEl.value)) || 0;
       if (!amount && cleanItems.length) amount = cleanItems.reduce(function (s, x) { return s + (Number(x.amount) || 0); }, 0);
       var date = String(dateEl.value || '').trim();
-      if (!amount) {
+      if (requireAmount && !amount) {
         errEl.style.display = 'block';
         errEl.textContent = '금액을 확인해 주세요 · 총합계나 품목을 적어 주세요.';
         try { amtEl.focus(); } catch (e) {}
-        return;
+        return null;
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = today;
-      var out = {
+      return {
         date: date,
         amount: amount,
         merchant: String(merEl.value || '').trim(),
@@ -1365,8 +1403,68 @@
         rawText: parsed.rawText || '',
         lines: parsed.lines || []
       };
+    }
+
+    function doClose(cancel) {
       document.removeEventListener('keydown', onKey);
       if (root.parentNode) root.parentNode.removeChild(root);
+      if (cancel) cb(null);
+    }
+    function hasDraftContent() {
+      if (image && image.dataUrl) return true;
+      if (items.length) return true;
+      if (String(merEl.value || '').trim()) return true;
+      if (Number(digitsOf(amtEl.value)) || 0) return true;
+      return false;
+    }
+    function tryCancel() {
+      if (document.getElementById('rcs-choice')) return;
+      if (!hasDraftContent()) { doClose(true); return; }
+      showChoice({
+        title: '영수증 내역서를 닫을까요?',
+        msg: '닫기 전에 📚 보관함에 임시 저장해 두면\n나중에 언제든 다시 불러올 수 있습니다.',
+        buttons: [
+          { value: 'save', label: '💾 임시 저장하고 닫기', primary: true },
+          { value: 'discard', label: '그냥 닫기' },
+          { value: 'back', label: '계속 편집' }
+        ]
+      }, function (val) {
+        if (val === 'back') return;
+        if (val === 'save') {
+          var v = collectValues(false);
+          if (v) {
+            var rec = recordFromValues(v, app, 'draft');
+            archivePut(rec).then(function () { refreshBadges(); rcsToast('📚 보관함에 임시 저장했습니다'); }).catch(function () { rcsToast('보관함에 저장하지 못했습니다'); });
+          }
+        }
+        doClose(true);
+      });
+    }
+    function onKey(e) { if (e.key === 'Escape') { if (document.getElementById('rcs-choice')) return; tryCancel(); } }
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('click', function (e) { if (e.target === root) { if (!document.getElementById('rcs-choice')) tryCancel(); } });
+    var cancels = root.querySelectorAll('[data-rcs="cancel"]');
+    for (var ci = 0; ci < cancels.length; ci++) cancels[ci].addEventListener('click', tryCancel);
+
+    $('saveonly').addEventListener('click', function () {
+      var v = collectValues(false);
+      if (!v) return;
+      if (!v.amount && !v.items.length && !v.merchant && !(v.image && v.image.dataUrl)) {
+        errEl.style.display = 'block';
+        errEl.textContent = '보관할 내용이 없습니다 · 금액·상호·품목·사진 중 하나는 있어야 합니다.';
+        return;
+      }
+      var rec = recordFromValues(v, app, 'draft');
+      archivePut(rec).then(function () { refreshBadges(); rcsToast('📚 보관함에 임시 저장했습니다'); }).catch(function () { rcsToast('보관함에 저장하지 못했습니다 · 저장 공간을 확인해 주세요'); });
+      doClose(true);
+    });
+
+    $('ok').addEventListener('click', function () {
+      var out = collectValues(true);
+      if (!out) return;
+      var rec = recordFromValues(out, app, 'applied');
+      archivePut(rec).then(function () { refreshBadges(); rcsToast('📚 보관함에 저장했습니다 (입력 반영됨)'); }).catch(function () {});
+      doClose(false);
       cb(out);
     });
     setTimeout(function () { try { if (!parsed.amount && !items.length) amtEl.focus(); } catch (e) {} }, 80);
@@ -1588,6 +1686,682 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════
+     15. 📚 영수증 내역서 보관함 — IndexedDB(deoksin_receipt_archive_v1)
+     ══════════════════════════════════════════════════════════════════ */
+
+  var ARCHIVE_DB = 'deoksin_receipt_archive_v1';
+  var ARCHIVE_STORE = 'receipts';
+  var ARCHIVE_COUNT_KEY = 'deoksin_receipt_archive_count_v1';
+  var archiveDbP = null;
+  var APP_LABEL = { root: '금전출납부', edu: '부서업무', generic: '영수증 촬영' };
+  var STATUS_LABEL = { draft: '임시 보관', applied: '입력 반영됨' };
+
+  function openArchiveDb() {
+    if (archiveDbP) return archiveDbP;
+    archiveDbP = new Promise(function (res, rej) {
+      if (!global.indexedDB) { rej(new Error('IndexedDB를 지원하지 않는 브라우저입니다')); return; }
+      var rq;
+      try { rq = global.indexedDB.open(ARCHIVE_DB, 1); } catch (e) { rej(e); return; }
+      rq.onupgradeneeded = function () {
+        try {
+          var db = rq.result;
+          if (!db.objectStoreNames.contains(ARCHIVE_STORE)) db.createObjectStore(ARCHIVE_STORE, { keyPath: 'id' });
+        } catch (e) {}
+      };
+      rq.onsuccess = function () {
+        var db = rq.result;
+        try { db.onversionchange = function () { try { db.close(); } catch (e) {} archiveDbP = null; }; } catch (e) {}
+        res(db);
+      };
+      rq.onerror = function () { rej(rq.error || new Error('보관함을 열지 못했습니다')); };
+      rq.onblocked = function () { rej(new Error('보관함이 다른 창에서 열려 있습니다')); };
+    });
+    archiveDbP.catch(function () { archiveDbP = null; });
+    return archiveDbP;
+  }
+  function archiveAll() {
+    return openArchiveDb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var rq = db.transaction(ARCHIVE_STORE, 'readonly').objectStore(ARCHIVE_STORE).getAll();
+        rq.onsuccess = function () { res(rq.result || []); };
+        rq.onerror = function () { rej(rq.error); };
+      });
+    });
+  }
+  function archivePut(rec) {
+    return openArchiveDb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction(ARCHIVE_STORE, 'readwrite');
+        tx.objectStore(ARCHIVE_STORE).put(rec);
+        tx.oncomplete = function () { res(rec); };
+        tx.onerror = function () { rej(tx.error); };
+        tx.onabort = function () { rej(tx.error || new Error('저장이 취소되었습니다')); };
+      });
+    });
+  }
+  function archivePutMany(list) {
+    return openArchiveDb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction(ARCHIVE_STORE, 'readwrite');
+        var os = tx.objectStore(ARCHIVE_STORE);
+        for (var i = 0; i < list.length; i++) os.put(list[i]);
+        tx.oncomplete = function () { res(list.length); };
+        tx.onerror = function () { rej(tx.error); };
+        tx.onabort = function () { rej(tx.error || new Error('복원이 취소되었습니다')); };
+      });
+    });
+  }
+  function archiveDelete(id) {
+    return openArchiveDb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction(ARCHIVE_STORE, 'readwrite');
+        tx.objectStore(ARCHIVE_STORE).delete(id);
+        tx.oncomplete = function () { res(true); };
+        tx.onerror = function () { rej(tx.error); };
+      });
+    });
+  }
+  function setCachedCount(n) {
+    try { global.localStorage.setItem(ARCHIVE_COUNT_KEY, String(n)); } catch (e) {}
+  }
+  function cachedCount() {
+    try { return Number(global.localStorage.getItem(ARCHIVE_COUNT_KEY)) || 0; } catch (e) { return 0; }
+  }
+  function updateBadgesDom(n) {
+    var els = document.querySelectorAll('[data-rcp-badge]');
+    for (var i = 0; i < els.length; i++) els[i].textContent = String(n);
+  }
+  function refreshBadges() {
+    injectStyle();
+    return archiveAll().then(function (list) {
+      setCachedCount(list.length);
+      updateBadgesDom(list.length);
+      return list.length;
+    }).catch(function () { return cachedCount(); });
+  }
+
+  function newArchiveId() {
+    return 'rcp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+  function pad2n(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtDateTime(ms) {
+    var t = Number(ms) || 0;
+    if (!t) return '-';
+    var d = new Date(t);
+    return d.getFullYear() + '-' + pad2n(d.getMonth() + 1) + '-' + pad2n(d.getDate()) + ' ' + pad2n(d.getHours()) + ':' + pad2n(d.getMinutes());
+  }
+  function normItemsArr(items) {
+    var out = [];
+    for (var i = 0; i < (items || []).length; i++) {
+      var it = items[i] || {};
+      var qty = Math.max(1, Number(it.qty) || 1);
+      var unit = Math.max(0, Math.round(Number(it.unitPrice) || 0));
+      var amt = Math.round(Number(it.amount) || 0);
+      if (!amt && unit) amt = unit * qty;
+      var nm = String(it.name || '').trim();
+      if (!nm && !amt) continue;
+      out.push({ name: nm || ('품목 ' + (out.length + 1)), qty: qty, unitPrice: unit || Math.round(amt / qty), amount: amt });
+    }
+    return out;
+  }
+  function recordFromValues(v, app, status, base) {
+    var now = Date.now();
+    var items = normItemsArr((v && v.items) || []);
+    var amount = Math.round(Number(v && v.amount) || 0);
+    return {
+      id: (base && base.id) || newArchiveId(),
+      date: String((v && v.date) || todayStr()),
+      amount: amount,
+      merchant: String((v && v.merchant) || '').trim(),
+      category: String((v && v.category) || ''),
+      method: String((v && v.method) || ''),
+      items: items,
+      itemsText: makeItemsText(items),
+      image: v && v.image && v.image.dataUrl ? { dataUrl: String(v.image.dataUrl), w: Number(v.image.w) || 0, h: Number(v.image.h) || 0 } : null,
+      rawText: String((v && v.rawText) || ''),
+      lines: (v && v.lines) || [],
+      source: (v && v.source) || 'ocr',
+      status: status === 'applied' ? 'applied' : 'draft',
+      app: String(app || 'generic'),
+      savedAt: (base && base.savedAt) || now,
+      updatedAt: now,
+      appliedAt: status === 'applied' ? now : ((base && base.appliedAt) || null)
+    };
+  }
+
+  var rcsToastTimer = null;
+  function rcsToast(msg) {
+    var el = document.getElementById('rcs-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'rcs-toast'; el.className = 'rcs-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(rcsToastTimer);
+    rcsToastTimer = setTimeout(function () { el.style.display = 'none'; }, 2800);
+  }
+
+  /* 작은 선택 창 — buttons: [{value, label, primary, danger}] · cb(value) */
+  function showChoice(opts, cb) {
+    injectStyle();
+    var old = document.getElementById('rcs-choice');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var root = document.createElement('div');
+    root.id = 'rcs-choice';
+    root.className = 'rcs-mask top';
+    var bs = (opts.buttons || []).map(function (b) {
+      return '<button type="button" class="rcs-btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '') + '" data-v="' + escHtml(b.value) + '">' + escHtml(b.label) + '</button>';
+    }).join('');
+    root.innerHTML = '<div class="rcs-choice" role="dialog" aria-modal="true"><b>' + escHtml(opts.title || '') + '</b><p>' + escHtml(opts.msg || '') + '</p>' +
+      '<div class="rcs-frow" style="flex-direction:column;gap:7px">' + bs + '</div></div>';
+    document.body.appendChild(root);
+    function done(v) { document.removeEventListener('keydown', onKey); if (root.parentNode) root.parentNode.removeChild(root); cb(v); }
+    function onKey(e) { if (e.key === 'Escape') done('back'); }
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-v]') : null;
+      if (t) { done(t.getAttribute('data-v')); return; }
+      if (e.target === root) done('back');
+    });
+  }
+
+  function downloadText(txt, filename, mime) {
+    var blob = new Blob([txt], { type: (mime || 'text/plain') + ';charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename; a.style.display = 'none';
+    document.body.appendChild(a);
+    try { a.click(); } catch (e) {}
+    setTimeout(function () { try { a.parentNode.removeChild(a); URL.revokeObjectURL(url); } catch (e2) {} }, 1500);
+  }
+  function csvCell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+
+  function buildArchivePrintHtml(r) {
+    r = r || {};
+    var rows = '';
+    var items = r.items || [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      rows += '<tr><td class="c">' + (i + 1) + '</td><td>' + escHtml(it.name || '') + '</td><td class="r">' + (Number(it.qty) || 1) + '</td><td class="r">' + (fmtWon(it.unitPrice) || '0') + '</td><td class="r">' + (fmtWon(it.amount) || '0') + '</td></tr>';
+    }
+    if (!rows) rows = '<tr><td colspan="5" class="c">품목 내역 없음</td></tr>';
+    else rows += '<tr class="tot"><td colspan="4" class="r">합계</td><td class="r">' + (fmtWon(r.amount) || '0') + '</td></tr>';
+    var photo = (r.image && r.image.dataUrl) ? '<div class="ph"><img src="' + r.image.dataUrl + '" alt="영수증 사진"><div class="cap">첨부 영수증 사진' + (r.image.w ? ' (' + r.image.w + '×' + r.image.h + ')' : '') + '</div></div>' : '';
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>영수증 내역서 · ' + escHtml(r.merchant || r.date || '') + '</title><style>' +
+      '@page{size:A4;margin:12mm 11mm}' +
+      'body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#111;margin:0}' +
+      'h1{font-size:16pt;text-align:center;margin:0 0 1.5mm;letter-spacing:2px}' +
+      '.sub{text-align:center;font-size:8.5pt;color:#666;margin:0 0 5mm}' +
+      'table{border-collapse:collapse;width:100%;font-size:9.5pt;table-layout:fixed}' +
+      'th,td{border:1px solid #333;padding:1.6mm 2mm;vertical-align:middle;word-break:break-all}' +
+      'th{background:#f2f2f2;font-weight:700;text-align:center}' +
+      'td.r{text-align:right;font-variant-numeric:tabular-nums} td.c{text-align:center}' +
+      'table.info th{width:24mm;background:#f5f5f5} table.info td{font-weight:700}' +
+      'tr.tot td{font-weight:800;background:#fafafa}' +
+      '.big{font-size:14pt;font-weight:900;text-align:right;margin:2.5mm 0 0}' +
+      '.ph{margin-top:5mm;text-align:center;page-break-inside:avoid;break-inside:avoid}' +
+      '.ph img{max-width:100%;max-height:160mm;border:1px solid #bbb;object-fit:contain}' +
+      '.ph .cap{font-size:8pt;color:#777;margin-top:1.5mm}' +
+      'h2{font-size:10.5pt;margin:5mm 0 1.5mm;padding-bottom:1mm;border-bottom:1.5pt solid #333}' +
+      '</style></head><body>' +
+      '<h1>영수증 내역서</h1>' +
+      '<p class="sub">덕신교회 · ' + (r.status === 'applied' ? '입력 반영됨' : '임시 보관') + ' · ' + escHtml(fmtDateTime(r.savedAt)) + '</p>' +
+      '<table class="info"><tr><th>거래일</th><td>' + escHtml(r.date || '-') + '</td><th>결제수단</th><td>' + escHtml(r.method || '-') + '</td></tr>' +
+      '<tr><th>상호명</th><td colspan="3">' + escHtml(r.merchant || '-') + '</td></tr>' +
+      '<tr><th>항목</th><td colspan="3">' + escHtml(r.category || '-') + '</td></tr>' +
+      '<tr><th>총합계</th><td colspan="3">' + (fmtWon(r.amount) || '0') + '원</td></tr></table>' +
+      '<h2>품목 상세 (' + items.length + '개)</h2>' +
+      '<table><colgroup><col style="width:10mm"><col><col style="width:15mm"><col style="width:26mm"><col style="width:30mm"></colgroup>' +
+      '<thead><tr><th>No</th><th>품목명</th><th>수량</th><th>단가</th><th>합계</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<p class="big">총합계 ' + (fmtWon(r.amount) || '0') + '원</p>' + photo +
+      '</body></html>';
+  }
+  function printArchiveRecord(r) {
+    var html = buildArchivePrintHtml(r);
+    var doc = html.replace('</body>', '<scr' + 'ipt>window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},400)});</scr' + 'ipt></body>');
+    var w = null;
+    try { w = global.open('', '_blank'); } catch (e) { w = null; }
+    if (w && w.document) {
+      try { w.document.open(); w.document.write(doc); w.document.close(); try { w.focus(); } catch (e2) {} return true; } catch (e3) {}
+    }
+    try {
+      var fr = document.createElement('iframe');
+      fr.setAttribute('aria-hidden', 'true');
+      fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1160px;border:0;opacity:0';
+      document.body.appendChild(fr);
+      var d = fr.contentWindow.document; d.open(); d.write(doc); d.close();
+      setTimeout(function () { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e4) {} }, 700);
+      setTimeout(function () { try { fr.parentNode.removeChild(fr); } catch (e5) {} }, 60000);
+      return true;
+    } catch (e6) { rcsToast('인쇄 창을 열지 못했습니다'); return false; }
+  }
+
+  /**
+   * 📚 영수증 보관함 열기
+   * @param {object} opts { app:'root'|'edu', categories:[...], accent, allowItemsMode:true }
+   * @param {function} onLoad  [✓ 회계 입력에 불러오기] → onLoad(scan 결과와 같은 모양 + archiveId + archiveLoadMode)
+   */
+  function openArchive(opts, onLoad) {
+    opts = opts || {};
+    injectStyle(opts.accent);
+    var app = opts.app || 'generic';
+    var cats = normCatList(opts.categories).map(function (c) { return c.value; });
+    var st = { all: [], q: '', month: '', status: '', view: 'list', cur: null, dItems: [], dTotalManual: false };
+
+    var root = document.createElement('div');
+    root.className = 'rcs-mask';
+    root.id = 'rcs-archive';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', '영수증 보관함');
+    root.innerHTML = '<div class="rcs-sheet rcs-arc-sheet">' +
+      '<div class="rcs-head"><b data-arc="title">📚 영수증 보관함</b><button type="button" class="rcs-x" data-arc="close">닫기</button></div>' +
+      '<div class="rcs-body" data-arc="body"></div>' +
+      '</div>';
+    document.body.appendChild(root);
+    var body = root.querySelector('[data-arc="body"]');
+    var titleEl = root.querySelector('[data-arc="title"]');
+
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      if (root.parentNode) root.parentNode.removeChild(root);
+    }
+    function onKey(e) { if (e.key === 'Escape') { if (document.getElementById('rcs-choice')) return; close(); } }
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('click', function (e) { if (e.target === root && !document.getElementById('rcs-choice')) close(); });
+    root.querySelector('[data-arc="close"]').addEventListener('click', close);
+
+    function findById(id) { for (var i = 0; i < st.all.length; i++) if (st.all[i].id === id) return st.all[i]; return null; }
+    function bySavedDesc(a, b) { return (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0) || String(b.date || '').localeCompare(String(a.date || '')); }
+    function filtered() {
+      var q = String(st.q || '').trim().toLowerCase();
+      return st.all.filter(function (r) {
+        if (st.status && r.status !== st.status) return false;
+        if (st.month && String(r.date || '').slice(0, 7) !== st.month) return false;
+        if (q) {
+          var names = (r.items || []).map(function (i) { return i && i.name ? i.name : ''; }).join(' ');
+          var hay = [r.merchant, r.category, r.method, r.itemsText, names, r.amount, r.date].join(' ').toLowerCase();
+          if (hay.indexOf(q) < 0) return false;
+        }
+        return true;
+      });
+    }
+
+    function load() {
+      body.innerHTML = '<div class="rcs-arc-empty"><div class="rcs-spin" style="margin:0 auto 10px;border-color:rgba(20,60,45,.18);border-top-color:' + ACCENT + '"></div>보관함을 불러오는 중…</div>';
+      archiveAll().then(function (list) {
+        st.all = (list || []).sort(bySavedDesc);
+        setCachedCount(st.all.length);
+        updateBadgesDom(st.all.length);
+        renderList();
+      }).catch(function (e) {
+        body.innerHTML = '<div class="rcs-arc-empty"><b>보관함을 열지 못했습니다</b><br>이 기기의 저장 공간(IndexedDB)을 쓸 수 없습니다.<br>' + escHtml((e && e.message) || '') + '</div>';
+      });
+    }
+
+    function chipsHtml() {
+      var d = 0, a = 0;
+      for (var i = 0; i < st.all.length; i++) { if (st.all[i].status === 'applied') a++; else d++; }
+      function chip(v, label) { return '<button type="button" class="rcs-arc-chip' + (st.status === v ? ' on' : '') + '" data-arc="status" data-v="' + v + '">' + label + '</button>'; }
+      return chip('', '전체 ' + st.all.length) + chip('draft', '임시 보관 ' + d) + chip('applied', '입력 반영됨 ' + a) +
+        ((st.q || st.month || st.status) ? '<button type="button" class="rcs-arc-chip" data-arc="clear">✕ 조건 지우기</button>' : '');
+    }
+    function cardHtml(r) {
+      var ph = (r.image && r.image.dataUrl) ? '<img class="ph" src="' + r.image.dataUrl + '" alt="영수증 사진" loading="lazy">' : '<span class="ph">🧾</span>';
+      var sc = r.status === 'applied' ? 'applied' : 'draft';
+      var n = (r.items || []).length;
+      var t2 = escHtml(r.date || '') + ' · ' + escHtml(r.category || '항목 없음') + (r.method ? ' · ' + escHtml(r.method) : '') + (n ? ' · 품목 ' + n + '개' : '');
+      var t3 = escHtml(APP_LABEL[r.app] || '영수증') + ' · 저장 ' + escHtml(fmtDateTime(r.savedAt));
+      return '<button type="button" class="rcs-arc-card" data-arc="open" data-id="' + escHtml(r.id) + '">' + ph +
+        '<span class="in"><span class="t1"><span class="rcs-arc-st ' + sc + '">' + STATUS_LABEL[sc] + '</span><span class="nm">' + escHtml(r.merchant || '(상호 없음)') + '</span></span>' +
+        '<span class="t2">' + t2 + '</span><span class="t2">' + t3 + '</span></span>' +
+        '<span class="amt">' + (fmtWon(r.amount) || '0') + '원</span></button>';
+    }
+    function listAreaHtml(list) {
+      if (!st.all.length) return '<div class="rcs-arc-empty">📚 보관된 영수증 내역서가 없습니다<br><b>🧾 영수증 촬영</b> → <b>💾 내역서만 저장</b>으로 찍어 둔 내역서를 보관해 보세요.</div>';
+      if (!list.length) return '<div class="rcs-arc-empty">조건에 맞는 내역서가 없습니다<br>검색어나 필터를 바꿔 보세요.</div>';
+      var h = '';
+      for (var i = 0; i < list.length; i++) h += cardHtml(list[i]);
+      return h;
+    }
+    function paintList() {
+      var chipsEl = body.querySelector('[data-arc="chips"]');
+      if (chipsEl) chipsEl.innerHTML = chipsHtml();
+      var wrap = body.querySelector('[data-arc="listwrap"]');
+      if (wrap) wrap.innerHTML = listAreaHtml(filtered());
+    }
+    function renderList() {
+      st.view = 'list';
+      st.cur = null;
+      titleEl.innerHTML = '📚 영수증 보관함 <span class="rcs-sub">' + st.all.length + '건</span>';
+      body.innerHTML =
+        '<div class="rcs-arc-bar"><input id="rcs-arc-q" data-arc="q" type="search" autocomplete="off" placeholder="🔍 상호·항목·품목 검색" value="' + escHtml(st.q) + '" aria-label="영수증 검색">' +
+        '<input id="rcs-arc-month" data-arc="month" type="month" value="' + escHtml(st.month) + '" aria-label="거래 월"></div>' +
+        '<div class="rcs-arc-chips" data-arc="chips"></div>' +
+        '<div data-arc="listwrap"></div>' +
+        '<div class="rcs-arc-tools">' +
+          '<button type="button" class="rcs-btn" data-arc="json">📤 JSON 백업</button>' +
+          '<button type="button" class="rcs-btn" data-arc="restore">📥 JSON 복원</button>' +
+          '<button type="button" class="rcs-btn" data-arc="csv">📄 CSV 내려받기</button>' +
+          '<input type="file" accept=".json,application/json" data-arc="restorefile" hidden>' +
+        '</div>' +
+        '<p class="rcs-note" style="text-align:center">보관함은 이 기기(브라우저) 안에 저장됩니다 · 기기를 바꾸려면 JSON 백업/복원을 쓰세요.</p>';
+      body.querySelector('[data-arc="q"]').addEventListener('input', function () { st.q = this.value || ''; paintList(); });
+      body.querySelector('[data-arc="month"]').addEventListener('change', function () { st.month = this.value || ''; paintList(); });
+      body.querySelector('[data-arc="restorefile"]').addEventListener('change', onRestoreFile);
+      paintList();
+    }
+
+    function doBackup() {
+      var list = st.all.slice().sort(bySavedDesc);
+      var payload = { app: 'deoksin-receipt-archive', version: 1, exportedAt: new Date().toISOString(), count: list.length, records: list };
+      downloadText(JSON.stringify(payload), '영수증보관함_백업_' + todayStr().replace(/-/g, '') + '.json', 'application/json');
+      rcsToast('📤 JSON 백업 파일을 내려받았습니다 (' + list.length + '건)');
+    }
+    function doCsv() {
+      var list = st.all.slice().sort(bySavedDesc);
+      var head = ['번호', '거래일', '상호명', '항목', '결제수단', '총합계', '품목수', '품목상세', '상태', '저장시각', '앱'];
+      var lines = [head.map(csvCell).join(',')];
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        var detail = (r.items || []).map(function (it) { return (it.name || '') + ' ' + (Number(it.qty) || 1) + 'x' + (fmtWon(it.unitPrice) || '0') + '=' + (fmtWon(it.amount) || '0'); }).join(' / ');
+        lines.push([i + 1, r.date, r.merchant, r.category, r.method, r.amount, (r.items || []).length, detail, STATUS_LABEL[r.status] || r.status, fmtDateTime(r.savedAt), APP_LABEL[r.app] || r.app].map(csvCell).join(','));
+      }
+      downloadText('\uFEFF' + lines.join('\r\n'), '영수증보관함_' + todayStr().replace(/-/g, '') + '.csv', 'text/csv');
+      rcsToast('📄 CSV 파일을 내려받았습니다 (' + list.length + '건)');
+    }
+    function onRestoreFile(e) {
+      var f = e.target.files && e.target.files[0];
+      try { e.target.value = ''; } catch (er) {}
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var parsed;
+        try { parsed = JSON.parse(String(rd.result || '')); } catch (er) { rcsToast('JSON 파일을 읽지 못했습니다'); return; }
+        var recs = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.records) ? parsed.records : null);
+        if (!recs) { rcsToast('영수증 보관함 백업 파일이 아닙니다'); return; }
+        var clean = [];
+        for (var i = 0; i < recs.length; i++) {
+          var r = recs[i];
+          if (!r || typeof r !== 'object') continue;
+          var it = normItemsArr(r.items || []);
+          clean.push({
+            id: r.id ? String(r.id) : newArchiveId(),
+            date: /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) ? String(r.date) : '',
+            amount: Math.round(Number(r.amount) || 0),
+            merchant: String(r.merchant || ''),
+            category: String(r.category || ''),
+            method: String(r.method || ''),
+            items: it,
+            itemsText: String(r.itemsText || makeItemsText(it) || ''),
+            image: r.image && r.image.dataUrl ? { dataUrl: String(r.image.dataUrl), w: Number(r.image.w) || 0, h: Number(r.image.h) || 0 } : null,
+            rawText: String(r.rawText || ''),
+            lines: Array.isArray(r.lines) ? r.lines : [],
+            source: String(r.source || 'restore'),
+            status: r.status === 'applied' ? 'applied' : 'draft',
+            app: String(r.app || 'generic'),
+            savedAt: Number(r.savedAt) || Date.now(),
+            updatedAt: Number(r.updatedAt) || Date.now(),
+            appliedAt: Number(r.appliedAt) || null
+          });
+        }
+        if (!clean.length) { rcsToast('복원할 내역서가 없습니다'); return; }
+        var ids = {};
+        for (var j = 0; j < st.all.length; j++) ids[st.all[j].id] = 1;
+        var added = 0;
+        for (var k = 0; k < clean.length; k++) if (!ids[clean[k].id]) added++;
+        var updated = clean.length - added;
+        showChoice({
+          title: 'JSON 백업 복원',
+          msg: '내역서 ' + clean.length + '건을 복원할까요?\n새로 추가 ' + added + '건 · 덮어쓰기 ' + updated + '건',
+          buttons: [{ value: 'ok', label: '📥 복원하기', primary: true }, { value: 'back', label: '취소' }]
+        }, function (v) {
+          if (v !== 'ok') return;
+          archivePutMany(clean).then(function () { return archiveAll(); }).then(function (list) {
+            st.all = (list || []).sort(bySavedDesc);
+            setCachedCount(st.all.length);
+            updateBadgesDom(st.all.length);
+            renderList();
+            rcsToast('📥 ' + clean.length + '건을 복원했습니다');
+          }).catch(function () { rcsToast('복원하지 못했습니다'); });
+        });
+      };
+      rd.onerror = function () { rcsToast('파일을 읽지 못했습니다'); };
+      rd.readAsText(f, 'utf-8');
+    }
+
+    /* ── 상세 보기 · 수정 ─────────────────────────────────────────── */
+    function dSum() { var s = 0; for (var i = 0; i < st.dItems.length; i++) s += Number(st.dItems[i].amount) || 0; return s; }
+    function dDigits(s) { return String(s == null ? '' : s).replace(/[^\d]/g, '').slice(0, 9); }
+    function openDetail(rec) {
+      st.view = 'detail';
+      st.cur = rec;
+      st.dItems = normItemsArr(rec.items || []).map(function (it) { return { name: it.name, qty: it.qty, unitPrice: it.unitPrice, amount: it.amount }; });
+      st.dTotalManual = !!rec.amount;
+      paintDetail();
+      try { root.querySelector('.rcs-sheet').scrollTop = 0; } catch (e) {}
+    }
+    function paintDetail() {
+      var r = st.cur;
+      if (!r) { renderList(); return; }
+      var sc = r.status === 'applied' ? 'applied' : 'draft';
+      titleEl.innerHTML = '🧾 영수증 내역서 <span class="rcs-sub">' + (STATUS_LABEL[sc] || '') + '</span>';
+      var catOpts = cats.slice();
+      if (r.category && catOpts.indexOf(r.category) < 0) catOpts.push(r.category);
+      if (!r.category) catOpts.unshift('');
+      var catSel = '<select id="rcs-arc-cat" data-arc="f-cat">' + catOpts.map(function (c) { return '<option value="' + escHtml(c) + '"' + (c === (r.category || '') ? ' selected' : '') + '>' + escHtml(c || '선택 안 함') + '</option>'; }).join('') + '</select>';
+      var metOpts = ['', '카드', '현금', '계좌이체', '영수증', '기타'];
+      if (r.method && metOpts.indexOf(r.method) < 0) metOpts.push(r.method);
+      var metSel = '<select id="rcs-arc-method" data-arc="f-method">' + metOpts.map(function (m) { return '<option value="' + escHtml(m) + '"' + (m === (r.method || '') ? ' selected' : '') + '>' + escHtml(m || '선택 안 함') + '</option>'; }).join('') + '</select>';
+      var h = '';
+      h += '<div class="rcs-arc-dtop"><button type="button" class="rcs-arc-back" data-arc="back">← 목록으로</button><span class="rcs-arc-st ' + sc + '">' + (STATUS_LABEL[sc] || '') + '</span></div>';
+      if (r.image && r.image.dataUrl) {
+        h += '<div style="margin:6px 0 2px"><img class="rcs-arc-photo" src="' + r.image.dataUrl + '" alt="영수증 원본 사진"><div class="rcs-note" style="text-align:center">원본 영수증 사진' + (r.image.w ? ' · ' + r.image.w + '×' + r.image.h : '') + '</div></div>';
+      } else {
+        h += '<div class="rcs-arc-empty" style="padding:14px">📷 첨부된 영수증 사진이 없습니다</div>';
+      }
+      h += '<div class="rcs-grid2"><div class="rcs-field"><label for="rcs-arc-date">거래일</label><input id="rcs-arc-date" data-arc="f-date" type="date" value="' + escHtml(r.date || '') + '"></div>' +
+        '<div class="rcs-field"><label for="rcs-arc-amount">총합계(원)</label><input id="rcs-arc-amount" data-arc="f-amount" type="text" inputmode="numeric" autocomplete="off" value="' + escHtml(fmtWon(r.amount)) + '" placeholder="0"></div></div>';
+      h += '<div class="rcs-field"><label for="rcs-arc-merchant">매장(상호명)</label><input id="rcs-arc-merchant" data-arc="f-merchant" type="text" autocomplete="off" value="' + escHtml(r.merchant || '') + '" placeholder="예: 이마트24 조례점"></div>';
+      h += '<div class="rcs-grid2"><div class="rcs-field"><label for="rcs-arc-cat">항목</label>' + catSel + '</div><div class="rcs-field"><label for="rcs-arc-method">결제수단</label>' + metSel + '</div></div>';
+      h += '<div class="rcs-items-box"><div class="rcs-items-head"><b>품목 <span class="rcs-icount">' + st.dItems.length + '</span>개 <span class="rcs-ihint">(수량 × 단가 → 합계)</span></b>' +
+        '<button type="button" class="rcs-add" data-arc="d-add">＋ 품목 추가</button></div>' +
+        '<div class="rcs-ithead"><span>품목명</span><span>수량</span><span>단가</span><span>합계</span><span></span></div>' +
+        '<div class="rcs-items" data-arc="d-items"></div>' +
+        '<div class="rcs-sumrow"><span>품목 합계</span><b data-arc="d-sum">0</b><span>원</span></div></div>';
+      h += '<div class="rcs-note">' + escHtml(APP_LABEL[r.app] || '영수증') + '에서 저장 · 처음 저장 ' + escHtml(fmtDateTime(r.savedAt)) +
+        (r.updatedAt && r.updatedAt !== r.savedAt ? ' · 고친 때 ' + escHtml(fmtDateTime(r.updatedAt)) : '') +
+        (r.appliedAt ? ' · 입력 반영 ' + escHtml(fmtDateTime(r.appliedAt)) : '') + '</div>';
+      if (r.rawText) h += '<details class="rcs-raw"><summary>인식한 글자 원문 보기 (' + ((r.lines && r.lines.length) || 0) + '줄)</summary><pre>' + escHtml(r.rawText) + '</pre></details>';
+      h += '<div class="rcs-foot col" style="margin:14px -15px 0;padding:11px 15px 14px">';
+      if (opts.allowItemsMode) {
+        h += '<div class="rcs-field" style="margin:0"><label for="rcs-arc-loadmode">회계 입력으로 불러올 때</label><select id="rcs-arc-loadmode" data-arc="f-loadmode">' +
+          '<option value="single">① 장부 입력칸 1줄로 불러오기 (총합계)</option>' +
+          '<option value="items"' + (st.dItems.length ? '' : ' disabled') + '>② 대량 입력 — 품목별 여러 줄로 불러오기 (' + st.dItems.length + '줄)</option></select></div>';
+      }
+      h += '<div class="rcs-frow det">' +
+        '<button type="button" class="rcs-btn sm danger" data-arc="del">🗑️ 삭제</button>' +
+        '<button type="button" class="rcs-btn sm" data-arc="save">💾 수정 저장</button>' +
+        '<button type="button" class="rcs-btn sm" data-arc="print">🖨️ 내역서 인쇄</button>' +
+        '</div>' +
+        '<button type="button" class="rcs-btn primary" data-arc="load">✓ 회계 입력에 불러오기</button>' +
+        '</div>';
+      body.innerHTML = h;
+
+      var itemsEl = body.querySelector('[data-arc="d-items"]');
+      var amtEl = body.querySelector('[data-arc="f-amount"]');
+      var sumEl = body.querySelector('[data-arc="d-sum"]');
+      var cntEl = body.querySelector('.rcs-icount');
+      function dRow(it, idx) {
+        return '<div class="rcs-item" data-i="' + idx + '">' +
+          '<input data-f="name" type="text" autocomplete="off" value="' + escHtml(it.name || '') + '" placeholder="품목명" aria-label="품목명">' +
+          '<input data-f="qty" type="text" inputmode="numeric" autocomplete="off" value="' + escHtml(String(it.qty || 1)) + '" aria-label="수량">' +
+          '<input data-f="unitPrice" type="text" inputmode="numeric" autocomplete="off" value="' + escHtml(fmtWon(it.unitPrice)) + '" placeholder="0" aria-label="단가">' +
+          '<input data-f="amount" type="text" inputmode="numeric" autocomplete="off" value="' + escHtml(fmtWon(it.amount)) + '" placeholder="0" aria-label="합계">' +
+          '<button type="button" class="rcs-idx" data-arc="d-del" data-i="' + idx + '" aria-label="품목 삭제">×</button></div>';
+      }
+      function dRender() {
+        if (!st.dItems.length) itemsEl.innerHTML = '<div class="rcs-empty">품목이 없습니다 · [＋ 품목 추가]로 넣을 수 있습니다.</div>';
+        else { var x = ''; for (var i = 0; i < st.dItems.length; i++) x += dRow(st.dItems[i], i); itemsEl.innerHTML = x; }
+        if (cntEl) cntEl.textContent = String(st.dItems.length);
+      }
+      function dRefresh(force) {
+        var s = dSum();
+        if (!st.dTotalManual || force) { amtEl.value = fmtWon(s); st.dTotalManual = false; }
+        if (sumEl) sumEl.textContent = fmtWon(s) || '0';
+      }
+      itemsEl.addEventListener('input', function (e) {
+        var inp = e.target && e.target.getAttribute && e.target.getAttribute('data-f') ? e.target : null;
+        if (!inp) return;
+        var row = inp.parentNode;
+        var idx = Number(row.getAttribute('data-i'));
+        var it = st.dItems[idx];
+        if (!it) return;
+        var f = inp.getAttribute('data-f');
+        if (f === 'name') { it.name = String(inp.value || '').trim(); return; }
+        var v = dDigits(inp.value);
+        if (f === 'qty') {
+          it.qty = v ? Number(v) : 1;
+          inp.value = v ? String(it.qty) : '';
+          it.amount = Math.round((Number(it.unitPrice) || 0) * it.qty);
+          var a0 = row.querySelector('[data-f="amount"]'); if (a0) a0.value = fmtWon(it.amount);
+        } else if (f === 'unitPrice') {
+          it.unitPrice = Number(v) || 0;
+          inp.value = fmtWon(it.unitPrice);
+          it.amount = Math.round(it.unitPrice * (Number(it.qty) || 1));
+          var a1 = row.querySelector('[data-f="amount"]'); if (a1) a1.value = fmtWon(it.amount);
+        } else if (f === 'amount') {
+          it.amount = Number(v) || 0;
+          inp.value = fmtWon(it.amount);
+          if (it.qty > 0 && it.amount % it.qty === 0) {
+            it.unitPrice = it.amount / it.qty;
+            var u1 = row.querySelector('[data-f="unitPrice"]'); if (u1) u1.value = fmtWon(it.unitPrice);
+          }
+        }
+        st.dTotalManual = false;
+        dRefresh(true);
+      });
+      itemsEl.addEventListener('click', function (e) {
+        var b = e.target && e.target.getAttribute && e.target.getAttribute('data-arc') === 'd-del' ? e.target : null;
+        if (!b) return;
+        var idx = Number(b.getAttribute('data-i'));
+        if (idx >= 0 && idx < st.dItems.length) {
+          st.dItems.splice(idx, 1);
+          st.dTotalManual = false;
+          dRender();
+          dRefresh(true);
+        }
+      });
+      amtEl.addEventListener('input', function () {
+        var v = dDigits(this.value);
+        this.value = v ? Number(v).toLocaleString('ko-KR') : '';
+        st.dTotalManual = true;
+      });
+      dRender();
+      dRefresh(true);
+      if (r.amount) { amtEl.value = fmtWon(r.amount); st.dTotalManual = true; }
+    }
+
+    function readDetail() {
+      var r = st.cur;
+      var date = String((body.querySelector('[data-arc="f-date"]') || {}).value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = r.date || todayStr();
+      var amount = Number(dDigits((body.querySelector('[data-arc="f-amount"]') || {}).value)) || 0;
+      if (!amount && st.dItems.length) { for (var i = 0; i < st.dItems.length; i++) amount += Number(st.dItems[i].amount) || 0; }
+      var merchant = String((body.querySelector('[data-arc="f-merchant"]') || {}).value || '').trim();
+      var category = String((body.querySelector('[data-arc="f-cat"]') || {}).value || '');
+      var method = String((body.querySelector('[data-arc="f-method"]') || {}).value || '');
+      var modeEl = body.querySelector('[data-arc="f-loadmode"]');
+      return {
+        values: {
+          date: date, amount: amount, merchant: merchant, category: category, method: method,
+          items: st.dItems, image: r.image || null, rawText: r.rawText || '', lines: r.lines || [], source: r.source || 'archive'
+        },
+        mode: modeEl ? String(modeEl.value || 'single') : 'single'
+      };
+    }
+    function saveDetail(rec) {
+      archivePut(rec).then(function () {
+        for (var i = 0; i < st.all.length; i++) if (st.all[i].id === rec.id) { st.all[i] = rec; break; }
+        st.cur = rec;
+        paintDetail();
+        rcsToast('💾 수정 내용을 저장했습니다');
+      }).catch(function () { rcsToast('저장하지 못했습니다 · 저장 공간을 확인해 주세요'); });
+    }
+
+    function action(a, t) {
+      if (a === 'status') { st.status = t.getAttribute('data-v') || ''; paintList(); return; }
+      if (a === 'clear') { st.q = ''; st.month = ''; st.status = ''; renderList(); return; }
+      if (a === 'open') { var rec = findById(t.getAttribute('data-id')); if (rec) openDetail(rec); return; }
+      if (a === 'json') { doBackup(); return; }
+      if (a === 'restore') { var rf = body.querySelector('[data-arc="restorefile"]'); if (rf) rf.click(); return; }
+      if (a === 'csv') { doCsv(); return; }
+      if (a === 'back') { renderList(); return; }
+      if (!st.cur) return;
+      if (a === 'd-add') {
+        st.dItems.push({ name: '', qty: 1, unitPrice: 0, amount: 0 });
+        st.dTotalManual = false;
+        paintDetail();
+        try { var rows = body.querySelectorAll('[data-arc="d-items"] .rcs-item'); var last = rows[rows.length - 1]; if (last) last.querySelector('[data-f="name"]').focus(); } catch (e) {}
+        return;
+      }
+      if (a === 'save') {
+        var rd = readDetail();
+        var rec1 = recordFromValues(rd.values, st.cur.app, st.cur.status, st.cur);
+        saveDetail(rec1);
+        return;
+      }
+      if (a === 'print') { printArchiveRecord(st.cur); return; }
+      if (a === 'del') {
+        var cur = st.cur;
+        showChoice({
+          title: '영수증 내역서를 삭제할까요?',
+          msg: (cur.merchant || '(상호 없음)') + ' · ' + (fmtWon(cur.amount) || '0') + '원\n삭제하면 되돌릴 수 없습니다.',
+          buttons: [{ value: 'del', label: '🗑️ 삭제', danger: true, primary: true }, { value: 'back', label: '취소' }]
+        }, function (v) {
+          if (v !== 'del') return;
+          archiveDelete(cur.id).then(function () {
+            st.all = st.all.filter(function (x) { return x.id !== cur.id; });
+            setCachedCount(st.all.length);
+            updateBadgesDom(st.all.length);
+            st.cur = null;
+            renderList();
+            rcsToast('🗑️ 내역서를 삭제했습니다');
+          }).catch(function () { rcsToast('삭제하지 못했습니다'); });
+        });
+        return;
+      }
+      if (a === 'load') {
+        var rr = readDetail();
+        if (!rr.values.amount && !rr.values.items.length && !rr.values.merchant) { rcsToast('불러올 내용이 없습니다'); return; }
+        var rec2 = recordFromValues(rr.values, st.cur.app, 'applied', st.cur);
+        var mode = rr.mode;
+        archivePut(rec2).then(function () {
+          for (var i = 0; i < st.all.length; i++) if (st.all[i].id === rec2.id) { st.all[i] = rec2; break; }
+          updateBadgesDom(st.all.length);
+        }).catch(function () {});
+        close();
+        var res = {
+          date: rec2.date, amount: rec2.amount, merchant: rec2.merchant,
+          items: rec2.items, itemsText: rec2.itemsText,
+          category: rec2.category, method: rec2.method,
+          target: '', mode: mode === 'items' ? 'items' : 'total',
+          image: rec2.image || null, source: rec2.source || 'archive',
+          rawText: rec2.rawText || '', lines: rec2.lines || [],
+          archiveId: rec2.id, archiveLoadMode: mode === 'items' ? 'items' : 'single'
+        };
+        if (typeof onLoad === 'function') onLoad(res);
+        return;
+      }
+    }
+    body.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-arc]') : null;
+      if (!t || !body.contains(t)) return;
+      action(t.getAttribute('data-arc'), t);
+    });
+
+    load();
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
      14. 공개 API
      ══════════════════════════════════════════════════════════════════ */
 
@@ -1608,6 +2382,11 @@
   global.ReceiptScan = {
     version: VERSION,
     scan: scan,
+    openArchive: openArchive,
+    archiveList: archiveAll,
+    archiveCount: refreshBadges,
+    cachedCount: cachedCount,
+    refreshBadges: refreshBadges,
     parseReceipt: parseReceipt,
     pickCategory: pickCategory,
     shrinkCanvasToDataUrl: shrinkCanvasToDataUrl,
@@ -1630,7 +2409,18 @@
       pickMethod: pickMethod,
       matchCatKeys: matchCatKeys,
       parseDateText: parseDateText,
+      buildArchivePrintHtml: buildArchivePrintHtml,
+      recordFromValues: recordFromValues,
       assetBase: function () { return SCRIPT_BASE; }
     }
   };
+
+  /* 스타일은 앱이 뜨자마자 넣어 둔다(건수 배지·보관함 버튼 모양) · 처음 열리면 건수 배지 갱신 */
+  try {
+    if (document.head) injectStyle();
+  } catch (e) {}
+  try {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { refreshBadges(); });
+    else setTimeout(function () { refreshBadges(); }, 0);
+  } catch (e) {}
 })(window);
