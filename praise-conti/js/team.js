@@ -162,21 +162,26 @@ PC.screens = PC.screens || {};
     } catch (e) { return false; }
   }
   /* 관리자 기기(로컬에 admin 계정) — 시트의 meta:team 이 없거나 팀명이 다르면 조용히 올려 둔다 (v2.0.0/v2.0.1 마이그레이션) */
+  let metaEnsuring = false;
   async function ensureTeamMeta(force) {
     if (!teamInfo() || !hasAdminAccountLocal()) return false;
     if (!metaOnline() || !PC.sync || !PC.sync.kvGet || !PC.sync.kvPush) return false;
+    if (metaEnsuring) return false;
     const tn = teamNameStr(), tc = teamCodeStr();
     const rec = loadMetaPush();
     if (!force && rec && rec.teamName === tn && rec.code === tc) return false;
-    let needPush = true;
+    metaEnsuring = true;
     try {
-      const got = await PC.sync.kvGet(META_KEY, META_PW, { ms: 4000, meta: true });
-      const pm = (got && got.payload) ? parseMetaPayload(got.payload) : null;
-      if (pm && pm.teamName === tn) needPush = false;
-    } catch (e) { return false; }
-    if (needPush) return await pushTeamMeta({ ms: 4500 });
-    saveMetaPush({ teamName: tn, code: tc, at: Date.now() });
-    return false;
+      let needPush = true;
+      try {
+        const got = await PC.sync.kvGet(META_KEY, META_PW, { ms: 4000, meta: true });
+        const pm = (got && got.payload) ? parseMetaPayload(got.payload) : null;
+        if (pm && pm.teamName === tn) needPush = false;
+      } catch (e) { return false; }
+      if (needPush) return await pushTeamMeta({ ms: 4500 });
+      saveMetaPush({ teamName: tn, code: tc, at: Date.now() });
+      return false;
+    } finally { metaEnsuring = false; }
   }
   /* 앱 시작 — 새 기기면 바로 조회(로그인 화면의 '첫 관리자 만들기' 표시를 정한다), 관리자 기기면 조용히 마이그레이션 */
   function bootTeamMeta() {
@@ -615,6 +620,8 @@ PC.screens = PC.screens || {};
     if (!canTeamSync() || tsBusy) return;
     const pulled = await teamPull(true);
     if (!pulled) { await teamPush(true, !!force); }
+    /* v2.0.2: 팀 동기화 뒤에도 관리자 기기면 meta:team 을 맞춰 둔다 (이미 같으면 네트워크 없이 건너뜀) */
+    if (hasAdminAccountLocal()) { try { ensureTeamMeta(false).catch(function () { }); } catch (e) { } }
     await publishContiCodes();
   }
   function kickTeamSync(immediate) {
