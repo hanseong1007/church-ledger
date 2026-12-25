@@ -455,8 +455,19 @@ const Sync = {
     if (!Api.on() || !S.dek) return false;
     let changed = false;
     try {
-      const r = await Api.call({ action: 'doc_pull' }, 15000);
+      /* ☁️ 📚 영수증 보관함에 바뀐 것이 있으면 자료 새로고침(doc_pull)에 곁들여 함께 받습니다 (2026-12-25) */
+      const req = { action: 'doc_pull' };
+      try {
+        if (window.ReceiptScan && window.ReceiptScan.archivePullCursor) {
+          const c = window.ReceiptScan.archivePullCursor('edu');
+          if (c != null) req.arc_since = c;
+        }
+      } catch (eA) { }
+      const r = await Api.call(req, 15000);
       if (!r.ok) throw new Error(r.message || r.error || '불러오기 실패');
+      if (r.arc === 1 && Array.isArray(r.arcRows) && window.ReceiptScan && window.ReceiptScan.archiveApplyRows) {
+        try { window.ReceiptScan.archiveApplyRows(r.arcRows, { hasMore: !!r.arcHasMore, serverTime: r.serverTime }); } catch (eB) { }
+      }
       if (!r.chunks || !r.chunks.length) {
         S.rev = r.rev || 0;
         if (!quiet) setSync('saved', '새 자료 없음');
@@ -1646,3 +1657,29 @@ function parseTalentText(text) {
   }
   return out.length ? out : null;
 }
+
+/* ============================================================
+   ☁️ 📚 영수증 내역서 보관함 구글 시트 동기화 연결 (2026-12-25 · receipt-scan.js v1.3.0)
+   - 보관함 기록은 이 기기에서 AES-256-GCM(계정 열쇠 DEK)으로 잠근 뒤 조각내어 `보관함` 탭에 보관합니다.
+     (계정 자료와 같은 암호화 규약 · 서버에는 암호문만 갑니다)
+   - 내려받기는 자료 새로고침(doc_pull)에 곁들여 바뀐 행만 받고, 보관함을 열 때 한 번 더 확인합니다.
+   ============================================================ */
+window.ReceiptArchiveHost = {
+  app: 'edu',
+  url: function () { return Api.url; },
+  token: function () { return Api.token || Api.loadToken(); },
+  userName: function () { return (S.me && S.me.name) || ''; },
+  loggedIn: function () { return !!(S.me && S.dek && (Api.token || Api.loadToken())); },
+  chunkSize: 45000,
+  chunkUnit: 'chars',
+  seal: function (jsonStr) {
+    if (!S.dek) return Promise.reject(new Error('no_key'));
+    return Crypto.seal(S.dek, ENC.encode(String(jsonStr))).then(function (pack) { return JSON.stringify(pack); });
+  },
+  open: function (str) {
+    if (!S.dek) return Promise.reject(new Error('no_key'));
+    var pack = null;
+    try { pack = JSON.parse(String(str)); } catch (e) { return Promise.reject(new Error('bad_pack')); }
+    return Crypto.open(S.dek, pack).then(function (bytes) { return DEC.decode(bytes); });
+  }
+};

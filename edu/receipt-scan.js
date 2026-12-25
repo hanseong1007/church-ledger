@@ -14,16 +14,21 @@
  *  파서가 찾는 값: 거래일(YYYY-MM-DD) · 합계 금액 · 상호명 · 주요 품목 · 결제수단 · 항목 추천
  *  의존: vendor/tesseract/* (tesseract.min.js·worker.min.js·tesseract-core-simd-lstm.wasm(.js)·lang/*.gz)
  *
- *  ▸ 📚 영수증 내역서 보관함 (v1.2.0 · 2026-12-25)
+ *  ▸ 📚 영수증 내역서 보관함 (v1.3.0 · 2026-12-25)
  *      IndexedDB(deoksin_receipt_archive_v1)에 인식한 영수증 내역서(사진·품목·원문 포함)를 저장한다.
  *      · 확인 모달 [💾 내역서만 저장] → status 'draft'(임시 보관)
  *      · 확인 모달 [✓ 회계 입력에 불러오기] → status 'applied'(입력 반영됨) 자동 보관
  *      · ReceiptScan.openArchive(opts, onLoad) → 검색·상세·수정·삭제·인쇄·JSON 백업/복원·CSV
+ *      · ☁️ 구글 시트 암호화 동기화 (v1.3.0) — 다른 기기·다른 담당자와 함께 보고 고칩니다.
+ *          호스트 앱이 window.ReceiptArchiveHost = { app, url, token, userName, loggedIn, chunkSize, seal?, open? }
+ *          를 정의하면 자동으로 연결됩니다. 저장/수정/삭제는 이 기기에 먼저 반영되고 뒤에서 조용히 올라가며,
+ *          보관함을 열 때·주기적으로·장부 동기화(sync_all/doc_pull)에 곁들여 바뀐 것만 내려받습니다.
+ *          같은 id 는 updatedAt 이 큰 쪽이 이기고, 삭제는 deletedAt tombstone 으로 남아 되살아나지 않습니다.
  */
 (function (global) {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var SCRIPT_BASE = (function () {
     try {
       var s = document.currentScript;
@@ -839,6 +844,10 @@
     '.rcs-arc-dtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}' +
     '.rcs-arc-back{border:0;background:#eef3f0;border-radius:10px;height:34px;padding:0 11px;font-size:12.5px;font-weight:800;color:#345;cursor:pointer}' +
     '.rcs-arc-photo{width:100%;max-height:260px;object-fit:contain;background:#0f1a15;border-radius:12px;display:block}' +
+    '.rcs-arc-sync{flex:0 0 auto;font-size:10px;font-weight:800;color:#31574a;background:#e9f3ee;border-radius:999px;padding:3px 7px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}' +
+    '.rcs-arc-sync.pending{background:#fff3d6;color:#8a5a00}' +
+    '.rcs-arc-sync.off{background:#f1f3f2;color:#6a7f75}' +
+    '.rcs-arc-sync.err{background:#fde9e6;color:#b23a32}' +
     '.rcs-foot .rcs-frow.det{justify-content:space-between}' +
     '.rcs-foot .rcs-frow.det .rcs-btn{flex:0 1 auto;font-size:12.5px;padding:0 9px;height:44px;white-space:nowrap}';
 
@@ -1434,7 +1443,7 @@
           var v = collectValues(false);
           if (v) {
             var rec = recordFromValues(v, app, 'draft');
-            archivePut(rec).then(function () { refreshBadges(); rcsToast('📚 보관함에 임시 저장했습니다'); }).catch(function () { rcsToast('보관함에 저장하지 못했습니다'); });
+            archivePut(rec).then(function () { refreshBadges(); archiveSyncSoon(); rcsToast('📚 보관함에 임시 저장했습니다'); }).catch(function () { rcsToast('보관함에 저장하지 못했습니다'); });
           }
         }
         doClose(true);
@@ -1455,7 +1464,7 @@
         return;
       }
       var rec = recordFromValues(v, app, 'draft');
-      archivePut(rec).then(function () { refreshBadges(); rcsToast('📚 보관함에 임시 저장했습니다'); }).catch(function () { rcsToast('보관함에 저장하지 못했습니다 · 저장 공간을 확인해 주세요'); });
+      archivePut(rec).then(function () { refreshBadges(); archiveSyncSoon(); rcsToast('📚 보관함에 임시 저장했습니다'); }).catch(function () { rcsToast('보관함에 저장하지 못했습니다 · 저장 공간을 확인해 주세요'); });
       doClose(true);
     });
 
@@ -1463,7 +1472,7 @@
       var out = collectValues(true);
       if (!out) return;
       var rec = recordFromValues(out, app, 'applied');
-      archivePut(rec).then(function () { refreshBadges(); rcsToast('📚 보관함에 저장했습니다 (입력 반영됨)'); }).catch(function () {});
+      archivePut(rec).then(function () { refreshBadges(); archiveSyncSoon(); rcsToast('📚 보관함에 저장했습니다 (입력 반영됨)'); }).catch(function () {});
       doClose(false);
       cb(out);
     });
@@ -1719,13 +1728,22 @@
     archiveDbP.catch(function () { archiveDbP = null; });
     return archiveDbP;
   }
-  function archiveAll() {
+  /* 모든 기록(삭제 tombstone 포함) — 동기화·병합용 내부 전용 */
+  function archiveAllRaw() {
     return openArchiveDb().then(function (db) {
       return new Promise(function (res, rej) {
         var rq = db.transaction(ARCHIVE_STORE, 'readonly').objectStore(ARCHIVE_STORE).getAll();
         rq.onsuccess = function () { res(rq.result || []); };
         rq.onerror = function () { rej(rq.error); };
       });
+    });
+  }
+  /* 보관함 화면·백업용 — 삭제(deletedAt tombstone)된 기록은 빼고 돌려줍니다 */
+  function archiveAll() {
+    return archiveAllRaw().then(function (list) {
+      var out = [];
+      for (var i = 0; i < list.length; i++) { if (!list[i].deletedAt && !list[i]._del) out.push(list[i]); }
+      return out;
     });
   }
   function archivePut(rec) {
@@ -1804,8 +1822,22 @@
     }
     return out;
   }
+  /* 삭제는 무겁운 사진·원문을 빼고 deletedAt tombstone 으로 남깁니다 — 다른 기기에서도 지워지고 되살아나지 않게 */
+  function tombstoneOf(rec, by) {
+    var now = Date.now();
+    var user = String(by || '').trim();
+    return {
+      id: rec.id, date: rec.date || '', amount: Math.round(Number(rec.amount) || 0), merchant: rec.merchant || '',
+      status: rec.status === 'applied' ? 'applied' : 'draft', app: rec.app || 'generic',
+      savedAt: Number(rec.savedAt) || now, updatedAt: now,
+      createdBy: rec.createdBy || '', updatedBy: user || rec.updatedBy || '',
+      deletedAt: now, deletedBy: user || rec.deletedBy || '',
+      _dirty: true
+    };
+  }
   function recordFromValues(v, app, status, base) {
     var now = Date.now();
+    var user = archiveUserName();
     var items = normItemsArr((v && v.items) || []);
     var amount = Math.round(Number(v && v.amount) || 0);
     return {
@@ -1825,8 +1857,464 @@
       app: String(app || 'generic'),
       savedAt: (base && base.savedAt) || now,
       updatedAt: now,
-      appliedAt: status === 'applied' ? now : ((base && base.appliedAt) || null)
+      appliedAt: status === 'applied' ? now : ((base && base.appliedAt) || null),
+      createdBy: (base && base.createdBy) || user || '',
+      updatedBy: user || (base && base.updatedBy) || '',
+      _dirty: true
     };
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     13.5 ☁️ 보관함 구글 시트 동기화 (v1.3.0 · 2026-12-25)
+     · 호스트 앱이 window.ReceiptArchiveHost = { app, url, token, userName, loggedIn,
+         chunkSize, chunkUnit:'bytes'|'chars', seal?, open? } 를 정의하면 자동으로 연결된다.
+     · 저장·수정·삭제는 이 기기(IndexedDB)에 즉시 반영하고, 뒤에서 조용히 암호화해 올린다.
+     · 보관함을 열 때 / 장부 동기화에 곁들여(sync_all·doc_pull 의 arcRows) / 주기적으로
+       바뀐 것만 받아와 id 기준 updatedAt 최신본으로 병합한다.
+     ══════════════════════════════════════════════════════════════════ */
+  var SYNC_META_KEY = 'deoksin_receipt_archive_sync_v1';
+  var SYNC_FIELDS = ['id', 'date', 'amount', 'merchant', 'category', 'method', 'items', 'itemsText', 'image', 'rawText', 'lines',
+    'source', 'status', 'app', 'savedAt', 'updatedAt', 'appliedAt', 'createdBy', 'updatedBy', 'deletedAt', 'deletedBy'];
+  var SYNC = {
+    cfg: null, busy: false, busyP: null, again: false, state: 'off', lastAt: 0, err: '',
+    fails: 0, retryTimer: null, soonTimer: null, contTimer: null, watchTimer: null,
+    wasLogged: false, serverOldAt: 0, pollMs: 120000, chunkSize: 34000, chunkUnit: 'bytes', openUi: null
+  };
+
+  function archiveAutoConfigure() {
+    try {
+      if (!SYNC.cfg && global.ReceiptArchiveHost) archiveConfigureSync(global.ReceiptArchiveHost);
+    } catch (e) {}
+  }
+  function archiveConfigureSync(cfg) {
+    if (!cfg) { SYNC.cfg = null; SYNC.state = 'off'; return SYNC; }
+    SYNC.cfg = cfg;
+    SYNC.chunkSize = Math.max(4000, Number(cfg.chunkSize) || 34000);
+    SYNC.chunkUnit = cfg.chunkUnit === 'chars' ? 'chars' : 'bytes';
+    SYNC.pollMs = Math.max(15000, Number(cfg.pollMs) || 120000);
+    startArchiveWatch();
+    return SYNC;
+  }
+  function archiveLoggedIn() {
+    var c = SYNC.cfg;
+    if (!c) return false;
+    try { return typeof c.loggedIn === 'function' ? !!c.loggedIn() : true; } catch (e) { return false; }
+  }
+  function archiveUserName() {
+    var c = SYNC.cfg;
+    try { if (c && typeof c.userName === 'function') return String(c.userName() || '').trim(); } catch (e) {}
+    return '';
+  }
+  function archiveAppName() {
+    try { return String((SYNC.cfg && SYNC.cfg.app) || 'root'); } catch (e) { return 'root'; }
+  }
+  function metaKeyOf(app) { return SYNC_META_KEY + '_' + String(app || 'root'); }
+  function loadSyncMeta(app) {
+    try {
+      var m = JSON.parse(global.localStorage.getItem(metaKeyOf(app)) || 'null');
+      if (m && typeof m === 'object') return m;
+    } catch (e) {}
+    return { since: 0, lastPullAt: 0 };
+  }
+  function saveSyncMeta(app, m) {
+    try { global.localStorage.setItem(metaKeyOf(app), JSON.stringify(m)); } catch (e) {}
+  }
+  /* 호스트 앱(장부 동기화)이 arc_since 로 넘길 마지막 위치 */
+  function archivePullCursor(app) {
+    var m = loadSyncMeta(app || archiveAppName());
+    return Number(m.since) || 0;
+  }
+  function hostUrl() {
+    var u = SYNC.cfg && SYNC.cfg.url;
+    try { return String(typeof u === 'function' ? (u() || '') : (u || '')); } catch (e) { return ''; }
+  }
+  function hostToken() {
+    var t = SYNC.cfg && SYNC.cfg.token;
+    try { return String(typeof t === 'function' ? (t() || '') : (t || '')); } catch (e) { return ''; }
+  }
+  function hostPost(payload, ms) {
+    var url = hostUrl();
+    var token = hostToken();
+    if (!url || !token) return Promise.reject(new Error('login_required'));
+    var body = {};
+    for (var k in payload) if (Object.prototype.hasOwnProperty.call(payload, k)) body[k] = payload[k];
+    body.token = token;
+    var opt = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), cache: 'no-store', redirect: 'follow' };
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = null;
+    if (ctrl) { opt.signal = ctrl.signal; timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, ms || 25000); }
+    return fetch(url, opt).then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.text();
+    }).then(function (t) {
+      try { return JSON.parse(t); } catch (e) { throw new Error('bad_response'); }
+    }).catch(function (err) {
+      clearTimeout(timer);
+      if (err && err.name === 'AbortError') throw new Error('timeout');
+      throw err;
+    });
+  }
+  function archiveEncodeStr(str) {
+    var c = SYNC.cfg;
+    if (c && typeof c.seal === 'function') return Promise.resolve(c.seal(str)).then(function (s) { return String(s == null ? '' : s); });
+    return Promise.resolve(String(str == null ? '' : str));
+  }
+  function archiveDecodeStr(str) {
+    var c = SYNC.cfg;
+    if (c && typeof c.open === 'function') return Promise.resolve(c.open(str)).then(function (s) { return String(s == null ? '' : s); });
+    return Promise.resolve(String(str == null ? '' : str));
+  }
+  function archiveSanitizeRecord(rec) {
+    var o = {};
+    for (var i = 0; i < SYNC_FIELDS.length; i++) {
+      var k = SYNC_FIELDS[i];
+      if (rec[k] !== undefined && rec[k] !== null) o[k] = rec[k];
+    }
+    if (!o.updatedAt) o.updatedAt = Number(rec.updatedAt) || Date.now();
+    return o;
+  }
+  function archiveSplitChunks(s, limit, unit) {
+    s = String(s == null ? '' : s);
+    if (!s) return [];
+    if (unit !== 'bytes') {
+      var out = [];
+      for (var i = 0; i < s.length; i += limit) out.push(s.slice(i, i + limit));
+      return out;
+    }
+    var enc = null;
+    try { enc = new TextEncoder(); } catch (e) {}
+    function blen(str) {
+      if (enc) return enc.encode(str).length;
+      try { return unescape(encodeURIComponent(str)).length; } catch (e2) { return str.length * 2; }
+    }
+    var arr = Array.from ? Array.from(s) : s.split('');
+    var res = [], cur = '', curB = 0;
+    for (var k = 0; k < arr.length; k++) {
+      var b = blen(arr[k]);
+      if (curB + b > limit && cur) { res.push(cur); cur = ''; curB = 0; }
+      cur += arr[k]; curB += b;
+    }
+    if (cur) res.push(cur);
+    return res;
+  }
+
+  function pullArcPage(since, cur) {
+    var payload = { action: 'arc_pull', since: Number(since) || 0 };
+    if (cur) payload.cur = cur;
+    return hostPost(payload, 30000).then(function (d) {
+      if (!d || d.ok !== true) {
+        var e = (d && (d.error || '')) || '';
+        if (e === 'unauthorized' || e === 'must_change_password') throw new Error('unauthorized');
+        if (e === 'unknown_action') throw new Error('server_old');
+        throw new Error(e || 'pull_failed');
+      }
+      if (d.arc !== 1) throw new Error('server_old');
+      return d;
+    });
+  }
+  function groupArcRows(rows) {
+    var map = {};
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!r || !r.id) continue;
+      var id = String(r.id);
+      var u = Number(r.updatedAt) || 0;
+      var g = map[id];
+      if (!g || u > g.u) g = map[id] = { id: id, u: u, deleted: false, rows: [] };
+      if (u === g.u) {
+        if (r.deleted === true) g.deleted = true;
+        g.rows.push(r);
+      }
+    }
+    var out = [];
+    for (var k in map) if (Object.prototype.hasOwnProperty.call(map, k)) out.push(map[k]);
+    return out;
+  }
+  function decodeArcPackages(pkgs) {
+    var out = [];
+    var chain = Promise.resolve();
+    pkgs.forEach(function (pkg) {
+      chain = chain.then(function () {
+        pkg.rows.sort(function (a, b) { return (Number(a.idx) || 0) - (Number(b.idx) || 0); });
+        var joined = '';
+        for (var i = 0; i < pkg.rows.length; i++) joined += String(pkg.rows[i].data == null ? '' : pkg.rows[i].data);
+        if (!joined) {
+          if (pkg.deleted) out.push({ id: pkg.id, updatedAt: pkg.u, deletedAt: pkg.u, deletedBy: '', _dirty: false });
+          return;
+        }
+        return archiveDecodeStr(joined).then(function (txt) {
+          var rec = null;
+          try { rec = JSON.parse(txt); } catch (e) { rec = null; }
+          if (!rec || typeof rec !== 'object') return;
+          rec.id = rec.id || pkg.id;
+          rec.updatedAt = Number(rec.updatedAt) || pkg.u;
+          if (pkg.deleted && !rec.deletedAt) rec.deletedAt = pkg.u;
+          out.push(rec);
+        }).catch(function () {});
+      });
+    });
+    return chain.then(function () { return out; });
+  }
+  /* 원격 기록을 로컬(IndexedDB)과 병합 — 같은 id 는 updatedAt 이 큰 쪽이 이긴다 */
+  function archiveMergeRemote(remotes) {
+    if (!remotes || !remotes.length) return Promise.resolve({ changed: 0 });
+    return archiveAllRaw().then(function (locals) {
+      var byId = {};
+      for (var i = 0; i < locals.length; i++) byId[locals[i].id] = locals[i];
+      var puts = [];
+      var now = Date.now();
+      for (var j = 0; j < remotes.length; j++) {
+        var rem = remotes[j];
+        if (!rem || !rem.id) continue;
+        var loc = byId[rem.id];
+        var ru = Number(rem.updatedAt) || 0;
+        var lu = loc ? (Number(loc.updatedAt) || 0) : -1;
+        if (!loc || ru > lu) {
+          var next = Object.assign({}, rem, { _dirty: false, _syncAt: now });
+          puts.push(next);
+          byId[rem.id] = next;
+        }
+      }
+      if (!puts.length) return { changed: 0 };
+      return archivePutMany(puts).then(function () {
+        refreshBadges();
+        notifyArchiveUi(true);
+        return { changed: puts.length };
+      });
+    });
+  }
+  function ingestArcRows(rows) {
+    if (!rows || !rows.length) return Promise.resolve({ changed: 0 });
+    var pkgs = groupArcRows(rows);
+    return decodeArcPackages(pkgs).then(function (remotes) { return archiveMergeRemote(remotes); });
+  }
+  function archivePushRecord(rec) {
+    var json = JSON.stringify(archiveSanitizeRecord(rec));
+    return archiveEncodeStr(json).then(function (box) {
+      var chunks = archiveSplitChunks(box, SYNC.chunkSize, SYNC.chunkUnit);
+      if (!chunks.length) chunks = [''];
+      if (chunks.length > 24) throw new Error('too_big');
+      var body = {
+        action: 'arc_push', id: rec.id, updatedAt: Number(rec.updatedAt) || Date.now(), deleted: !!rec.deletedAt,
+        author: String(rec.deletedBy || rec.updatedBy || rec.createdBy || archiveUserName() || '').slice(0, 60), chunks: chunks
+      };
+      return hostPost(body, 30000).then(function (d) {
+        if (!d || d.ok !== true) {
+          var e = (d && (d.error || '')) || '';
+          if (e === 'unauthorized' || e === 'must_change_password') throw new Error('unauthorized');
+          if (e === 'unknown_action') throw new Error('server_old');
+          if (e === 'chunk_big') {
+            var mx = Number(d.max) || 0;
+            var shr = Math.max(4000, Math.min(Math.floor(SYNC.chunkSize * 0.7), mx ? mx - 200 : 0));
+            if (shr < SYNC.chunkSize) { SYNC.chunkSize = shr; return archivePushRecord(rec); }
+          }
+          throw new Error(e || 'push_failed');
+        }
+        if (d.arc !== 1) throw new Error('server_old');
+        return d;
+      });
+    });
+  }
+  function archivePullAll() {
+    var app = archiveAppName();
+    var meta = loadSyncMeta(app);
+    var since = Number(meta.since) || 0;
+    var cur = null, pages = 0, maxS = 0;
+    var collected = [];
+    function step() {
+      return pullArcPage(since, cur).then(function (d) {
+        var rows = Array.isArray(d.rows) ? d.rows : [];
+        for (var i = 0; i < rows.length; i++) { collected.push(rows[i]); maxS = Math.max(maxS, Number(rows[i].savedAt) || 0); }
+        pages++;
+        if (d.hasMore && d.next && pages < 30) { cur = d.next; return step(); }
+        if (maxS > since) meta.since = maxS;
+        meta.lastPullAt = Date.now();
+        saveSyncMeta(app, meta);
+        return ingestArcRows(collected);
+      });
+    }
+    return step();
+  }
+  function archivePushDirty() {
+    return archiveAllRaw().then(function (list) {
+      var dirty = [];
+      for (var i = 0; i < list.length; i++) if (list[i]._dirty) dirty.push(list[i]);
+      if (!dirty.length) return { pushed: 0 };
+      var n = 0;
+      var chain = Promise.resolve();
+      dirty.forEach(function (rec) {
+        chain = chain.then(function () {
+          return archivePushRecord(rec).then(function (res) {
+            rec._dirty = false; rec._syncAt = Date.now();
+            return archivePut(rec).then(function () {
+              n++;
+              if (res && res.stale) return archivePullAll();   /* 다른 기기가 더 최신을 올렸음 → 다시 받아온다 */
+            });
+          });
+        });
+      });
+      return chain.then(function () { if (n) notifyArchiveUi(false); return { pushed: n }; });
+    });
+  }
+  /* 장부 동기화(sync_all · doc_pull) 응답에 곁들여 온 보관함 행을 받습니다 */
+  function archiveApplyRows(rows, extra) {
+    archiveAutoConfigure();
+    rows = Array.isArray(rows) ? rows : [];
+    extra = extra || {};
+    if (!SYNC.cfg) return Promise.resolve(false);
+    return ingestArcRows(rows).then(function () {
+      var app = archiveAppName();
+      var meta = loadSyncMeta(app);
+      var maxS = 0;
+      for (var i = 0; i < rows.length; i++) maxS = Math.max(maxS, Number(rows[i].savedAt) || 0);
+      if (extra && extra.hasMore) {
+        if (!SYNC.contTimer) SYNC.contTimer = setTimeout(function () { SYNC.contTimer = null; archiveSyncTick('continue'); }, 250);
+        return true;
+      }
+      if (maxS > (Number(meta.since) || 0)) meta.since = maxS;
+      meta.lastPullAt = Date.now();
+      saveSyncMeta(app, meta);
+      if (SYNC.state !== 'syncing' && SYNC.state !== 'pending' && SYNC.state !== 'offline') {
+        SYNC.state = 'ok'; SYNC.lastAt = Date.now(); archiveUpdateSyncUi();
+      }
+      return true;
+    }).catch(function () { return false; });
+  }
+  function scheduleArchiveRetry(ms) {
+    if (SYNC.retryTimer) clearTimeout(SYNC.retryTimer);
+    SYNC.retryTimer = setTimeout(function () { SYNC.retryTimer = null; archiveSyncTick('retry'); }, ms);
+  }
+  /* 바뀐 것을 내려받고(증분) 안 올라간 것을 올린다 — 조용히 */
+  function archiveSyncTick(reason) {
+    archiveAutoConfigure();
+    if (!SYNC.cfg) return Promise.resolve(false);
+    if (!archiveLoggedIn()) { SYNC.state = 'login'; archiveUpdateSyncUi(); return Promise.resolve(false); }
+    if (SYNC.busy) { SYNC.again = true; return SYNC.busyP || Promise.resolve(false); }
+    if (SYNC.retryTimer) { clearTimeout(SYNC.retryTimer); SYNC.retryTimer = null; }
+    SYNC.busy = true;
+    SYNC.state = 'syncing'; archiveUpdateSyncUi();
+    var p = archivePullAll().then(function () { return archivePushDirty(); }).then(function () {
+      SYNC.lastAt = Date.now(); SYNC.fails = 0; SYNC.err = ''; SYNC.state = 'ok';
+      archiveUpdateSyncUi();
+      return true;
+    }).catch(function (err) {
+      var m = String((err && err.message) || err || '');
+      SYNC.err = m;
+      if (m === 'login_required' || m === 'unauthorized' || m === 'must_change_password') {
+        SYNC.state = 'login'; SYNC.fails = 0; archiveUpdateSyncUi(); return false;
+      }
+      if (m === 'server_old') {
+        SYNC.state = 'oldserver'; SYNC.serverOldAt = Date.now(); archiveUpdateSyncUi();
+        SYNC.busy = false; SYNC.busyP = null;
+        scheduleArchiveRetry(180000); return false;
+      }
+      SYNC.fails++;
+      var net = /Failed to fetch|NetworkError|Load failed|timeout|HTTP 5\d\d|network/i.test(m);
+      SYNC.state = net ? 'offline' : 'err';
+      archiveUpdateSyncUi();
+      scheduleArchiveRetry(SYNC.fails >= 4 ? 60000 : (net ? Math.min(30000, 5000 * SYNC.fails) : 15000));
+      return false;
+    }).then(function (r) {
+      SYNC.busy = false; SYNC.busyP = null;
+      if (SYNC.again) { SYNC.again = false; setTimeout(function () { archiveSyncTick('again'); }, 150); }
+      return r;
+    });
+    SYNC.busyP = p;
+    return p;
+  }
+  /* 저장 직후 — 상태만 '동기화 대기' 로 바꾸고 잠시 뒤 조용히 올린다 */
+  function archiveSyncSoon(ms) {
+    archiveAutoConfigure();
+    if (!SYNC.cfg) return;
+    if (!archiveLoggedIn()) { if (SYNC.state !== 'login') { SYNC.state = 'login'; archiveUpdateSyncUi(); } return; }
+    if (SYNC.state === 'ok' || SYNC.state === 'off') { SYNC.state = 'pending'; archiveUpdateSyncUi(); }
+    if (SYNC.soonTimer) clearTimeout(SYNC.soonTimer);
+    SYNC.soonTimer = setTimeout(function () { SYNC.soonTimer = null; archiveSyncTick('soon'); }, ms == null ? 700 : ms);
+  }
+  function archiveSyncReset() {
+    SYNC.wasLogged = false; SYNC.busy = false; SYNC.busyP = null; SYNC.again = false; SYNC.fails = 0;
+    SYNC.state = 'off'; SYNC.err = '';
+    if (SYNC.retryTimer) { clearTimeout(SYNC.retryTimer); SYNC.retryTimer = null; }
+    if (SYNC.soonTimer) { clearTimeout(SYNC.soonTimer); SYNC.soonTimer = null; }
+    if (SYNC.contTimer) { clearTimeout(SYNC.contTimer); SYNC.contTimer = null; }
+    archiveUpdateSyncUi();
+  }
+  function syncAgoText(ms) {
+    var t = Number(ms) || 0;
+    if (!t) return '방금';
+    var s = Math.round((Date.now() - t) / 1000);
+    if (s < 10) return '방금';
+    if (s < 60) return s + '초 전';
+    if (s < 3600) return Math.round(s / 60) + '분 전';
+    return Math.round(s / 3600) + '시간 전';
+  }
+  function archiveSyncStatusText() {
+    if (!SYNC.cfg) return '';
+    if (!archiveLoggedIn()) return '🔒 로그인하면 동기화';
+    if (SYNC.state === 'syncing') return '☁️ 동기화 중…';
+    if (SYNC.state === 'ok') return '☁️ 동기화됨 · ' + syncAgoText(SYNC.lastAt);
+    if (SYNC.state === 'pending') return '☁️ 동기화 대기';
+    if (SYNC.state === 'offline') return '⚠️ 오프라인 · 이 기기에 저장됨';
+    if (SYNC.state === 'oldserver') return '☁️ 시트 연결 대기';
+    if (SYNC.state === 'err') return '⚠️ 동기화 지연 · 이 기기에 저장됨';
+    if (SYNC.state === 'login') return '🔒 로그인하면 동기화';
+    return '☁️ 동기화 준비';
+  }
+  function archiveUpdateSyncUi() {
+    var els = document.querySelectorAll('[data-arc="sync"]');
+    for (var i = 0; i < els.length; i++) {
+      var txt = archiveSyncStatusText();
+      if (!txt) { els[i].style.display = 'none'; continue; }
+      els[i].style.display = '';
+      els[i].textContent = txt;
+      var cls = 'rcs-arc-sync';
+      if (SYNC.state === 'pending' || SYNC.state === 'syncing') cls += ' pending';
+      else if (SYNC.state === 'offline' || SYNC.state === 'err') cls += ' err';
+      else if (SYNC.state === 'login' || SYNC.state === 'off' || SYNC.state === 'oldserver') cls += ' off';
+      els[i].className = cls;
+    }
+  }
+  function notifyArchiveUi(reload) {
+    var ui = SYNC.openUi;
+    if (ui && typeof ui.onSync === 'function') { try { ui.onSync(!!reload); } catch (e) {} }
+    archiveUpdateSyncUi();
+  }
+  function archiveSyncStatus() {
+    var meta = loadSyncMeta(archiveAppName());
+    return {
+      configured: !!SYNC.cfg, loggedIn: archiveLoggedIn(), state: SYNC.state, lastAt: SYNC.lastAt, err: SYNC.err,
+      fails: SYNC.fails, since: Number(meta.since) || 0, chunkSize: SYNC.chunkSize, chunkUnit: SYNC.chunkUnit,
+      text: archiveSyncStatusText()
+    };
+  }
+  function startArchiveWatch() {
+    if (SYNC.watchTimer) return;
+    SYNC.watchTimer = setInterval(function () {
+      try {
+        if (document.hidden) return;
+        archiveAutoConfigure();
+        if (!SYNC.cfg) return;
+        var logged = archiveLoggedIn();
+        if (logged && !SYNC.wasLogged) { SYNC.wasLogged = true; archiveSyncSoon(700); }
+        if (!logged && SYNC.wasLogged) {
+          SYNC.wasLogged = false; SYNC.state = 'login';
+          if (SYNC.retryTimer) { clearTimeout(SYNC.retryTimer); SYNC.retryTimer = null; }
+        }
+        archiveUpdateSyncUi();
+        if (logged && !SYNC.busy && !SYNC.retryTimer && !SYNC.soonTimer && Date.now() - SYNC.lastAt > SYNC.pollMs) {
+          if (SYNC.state === 'oldserver' && Date.now() - SYNC.serverOldAt < 180000) return;
+          archiveSyncTick('poll');
+        }
+      } catch (e) {}
+    }, 4000);
+    try {
+      global.addEventListener('online', function () { if (SYNC.cfg && archiveLoggedIn()) archiveSyncSoon(300); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden || !SYNC.cfg || !archiveLoggedIn()) return;
+        if (Date.now() - SYNC.lastAt > Math.min(SYNC.pollMs, 20000)) archiveSyncSoon(500);
+      });
+    } catch (e) {}
   }
 
   var rcsToastTimer = null;
@@ -1942,6 +2430,12 @@
   function openArchive(opts, onLoad) {
     opts = opts || {};
     injectStyle(opts.accent);
+    archiveAutoConfigure();
+    /* 로그인하지 않은 상태에서는 보관함을 열지 않습니다 (동기화·열람 차단) */
+    if (SYNC.cfg && typeof SYNC.cfg.loggedIn === 'function' && !archiveLoggedIn()) {
+      rcsToast('로그인 후 영수증 보관함을 사용할 수 있습니다');
+      return;
+    }
     var app = opts.app || 'generic';
     var cats = normCatList(opts.categories).map(function (c) { return c.value; });
     var st = { all: [], q: '', month: '', status: '', view: 'list', cur: null, dItems: [], dTotalManual: false };
@@ -1953,21 +2447,40 @@
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', '영수증 보관함');
     root.innerHTML = '<div class="rcs-sheet rcs-arc-sheet">' +
-      '<div class="rcs-head"><b data-arc="title">📚 영수증 보관함</b><button type="button" class="rcs-x" data-arc="close">닫기</button></div>' +
+      '<div class="rcs-head"><b data-arc="title">📚 영수증 보관함</b><span class="rcs-arc-sync" data-arc="sync" style="display:none"></span><button type="button" class="rcs-x" data-arc="close">닫기</button></div>' +
       '<div class="rcs-body" data-arc="body"></div>' +
       '</div>';
     document.body.appendChild(root);
     var body = root.querySelector('[data-arc="body"]');
     var titleEl = root.querySelector('[data-arc="title"]');
+    var syncEl = root.querySelector('[data-arc="sync"]');
 
     function close() {
       document.removeEventListener('keydown', onKey);
+      if (SYNC.openUi === myUi) SYNC.openUi = null;
       if (root.parentNode) root.parentNode.removeChild(root);
     }
     function onKey(e) { if (e.key === 'Escape') { if (document.getElementById('rcs-choice')) return; close(); } }
     document.addEventListener('keydown', onKey);
     root.addEventListener('click', function (e) { if (e.target === root && !document.getElementById('rcs-choice')) close(); });
     root.querySelector('[data-arc="close"]').addEventListener('click', close);
+
+    /* 다른 기기·담당자가 바꾼 내용이 내려오면 목록을 다시 읽음 (상세 편집 중이면 건드리지 않음) */
+    function reloadFromDb() {
+      return archiveAll().then(function (list) {
+        st.all = (list || []).sort(bySavedDesc);
+        setCachedCount(st.all.length);
+        updateBadgesDom(st.all.length);
+        if (st.view === 'list') { renderList(); }
+        else if (st.cur) {
+          var now = findById(st.cur.id);
+          if (!now) { renderList(); }
+        }
+      }).catch(function () {});
+    }
+    var myUi = { onSync: function (reload) { if (reload) reloadFromDb(); archiveUpdateSyncUi(); } };
+    SYNC.openUi = myUi;
+    archiveUpdateSyncUi();
 
     function findById(id) { for (var i = 0; i < st.all.length; i++) if (st.all[i].id === id) return st.all[i]; return null; }
     function bySavedDesc(a, b) { return (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0) || String(b.date || '').localeCompare(String(a.date || '')); }
@@ -1992,6 +2505,8 @@
         setCachedCount(st.all.length);
         updateBadgesDom(st.all.length);
         renderList();
+        /* 보관함을 열 때 원격에 바뀐 것이 있으면 받아옵니다 (조용히·뒤에서) */
+        if (SYNC.cfg && archiveLoggedIn()) archiveSyncTick('open');
       }).catch(function (e) {
         body.innerHTML = '<div class="rcs-arc-empty"><b>보관함을 열지 못했습니다</b><br>이 기기의 저장 공간(IndexedDB)을 쓸 수 없습니다.<br>' + escHtml((e && e.message) || '') + '</div>';
       });
@@ -2009,7 +2524,8 @@
       var sc = r.status === 'applied' ? 'applied' : 'draft';
       var n = (r.items || []).length;
       var t2 = escHtml(r.date || '') + ' · ' + escHtml(r.category || '항목 없음') + (r.method ? ' · ' + escHtml(r.method) : '') + (n ? ' · 품목 ' + n + '개' : '');
-      var t3 = escHtml(APP_LABEL[r.app] || '영수증') + ' · 저장 ' + escHtml(fmtDateTime(r.savedAt));
+      var who = (r.createdBy ? '작성 ' + escHtml(r.createdBy) : '') + (r.updatedBy && r.updatedBy !== r.createdBy ? (r.createdBy ? ' (수정 ' : '수정 ') + escHtml(r.updatedBy) + (r.createdBy ? ')' : '') : '');
+      var t3 = (who ? '✍️ ' + who + ' · ' : '') + escHtml(APP_LABEL[r.app] || '영수증') + ' · 저장 ' + escHtml(fmtDateTime(r.savedAt));
       return '<button type="button" class="rcs-arc-card" data-arc="open" data-id="' + escHtml(r.id) + '">' + ph +
         '<span class="in"><span class="t1"><span class="rcs-arc-st ' + sc + '">' + STATUS_LABEL[sc] + '</span><span class="nm">' + escHtml(r.merchant || '(상호 없음)') + '</span></span>' +
         '<span class="t2">' + t2 + '</span><span class="t2">' + t3 + '</span></span>' +
@@ -2043,11 +2559,14 @@
           '<button type="button" class="rcs-btn" data-arc="csv">📄 CSV 내려받기</button>' +
           '<input type="file" accept=".json,application/json" data-arc="restorefile" hidden>' +
         '</div>' +
-        '<p class="rcs-note" style="text-align:center">보관함은 이 기기(브라우저) 안에 저장됩니다 · 기기를 바꾸려면 JSON 백업/복원을 쓰세요.</p>';
+        '<p class="rcs-note" style="text-align:center">' + (SYNC.cfg
+          ? '보관함은 로그인한 교회 계정으로 암호화되어 구글 시트에 자동 동기화됩니다 · 다른 기기·담당자와 함께 보고 고칩니다.'
+          : '보관함은 이 기기(브라우저) 안에 저장됩니다 · 기기를 바꾸려면 JSON 백업/복원을 쓰세요.') + '</p>';
       body.querySelector('[data-arc="q"]').addEventListener('input', function () { st.q = this.value || ''; paintList(); });
       body.querySelector('[data-arc="month"]').addEventListener('change', function () { st.month = this.value || ''; paintList(); });
       body.querySelector('[data-arc="restorefile"]').addEventListener('change', onRestoreFile);
       paintList();
+      archiveUpdateSyncUi();
     }
 
     function doBackup() {
@@ -2099,8 +2618,11 @@
             status: r.status === 'applied' ? 'applied' : 'draft',
             app: String(r.app || 'generic'),
             savedAt: Number(r.savedAt) || Date.now(),
-            updatedAt: Number(r.updatedAt) || Date.now(),
-            appliedAt: Number(r.appliedAt) || null
+            updatedAt: Date.now(),
+            appliedAt: Number(r.appliedAt) || null,
+            createdBy: String(r.createdBy || ''),
+            updatedBy: archiveUserName() || String(r.updatedBy || ''),
+            _dirty: true
           });
         }
         if (!clean.length) { rcsToast('복원할 내역서가 없습니다'); return; }
@@ -2120,6 +2642,7 @@
             setCachedCount(st.all.length);
             updateBadgesDom(st.all.length);
             renderList();
+            archiveSyncSoon();
             rcsToast('📥 ' + clean.length + '건을 복원했습니다');
           }).catch(function () { rcsToast('복원하지 못했습니다'); });
         });
@@ -2167,7 +2690,10 @@
         '<div class="rcs-ithead"><span>품목명</span><span>수량</span><span>단가</span><span>합계</span><span></span></div>' +
         '<div class="rcs-items" data-arc="d-items"></div>' +
         '<div class="rcs-sumrow"><span>품목 합계</span><b data-arc="d-sum">0</b><span>원</span></div></div>';
-      h += '<div class="rcs-note">' + escHtml(APP_LABEL[r.app] || '영수증') + '에서 저장 · 처음 저장 ' + escHtml(fmtDateTime(r.savedAt)) +
+      h += '<div class="rcs-note">' + escHtml(APP_LABEL[r.app] || '영수증') + '에서 저장' +
+        (r.createdBy ? ' · 작성 ' + escHtml(r.createdBy) : '') +
+        ' · 처음 저장 ' + escHtml(fmtDateTime(r.savedAt)) +
+        (r.updatedBy && r.updatedBy !== r.createdBy ? ' · 고친 사람 ' + escHtml(r.updatedBy) : '') +
         (r.updatedAt && r.updatedAt !== r.savedAt ? ' · 고친 때 ' + escHtml(fmtDateTime(r.updatedAt)) : '') +
         (r.appliedAt ? ' · 입력 반영 ' + escHtml(fmtDateTime(r.appliedAt)) : '') + '</div>';
       if (r.rawText) h += '<details class="rcs-raw"><summary>인식한 글자 원문 보기 (' + ((r.lines && r.lines.length) || 0) + '줄)</summary><pre>' + escHtml(r.rawText) + '</pre></details>';
@@ -2258,6 +2784,7 @@
       dRender();
       dRefresh(true);
       if (r.amount) { amtEl.value = fmtWon(r.amount); st.dTotalManual = true; }
+      archiveUpdateSyncUi();
     }
 
     function readDetail() {
@@ -2283,6 +2810,7 @@
         for (var i = 0; i < st.all.length; i++) if (st.all[i].id === rec.id) { st.all[i] = rec; break; }
         st.cur = rec;
         paintDetail();
+        archiveSyncSoon();
         rcsToast('💾 수정 내용을 저장했습니다');
       }).catch(function () { rcsToast('저장하지 못했습니다 · 저장 공간을 확인해 주세요'); });
     }
@@ -2318,12 +2846,15 @@
           buttons: [{ value: 'del', label: '🗑️ 삭제', danger: true, primary: true }, { value: 'back', label: '취소' }]
         }, function (v) {
           if (v !== 'del') return;
-          archiveDelete(cur.id).then(function () {
+          /* 삭제 tombstone(deletedAt) 을 남겨 다른 기기에서도 지워지고 되살아나지 않게 */
+          var tomb = tombstoneOf(cur, archiveUserName());
+          archivePut(tomb).then(function () {
             st.all = st.all.filter(function (x) { return x.id !== cur.id; });
             setCachedCount(st.all.length);
             updateBadgesDom(st.all.length);
             st.cur = null;
             renderList();
+            archiveSyncSoon();
             rcsToast('🗑️ 내역서를 삭제했습니다');
           }).catch(function () { rcsToast('삭제하지 못했습니다'); });
         });
@@ -2337,6 +2868,7 @@
         archivePut(rec2).then(function () {
           for (var i = 0; i < st.all.length; i++) if (st.all[i].id === rec2.id) { st.all[i] = rec2; break; }
           updateBadgesDom(st.all.length);
+          archiveSyncSoon();
         }).catch(function () {});
         close();
         var res = {
@@ -2387,6 +2919,16 @@
     archiveCount: refreshBadges,
     cachedCount: cachedCount,
     refreshBadges: refreshBadges,
+    /* ☁️ 보관함 구글 시트 동기화 (v1.3.0) */
+    configureArchiveSync: archiveConfigureSync,
+    archiveSyncSoon: archiveSyncSoon,
+    archiveSyncTick: archiveSyncTick,
+    archiveSyncReset: archiveSyncReset,
+    archiveSyncStatus: archiveSyncStatus,
+    archivePullCursor: archivePullCursor,
+    archiveApplyRows: archiveApplyRows,
+    archivePullAll: archivePullAll,
+    archiveTombstoneOf: tombstoneOf,
     parseReceipt: parseReceipt,
     pickCategory: pickCategory,
     shrinkCanvasToDataUrl: shrinkCanvasToDataUrl,
@@ -2411,6 +2953,10 @@
       parseDateText: parseDateText,
       buildArchivePrintHtml: buildArchivePrintHtml,
       recordFromValues: recordFromValues,
+      splitChunks: archiveSplitChunks,
+      sanitizeRecord: archiveSanitizeRecord,
+      groupRows: groupArcRows,
+      syncStatus: archiveSyncStatus,
       assetBase: function () { return SCRIPT_BASE; }
     }
   };
@@ -2420,7 +2966,7 @@
     if (document.head) injectStyle();
   } catch (e) {}
   try {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { refreshBadges(); });
-    else setTimeout(function () { refreshBadges(); }, 0);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { refreshBadges(); archiveAutoConfigure(); });
+    else setTimeout(function () { refreshBadges(); archiveAutoConfigure(); }, 0);
   } catch (e) {}
 })(window);

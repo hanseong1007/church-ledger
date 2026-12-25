@@ -2120,6 +2120,18 @@ body.pp-lock{overflow:hidden}
   }
   if ($("btnReceiptArchive")) $("btnReceiptArchive").addEventListener("click", openReceiptArchive);
   if ($("btnQuickArchive")) $("btnQuickArchive").addEventListener("click", openReceiptArchive);
+  /* ☁️ 📚 영수증 내역서 보관함 시트 동기화 (2026-12-25 · receipt-scan.js v1.3.0)
+     - 업로드는 시트의 `보관함` 탭에 enc1(AES-256-GCM) 암호문으로 저장됩니다 (기존 장부와 같은 방식).
+     - 내려받기는 장부 동기화(sync_all)에 곁들여 바뀐 행만 받고, 보관함을 열 때 한 번 더 확인합니다. */
+  window.ReceiptArchiveHost = {
+    app: "root",
+    url: function(){ return SYNC_URL; },
+    token: function(){ return (AUTH && AUTH.token) || ""; },
+    userName: function(){ return displayName(); },
+    loggedIn: function(){ return !!CURRENT_USER && !!(AUTH && AUTH.token); },
+    chunkSize: 30000,
+    chunkUnit: "bytes"
+  };
   if (window.ReceiptScan && window.ReceiptScan.refreshBadges) {
     try { window.ReceiptScan.refreshBadges(); } catch (e) {}
   }
@@ -3023,10 +3035,20 @@ body.pp-lock{overflow:hidden}
     var removed = [];
     var startedAt = Date.now();
     setSyncState("syncing");
-    syncFetch("action=sync_all").then(function(d){
+    var arcQs = "";
+    try {
+      if (window.ReceiptScan && window.ReceiptScan.archivePullCursor) {
+        arcQs = "&arc_since=" + encodeURIComponent(String(window.ReceiptScan.archivePullCursor("root")));
+      }
+    } catch(eA){}
+    syncFetch("action=sync_all" + arcQs).then(function(d){
       if (!d || d.ok !== true){
         if (d && d.error === "must_change_password") throw new Error("must_change_password");
         throw new Error((d && d.error) || "서버 응답 오류");
+      }
+      /* ☁️ 보관함에 바뀐 영수증 내역서가 함께 왔으면 조용히 병합 (장부 동기화는 그대로 진행) */
+      if (d.arc === 1 && window.ReceiptScan && window.ReceiptScan.archiveApplyRows){
+        try { window.ReceiptScan.archiveApplyRows(d.arcRows || [], { hasMore: !!d.arcHasMore, serverTime: d.serverTime }); } catch(eB){}
       }
       var localSigBefore = settingsSnapshot();
       SYNC.applying = true;
@@ -4147,6 +4169,7 @@ body.pp-lock{overflow:hidden}
     if ($("view-item").classList.contains("active")) renderItem();
     if ($("view-budget").classList.contains("active")) renderBudget();
     syncNow();
+    try { if (window.ReceiptScan && window.ReceiptScan.archiveSyncSoon) window.ReceiptScan.archiveSyncSoon(1200); } catch(e){}
     /* 하위 화면 탭(장부·통계·항목별 조회·연말 결산·예산)을 지금 화면에 맞춥니다 */
     showTab(current.tab || "ledger");
     if (!state.entries.length && !state.settings.org){
@@ -4308,6 +4331,7 @@ body.pp-lock{overflow:hidden}
   function doIdleLogout(msg){
     var tok = AUTH && AUTH.token;
     storeAuth(null);
+    try { if (window.ReceiptScan && window.ReceiptScan.archiveSyncReset) window.ReceiptScan.archiveSyncReset(); } catch(e){}
     USERS = null;
     $("appRoot").hidden = true;
     $("pwChangeScreen").hidden = true;
@@ -4329,6 +4353,7 @@ body.pp-lock{overflow:hidden}
     if (!confirm("로그아웃할까요?\n통합포털 로그인 화면으로 돌아갑니다.")) return;
     var tok = AUTH && AUTH.token;
     storeAuth(null);
+    try { if (window.ReceiptScan && window.ReceiptScan.archiveSyncReset) window.ReceiptScan.archiveSyncReset(); } catch(e){}
     USERS = null;
     if (tok){
       try { syncFetch(null, { action: "logout", token: tok }); } catch(e){}

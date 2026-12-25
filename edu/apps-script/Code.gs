@@ -17,6 +17,8 @@
      doc_pull   {rev?}             {ok, rev, chunks:[…], savedAt, updated}
      doc_push   {baseRev, chunks, device}  {ok, rev} | {ok:false, error:'conflict', rev, chunks}
      doc_list   {}                 {ok, versions:[{rev, savedAt, device}]}
+     arc_pull   {since?, cur?}     {ok, arc:1, rows:[…], hasMore, next}   ← 📚 영수증 보관함 (2026-12-25)
+     arc_push   {id, updatedAt, deleted, author, chunks}   {ok, arc:1}
 
    시트는 처음 호출될 때 스크립트가 직접 만들고, 그 ID를 스크립트 속성에 저장합니다.
 */
@@ -24,6 +26,11 @@
 const PROP_ID = 'EDU_SHEET_ID';
 const T_ACCT = '계정';
 const T_DOC = '동기화';
+const T_ARC = '보관함';
+const ARC_HEAD = ['id', 'idx', 'data', 'updatedAt', 'deleted', 'author', 'savedAt'];
+const ARC_W = 7;
+const ARC_CHUNK = 45000;   // 셀 한도(50,000자) - 보관함 조각 한도(브라우저에서 이미 AES-256-GCM 암호문)
+const ARC_LIMIT = 40;      // arc_pull 한 번에 내려주는 최대 행 수
 const A_HEAD = ['uid', 'salt', 'wrap', 'rec', 'rev', 'updated', 'deleted'];
 const D_HEAD = ['slot', 'rev', 'idx', 'data', 'savedAt', 'device'];
 const SLOT = 'main';
@@ -61,7 +68,7 @@ function handle(action, b) {
   try {
     if (action === 'info') {
       const s = sheet_();
-      out = { ok: true, app: 'deoksin-edu-sync', v: 2, sheet: s.url, time: Date.now() };
+      out = { ok: true, app: 'deoksin-edu-sync', v: 3, sheet: s.url, features: ['receipt-archive'], time: Date.now() };
     } else if (action === 'auth_state') {
       out = authState_(b);
     } else if (action === 'auth_login') {
@@ -108,10 +115,17 @@ function handle(action, b) {
         if (out && out.ok) secLog_(sheetReady, tok.uid, 'acct_del', '삭제', b.ua, String(b.uid || ''));
       } else if (action === 'doc_pull') {
         out = docPull_(b.rev);
+        /* 2026-12-25: 자료 새로고침(doc_pull)에 영수증 보관함의 바뀐 행만 함께 실어 보냅니다.
+           (arc_since 를 보내지 않는 예전 앱에는 아무것도 더하지 않습니다) */
+        if (b.arc_since !== undefined && out && out.ok) { try { out = attachArc_(out, b); } catch (eA) { } }
       } else if (action === 'doc_push') {
         out = docPush_(b);
       } else if (action === 'doc_list') {
         out = docList_();
+      } else if (action === 'arc_pull') {
+        out = arcPull_(b);
+      } else if (action === 'arc_push') {
+        out = arcPush_(b, tok);
       } else {
         out = { ok: false, error: 'unknown_action', message: '알 수 없는 요청: ' + action };
       }
@@ -332,6 +346,112 @@ function docList_() {
     map[rev].chunks++;
   }
   return { ok: true, versions: Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.rev - a.rev; }) };
+}
+
+/* ---------- 📚 영수증 내역서 보관함 공유 저장 (2026-12-25) ----------
+   브라우저가 AES-256-GCM(계정 열쇠 DEK)으로 이미 암호화한 덩어리를 조각내어 `보관함` 탭에 그대로 보관만 합니다.
+   arc_pull { since?, cur? } · arc_push { id, updatedAt, deleted, author, chunks } */
+function arcTab_() {
+  const ss = sheet_().ss;
+  let sh = ss.getSheetByName(T_ARC);
+  if (!sh) {
+    sh = ss.insertSheet(T_ARC);
+    sh.getRange(1, 1, 1, ARC_W).setValues([ARC_HEAD]);
+    sh.setFrozenRows(1);
+    sh.getRange('A:C').setNumberFormat('@');
+    sh.getRange(1, 1, 1, ARC_W).setFontWeight('bold').setBackground('#e7f4ec');
+  }
+  return sh;
+}
+function arcPull_(b) {
+  const since = Number(b && (b.since !== undefined ? b.since : b.arc_since)) || 0;
+  const cur = (b && Array.isArray(b.cur) && b.cur.length === 3) ? b.cur : null;
+  const limit = Math.min(200, Math.max(1, Number(b && b.limit) || ARC_LIMIT));
+  const sh = arcTab_();
+  const lr = sh.getLastRow();
+  const all = [];
+  if (lr >= 2) {
+    const rows = sh.getRange(2, 1, lr - 1, ARC_W).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const id = String(r[0] == null ? '' : r[0]).trim();
+      if (!id) continue;
+      all.push({ id: id, idx: Number(r[1]) || 0, raw: String(r[2] == null ? '' : r[2]),
+        updatedAt: Number(r[3]) || 0, deleted: r[4] === true || String(r[4]).toLowerCase() === 'true',
+        author: String(r[5] == null ? '' : r[5]), savedAt: Number(r[6]) || 0 });
+    }
+  }
+  all.sort(function (a, c) { return (a.savedAt - c.savedAt) || (a.id < c.id ? -1 : a.id > c.id ? 1 : 0) || (a.idx - c.idx); });
+  let picked;
+  if (cur) {
+    const cs = Number(cur[0]) || 0, ci = String(cur[1]), cx = Number(cur[2]) || 0;
+    picked = all.filter(function (x) {
+      if (x.savedAt !== cs) return x.savedAt > cs;
+      if (x.id !== ci) return x.id > ci;
+      return x.idx > cx;
+    });
+  } else {
+    picked = all.filter(function (x) { return x.savedAt > since; });
+  }
+  const page = picked.slice(0, limit);
+  const hasMore = picked.length > page.length;
+  const last = page.length ? page[page.length - 1] : null;
+  return { ok: true, arc: 1,
+    rows: page.map(function (x) {
+      return { id: x.id, idx: x.idx, data: dec_(x.raw), updatedAt: x.updatedAt, deleted: x.deleted, author: x.author, savedAt: x.savedAt };
+    }),
+    hasMore: hasMore, next: (hasMore && last) ? [last.savedAt, last.id, last.idx] : null, serverTime: Date.now() };
+}
+function arcPush_(b, tok) {
+  const id = String((b && b.id) || '').trim();
+  if (!id) return { ok: false, error: 'bad_id', message: 'id가 없습니다' };
+  const updatedAt = Number(b && b.updatedAt) || Date.now();
+  const deleted = !!(b && b.deleted === true);
+  const chunks = (b && Array.isArray(b.chunks)) ? b.chunks : [];
+  if (!deleted && !chunks.length) return { ok: false, error: 'empty', message: '보낼 자료가 없습니다' };
+  if (chunks.length > 24) return { ok: false, error: 'too_many', message: '조각이 너무 많습니다' };
+  for (let i = 0; i < chunks.length; i++) {
+    if (String(chunks[i]).length > ARC_CHUNK) return { ok: false, error: 'chunk_big', message: '조각이 너무 큽니다', max: ARC_CHUNK };
+  }
+  const author = String((b && b.author) || '').slice(0, 60);
+  const sh = arcTab_();
+  const now = Date.now();
+  const lr = sh.getLastRow();
+  const hit = [];
+  let newer = 0;
+  if (lr >= 2) {
+    const rows = sh.getRange(2, 1, lr - 1, ARC_W).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] == null ? '' : rows[i][0]) !== id) continue;
+      hit.push(i + 2);
+      newer = Math.max(newer, Number(rows[i][3]) || 0);
+    }
+  }
+  if (newer > updatedAt) return { ok: true, arc: 1, stale: true, id: id, updatedAt: newer };
+  const vals = [];
+  if (deleted && !chunks.length) {
+    vals.push([id, -1, '', updatedAt, true, author, now]);
+  } else {
+    for (let i = 0; i < chunks.length; i++) vals.push([id, i, enc_(String(chunks[i])), updatedAt, deleted, author, now]);
+  }
+  let used = 0;
+  for (let i = 0; i < vals.length; i++) {
+    if (used < hit.length) { sh.getRange(hit[used], 1, 1, ARC_W).setValues([vals[i]]); used++; }
+    else break;
+  }
+  const rest = vals.slice(used);
+  if (rest.length) {
+    const start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, rest.length, ARC_W).setValues(rest);
+  }
+  for (let j = used; j < hit.length; j++) sh.getRange(hit[j], 1, 1, ARC_W).clearContent();
+  return { ok: true, arc: 1, id: id, deleted: deleted, chunks: chunks.length, updatedAt: updatedAt, savedAt: now, author: author };
+}
+function attachArc_(out, b) {
+  const a = arcPull_(b);
+  if (!a || !a.ok) return out;
+  out.arc = 1; out.arcRows = a.rows; out.arcHasMore = a.hasMore; out.arcNext = a.next || null;
+  return out;
 }
 
 /* ============================================================

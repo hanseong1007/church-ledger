@@ -16,12 +16,18 @@
      login, logout, me
      sync_all, save_entry, save_settings, bulk_import, reset_all
      change_password, users_list, user_save, user_delete
+     arc_pull, arc_push   ← 📚 영수증 내역서 보관함 암호화 동기화 (2026-12-25)
 */
 
 const SHEET_ENTRIES = "거래내역";
 const SHEET_SETTINGS = "설정";
 const SHEET_USERS = "계정";
 const SHEET_SESSIONS = "세션";
+const SHEET_ARCHIVE = "보관함";
+const ARC_HEAD = ["id", "idx", "data", "updatedAt", "deleted", "author", "savedAt"];
+const ARC_W = 7;
+const ARC_CHUNK = 30000;      /* 평문 조각 한도(UTF-8 바이트) — enc1 암호문(×1.33 + 머리말)이 칸 한도 50,000자 안에 들어가는 크기 */
+const ARC_LIMIT = 40;         /* arc_pull 한 번에 내려주는 최대 행 수 */
 const SHEET_ID = "1PLtsH2E1CkALiP8xHLs73hfpouqL01iCrrqO-uqz8lg";
 
 const HEAD = ["id", "date", "type", "cat", "memo", "pay", "amount", "author", "receiptData", "updatedAt", "deleted"];
@@ -74,7 +80,7 @@ function handle(action, body, p) {
     if (action === "info") {
       /* 2026-12-07: build 는 배포 버전을 알아보는 표식입니다.
          웹앱은 이 값이 없으면 '공유 서버가 예전 버전'으로 판단합니다. */
-      out = { ok: true, app: "church-ledger", v: 8, build: "2026-12-07", time: Date.now() };
+      out = { ok: true, app: "church-ledger", v: 9, build: "2026-12-25", features: ["receipt-archive"], time: Date.now() };
     } else if (action === "portal_get" || action === "portal_put") {
       /* 포털 계정 문서는 중보기도문 시트의 portal-acct 슬롯에 있습니다.
          그 시트를 여는 권한은 이 스크립트(같은 구글 계정)에 있으므로, 포털은 이 서버를 거쳐 읽고 씁니다. */
@@ -122,6 +128,10 @@ function handle(action, body, p) {
         out = saveSettings_(t, body.settings || body);
       } else if (action === "bulk_import") {
         out = bulkImport_(t, body, auth);
+      } else if (action === "arc_pull") {
+        out = arcPull_(t, body);
+      } else if (action === "arc_push") {
+        out = arcPush_(t, body, auth);
       } else if (action === "reset_all") {
         // 전체 초기화는 공유 장부를 통째로 지우므로 관리자만 할 수 있습니다.
         out = (auth.role === "admin")
@@ -129,6 +139,10 @@ function handle(action, body, p) {
           : { ok: false, error: "forbidden", message: "전체 초기화는 관리자만 할 수 있습니다" };
       } else {
         out = syncAll_(t);
+        /* 2026-12-25: 장부 새로고침(sync_all)에 영수증 보관함의 바뀐 행만 함께 실어 보냅니다.
+           (arc_since 를 보내지 않는 예전 앱에는 아무것도 더하지 않습니다) */
+        const arcReq = (body && body.arc_since !== undefined) ? body : ((p && p.arc_since !== undefined) ? p : null);
+        if (arcReq) { try { out = attachArc_(out, t, arcReq); } catch (eA) { } }
       }
       if (out && out.ok && AUDIT_ACTIONS[action]) {
         audit_(t.ss, auth.id, action, "성공", clientOf_(body, p), auditNote_(action, out));
@@ -1084,9 +1098,125 @@ function decStr_(v, keyB64){
 function isEnc_(v){ return String(v === null || v === undefined ? '' : v).indexOf(ENC_PREFIX) === 0; }
 
 /* ============================================================
+   📚 영수증 내역서 보관함 공유 저장 (2026-12-25)
+   - `보관함` 탭에 기록 1건을 조각(data)으로 나눠 저장합니다.
+   - 모든 값은 기존 장부와 같은 AES-256-GCM(enc1:) 으로 암호화해 시트에 남습니다.
+   - arc_pull { since?, cur? } → { ok, arc:1, rows:[{id,idx,data,updatedAt,deleted,author,savedAt}], hasMore, next }
+   - arc_push { id, updatedAt, deleted, author, chunks:[…] } → { ok, arc:1, saved, chunks }
+   - 거래 장부 sync_all 과는 탭이 따로라 장부 동기화 속도에 영향을 주지 않습니다.
+   ============================================================ */
+function arcTab_(ss) {
+  let sh = ss.getSheetByName(SHEET_ARCHIVE);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_ARCHIVE);
+    sh.getRange(1, 1, 1, ARC_W).setValues([ARC_HEAD]);
+    sh.setFrozenRows(1);
+    sh.getRange("A:C").setNumberFormat("@");
+    sh.getRange(1, 1, 1, ARC_W).setFontWeight("bold").setBackground("#e7f4ec");
+  }
+  return sh;
+}
+function arcPull_(t, b) {
+  const since = Number(b && (b.since !== undefined ? b.since : b.arc_since)) || 0;
+  const cur = (b && Array.isArray(b.cur) && b.cur.length === 3) ? b.cur : null;
+  const limit = Math.min(200, Math.max(1, Number(b && b.limit) || ARC_LIMIT));
+  const sh = arcTab_(t.ss);
+  const lr = sh.getLastRow();
+  const all = [];
+  if (lr >= 2) {
+    const rows = sh.getRange(2, 1, lr - 1, ARC_W).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const id = String(r[0] == null ? "" : r[0]).trim();
+      if (!id) { continue; }
+      all.push({ id: id, idx: Number(r[1]) || 0, raw: String(r[2] == null ? "" : r[2]),
+        updatedAt: Number(r[3]) || 0, deleted: r[4] === true || String(r[4]).toLowerCase() === "true",
+        author: String(r[5] == null ? "" : r[5]), savedAt: Number(r[6]) || 0 });
+    }
+  }
+  all.sort(function (a, c) { return (a.savedAt - c.savedAt) || (a.id < c.id ? -1 : a.id > c.id ? 1 : 0) || (a.idx - c.idx); });
+  let picked;
+  if (cur) {
+    const cs = Number(cur[0]) || 0, ci = String(cur[1]), cx = Number(cur[2]) || 0;
+    picked = all.filter(function (x) {
+      if (x.savedAt !== cs) { return x.savedAt > cs; }
+      if (x.id !== ci) { return x.id > ci; }
+      return x.idx > cx;
+    });
+  } else {
+    picked = all.filter(function (x) { return x.savedAt > since; });
+  }
+  const page = picked.slice(0, limit);
+  const hasMore = picked.length > page.length;
+  const last = page.length ? page[page.length - 1] : null;
+  return { ok: true, arc: 1,
+    rows: page.map(function (x) {
+      return { id: x.id, idx: x.idx, data: decVal_(x.raw), updatedAt: x.updatedAt, deleted: x.deleted, author: x.author, savedAt: x.savedAt };
+    }),
+    hasMore: hasMore, next: (hasMore && last) ? [last.savedAt, last.id, last.idx] : null, serverTime: Date.now() };
+}
+function arcPush_(t, b, auth) {
+  const id = String((b && b.id) || "").trim();
+  if (!id) { return { ok: false, error: "bad_id", message: "id가 없습니다" }; }
+  const updatedAt = Number(b && b.updatedAt) || Date.now();
+  const deleted = !!(b && b.deleted === true);
+  const chunks = (b && Array.isArray(b.chunks)) ? b.chunks : [];
+  if (!deleted && !chunks.length) { return { ok: false, error: "empty", message: "보낼 자료가 없습니다" }; }
+  if (chunks.length > 24) { return { ok: false, error: "too_many", message: "조각이 너무 많습니다" }; }
+  for (let i = 0; i < chunks.length; i++) {
+    const s = String(chunks[i]);
+    const bytes = Utilities.newBlob(s).getBytes().length;
+    if (bytes > ARC_CHUNK) { return { ok: false, error: "chunk_big", message: "조각이 너무 큽니다", max: ARC_CHUNK, bytes: bytes }; }
+  }
+  const author = String((b && b.author) || (auth && auth.name) || "").slice(0, 60);
+  const sh = arcTab_(t.ss);
+  const now = Date.now();
+  const lr = sh.getLastRow();
+  const hit = [];
+  let newer = 0;
+  if (lr >= 2) {
+    const rows = sh.getRange(2, 1, lr - 1, ARC_W).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] == null ? "" : rows[i][0]) !== id) { continue; }
+      hit.push(i + 2);
+      newer = Math.max(newer, Number(rows[i][3]) || 0);
+    }
+  }
+  /* 다른 기기가 더 최신 판본을 먼저 올렸으면 덮어쓰지 않습니다 (그 기기를 다시 읽어오게) */
+  if (newer > updatedAt) { return { ok: true, arc: 1, stale: true, id: id, updatedAt: newer }; }
+  const vals = [];
+  if (deleted && !chunks.length) {
+    vals.push([id, -1, "", updatedAt, true, author, now]);
+  } else {
+    for (let i = 0; i < chunks.length; i++) {
+      vals.push([id, i, encVal_(String(chunks[i])), updatedAt, deleted, author, now]);
+    }
+  }
+  let used = 0;
+  for (let i = 0; i < vals.length; i++) {
+    if (used < hit.length) { sh.getRange(hit[used], 1, 1, ARC_W).setValues([vals[i]]); used++; }
+    else { break; }
+  }
+  const rest = vals.slice(used);
+  if (rest.length) {
+    const start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, rest.length, ARC_W).setValues(rest);
+  }
+  for (let j = used; j < hit.length; j++) { sh.getRange(hit[j], 1, 1, ARC_W).clearContent(); }
+  return { ok: true, arc: 1, id: id, deleted: deleted, chunks: chunks.length, updatedAt: updatedAt, savedAt: now, author: author };
+}
+/* sync_all 응답에 보관함의 바뀐 행만 곁들입니다 */
+function attachArc_(out, t, req) {
+  const a = arcPull_(t, req);
+  if (!a || !a.ok) { return out; }
+  out.arc = 1; out.arcRows = a.rows; out.arcHasMore = a.hasMore; out.arcNext = a.next || null;
+  return out;
+}
+
+/* ============================================================
    보안: 감사 로그 · 자동 백업 · 시트 암호화 마이그레이션
    ============================================================ */
-const AUDIT_ACTIONS = { save_entry: 1, save_settings: 1, bulk_import: 1, reset_all: 1, encrypt_all: 1 };
+const AUDIT_ACTIONS = { save_entry: 1, save_settings: 1, bulk_import: 1, reset_all: 1, encrypt_all: 1, arc_push: 1 };
 
 function clientOf_(body, p) {
   return String((body && (body.ua || body.device)) || (p && (p.ua || p.device)) || "").slice(0, 90);
@@ -1097,6 +1227,7 @@ function auditNote_(action, out) {
   if (action === "reset_all") { return "지운 기록 " + out.cleared; }
   if (action === "bulk_import") { return "추가 " + out.added + " · 수정 " + out.updated; }
   if (action === "encrypt_all") { return "암호화 " + out.encrypted + "건"; }
+  if (action === "arc_push") { return "보관함 " + (out.stale ? "건너뜀(최신 있음) " : (out.deleted ? "삭제 " : "저장 ")) + (out.id || ""); }
   return "";
 }
 
@@ -1142,7 +1273,7 @@ function doBackup_(ss) {
     sh.getRange("A:D").setNumberFormat("@");
   }
   const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
-  const names = [SHEET_ENTRIES, SHEET_SETTINGS, SHEET_USERS];
+  const names = [SHEET_ENTRIES, SHEET_SETTINGS, SHEET_USERS, SHEET_ARCHIVE];
   const rows = [];
   for (let n = 0; n < names.length; n++) {
     const s = ss.getSheetByName(names[n]);
