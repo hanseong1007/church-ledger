@@ -153,10 +153,10 @@ window.PC = window.PC || {};
         '<div class="grid2"><button type="button" class="btn primary" id="homeNewConti">＋ 콘티 만들기</button><button type="button" class="btn ghost" id="homeSample">✨ 샘플 콘티 넣기</button></div></section>';
     }
 
-    h += '<div class="tipcard"><b>💡 알려 드릴 한계</b><ul>' +
-      '<li><b>실시간 연동</b>은 같은 기기·같은 브라우저의 다른 창(탭)끼리만 돼요 (서버 없음).</li>' +
-      '<li><b>다른 기기</b>에는 <b>스냅샷 링크/QR</b>(그 순간의 내용)이나 <b>이미지 카드·텍스트</b>로 보내요.</li>' +
-      '<li>원하면 <b>구글 시트 동기화</b>(선택 · 기본 꺼짐 · 암호화)로 기기를 이을 수 있어요 → 설정.</li></ul></div>';
+    h += '<div class="tipcard" id="homeTip"><b>💡 알려 드릴 한계</b><ul>' +
+      '<li><b>실시간 예배 연동</b>은 <b>구글 시트(/exec)로 무료 연결</b>돼요 (약 1~2초 간격) — 인도자가 곡·사인을 바꾸면 팀원 화면이 예배 모드 상단 <b>📡 인도자 따라가기</b>로 따라와요.</li>' +
+      '<li><b>오프라인</b>일 때는 <b>같은 기기·같은 브라우저의 다른 창(탭)</b> 안에서만 즉시 연동돼요.</li>' +
+      '<li><b>스냅샷 링크/QR · 이미지 카드 · 텍스트</b>는 단톡방 전송용이에요 (그 순간의 내용이라 자동으로 넘어가진 않아요).</li></ul></div>';
     return h;
   };
 
@@ -207,7 +207,7 @@ window.PC = window.PC || {};
 
     h += '<div class="sec-h"><h2>사용 안내</h2></div>';
     h += '<div class="card"><div class="stack">' +
-      '<details><summary style="font-weight:800">▶ 예배 모드에서 함께 보기는 어떻게 되나요?</summary><p class="fine" style="margin:8px 0 0">① <b>같은 기기·같은 브라우저 창(탭)</b>: 인도자로 시작한 창에서 넘기면 같은 콘티를 연 다른 창도 같이 넘어가요(BroadcastChannel, 서버 없음). ② <b>다른 기기</b>: 화면의 QR·링크 스냅샷은 그 순간의 콘티 내용만 담겨요(자동으로 넘어가진 않아요). ③ 원하면 <b>구글 시트 동기화</b>로 콘티·곡을 기기 간에 이어 줄 수 있어요(설정, 선택, 암호화).</p></details>' +
+      '<details><summary style="font-weight:800">▶ 예배 모드에서 함께 보기는 어떻게 되나요?</summary><p class="fine" style="margin:8px 0 0">① <b>다른 기기(폰·아이폰·태블릿)</b>: 같은 콘티 참여코드로 들어와 예배 모드 상단의 <b>📡 인도자 따라가기</b>를 켜면(기본 켜짐) 인도자가 바꿔 곡·사인을 <b>약 1~2초 간격</b>으로 따라가요(구글 시트 /exec 무료 연결 · 암호화). ② <b>오프라인·같은 기기</b>: 같은 브라우저의 다른 창(탭)끼리는 즉시 연동돼요(BroadcastChannel). ③ 화면의 QR·링크 스냅샷·이미지 카드·텍스트는 그 순간의 콘티 내용을 단톡방으로 보내는 용도예요.</p></details>' +
       '<details><summary style="font-weight:800">▶ 악보에 파트를 찍고 필기하려면?</summary><p class="fine" style="margin:8px 0 0">곡 상세의 <b>파트 찍기</b>에서 파트를 고르고 악보를 탭하면 핀이 찍혀요. 핀은 끌어 옮길 수 있고, 예배 모드에서 현재 파트 핀만 크게 빛나요. <b>필기</b>에서는 펜·형광펜·지우개로 쓰고 되돌리기/다시가 돼요. 필기는 PDF에 ‘필기 포함’으로 함께 들어가요.</p></details>' +
       '<details><summary style="font-weight:800">▶ 키를 바꾸면 악보도 바뀌나요?</summary><p class="fine" style="margin:8px 0 0">악보 사진 안의 코드는 자동으로 바뀌지 않아요. 대신 <b>텍스트 코드·가사 메모</b>에 코드를 적어 두면 ＋ 전조에서 키를 바꿀 때 그 코드표가 자동으로 변환되고, 키 흐름·브리지 코드 추천도 바뀐 키 기준으로 계산돼요.</p></details>' +
       '<details><summary style="font-weight:800">▶ 찬양반주기 앱과 함께 쓰려면?</summary><p class="fine" style="margin:8px 0 0">곡 상세의 <b>텍스트 코드·가사 메모</b>를 적어 두고, 곡 공유의 <b>🎹 찬양반주기용 코드 복사</b>를 누르면 반주기 앱 코드 입력 칸에 그대로 붙여넣을 수 있어요.</p></details>' +

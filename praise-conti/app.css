@@ -608,3 +608,53 @@ details summary { cursor: pointer; font-size: 13.5px; padding: 4px 0; }
 
 @media (min-width: 700px) { .login-wrap { padding-top: 30px; } }
 
+
+/* ══════════════════════════════════════════════════════════════
+   v2.0.1 — 예배 모드 전체화면 꽉 채우기 (흰 배경 · 100dvh · 컷아웃/시스템바 영역) · 📡 인도자 따라가기
+   ══════════════════════════════════════════════════════════════ */
+body.worship-immersive { background: #fff !important; }
+.worship.immersive { background: #fff; color: #1b1f3b; height: 100vh; height: 100dvh; }
+.worship.immersive .w-stage {
+  padding: 0 !important;
+  padding-top: env(safe-area-inset-top, 0px) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  background: #fff !important;
+  height: 100vh; height: 100dvh; min-height: 0; overflow: hidden;
+}
+.worship.immersive .w-sheet { height: 100%; width: 100%; }
+.worship.immersive .w-sheets { height: 100%; max-width: none; }
+.worship.immersive .w-sheets .sheet-wrap { width: 100%; height: 100%; border-radius: 0; background: #fff; overflow: hidden; }
+/* 꽉 채우기 (기본): 화면 폭·높이를 빈 곳 없이 채운다 */
+.worship.immersive.fit-fill .sheet-wrap img.score { width: 100%; height: 100%; object-fit: fill; }
+/* 세로 꽉 채우기: 비율 유지 · 가운데 정렬 (화면보다 넓으면 좌우만 잘림) */
+.worship.immersive.fit-cover .w-sheets { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.worship.immersive.fit-cover .sheet-wrap { flex: none; width: auto; height: 100%; aspect-ratio: var(--sheet-ar, 0.7071); }
+.worship.immersive.fit-cover .sheet-wrap img.score { width: 100%; height: 100%; object-fit: fill; }
+/* 원본 비율: 폭에 맞추고 남는 곳은 흰 여백 (세로 스크롤 가능) */
+.worship.immersive.fit-orig .w-stage { overflow-y: auto; }
+.worship.immersive.fit-orig .w-sheet { height: auto; }
+.worship.immersive.fit-orig .w-sheets { height: auto; }
+.worship.immersive.fit-orig .sheet-wrap { width: 100%; height: auto; }
+.worship.immersive.fit-orig .sheet-wrap img.score { width: 100%; height: auto; }
+
+/* 전체화면에서만 보이는 꽉 채우기 ↔ 원본 비율 원탭 토글 */
+.w-fitbtn { display: none; }
+.worship.immersive .w-fitbtn {
+  display: inline-flex; align-items: center; gap: 4px; position: absolute;
+  right: calc(8px + env(safe-area-inset-right, 0px)); top: calc(8px + env(safe-area-inset-top, 0px));
+  z-index: 9; border: none; border-radius: 999px; padding: 8px 12px;
+  background: rgba(27, 31, 59, .78); color: #fff; font-weight: 800; font-size: 12.5px; line-height: 1;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25); opacity: .82;
+}
+.worship.immersive .w-msg { top: calc(48px + env(safe-area-inset-top, 0px)); }
+.w-fitbtn:active { opacity: 1; }
+
+/* 📡 인도자 따라가기 토글 (팀원·혼자 보기 상단) */
+.w-followbtn { border: none; border-radius: 999px; padding: 5px 8px; font-size: 11px; font-weight: 800; white-space: nowrap; background: #2c3260; color: #cfd3f5; line-height: 1.1; }
+.w-followbtn.on { background: #0f766e; color: #fff; }
+.w-followbtn.on.err { background: #7f1d1d; color: #fecaca; }
+.w-followbtn.off { background: #3a3f66; color: #aab0d8; }
+.w-follow-tip { position: absolute; left: 50%; bottom: calc(58px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: rgba(15, 118, 110, .94); color: #fff; font-size: 13px; font-weight: 800; padding: 7px 14px; border-radius: 999px; white-space: nowrap; max-width: 88vw; overflow: hidden; text-overflow: ellipsis; z-index: 12; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+/* 사인 배지 + 메모가 함께 있을 때 겹치지 않게 (메모를 배지 아래로) */
+.w-stage.has-cue .w-msg { top: 104px; }
+.worship.immersive .w-stage.has-cue .w-msg { top: calc(150px + env(safe-area-inset-top, 0px)); }

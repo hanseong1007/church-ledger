@@ -15,7 +15,7 @@
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=2.0.0">
+<link rel="stylesheet" href="app.css?v=2.0.1">
 </head>
 <body>
 
@@ -48,6 +48,7 @@
     </div>
     <div class="w-tools">
       <span class="w-badge" id="wBadge">인도 중</span>
+      <button type="button" class="w-followbtn" id="wFollowBtn" title="인도자 따라가기 (약 2초마다 확인)" hidden>📡 따라가기</button>
       <button type="button" class="w-ib" id="wMetroBtn" title="메트로놈" aria-label="메트로놈">♩</button>
       <button type="button" class="w-ib" id="wQrBtn" title="QR · 링크 공유" aria-label="공유">📱</button>
       <button type="button" class="w-ib" id="wGearBtn" title="예배 모드 설정" aria-label="설정">⚙️</button>
@@ -75,6 +76,9 @@
     <div class="w-cue" id="wCue" hidden></div>
     <div class="w-msg" id="wMsg" hidden></div>
     <div class="w-repeat" id="wRepeat" hidden>🔁 한 번 더</div>
+    <!-- v2.0.1: 전체화면 꽉 채우기 ↔ 원본 비율 원탭 토글 (전체화면에서만 보임) · 인도자 따라가기 안내 -->
+    <button type="button" class="w-fitbtn" id="wFitBtn" title="전체화면 악보 채우기 바꾸기">⤡ 원본 비율</button>
+    <div class="w-follow-tip" id="wFollowTip" hidden></div>
   </div>
 
   <div class="w-ctrl" id="wCtrl">
@@ -115,7 +119,7 @@
       <button type="button" class="btn primary big" id="wStartLeader">🎤 인도자로 시작</button>
       <button type="button" class="btn ghost big" id="wStartSolo">🎧 혼자 보기</button>
       <label class="wg-hide"><input type="checkbox" id="wGuideHide"> 다시 보지 않기</label>
-      <p class="fine">단독 오프라인 앱이라 로그인 없이 바로 써요. 실시간 연동은 같은 기기·같은 브라우저 창(탭)끼리만 되고, 다른 기기에는 콘티 코드·콘티 파일로 보내요. 악보를 한 번 탭하면 전체화면으로 크게 볼 수 있어요.</p>
+      <p class="fine">단독 오프라인 앱이라 로그인 없이 바로 써요. 다른 기기(폰·태블릿)에서도 <b>📡 인도자 따라가기</b>로 곡·사인을 약 1~2초 간격으로 같이 볼 수 있어요(구글 시트 무료 연결 · 오프라인일 때는 같은 기기 창끼리만 즉시). 악보를 한 번 탭하면 전체화면으로 크게 볼 수 있어요.</p>
     </div>
   </div>
   <div class="w-imm-hint" id="wImmHint" hidden>탭하여 메뉴 보기</div>
@@ -133,16 +137,16 @@
 <script src="vendor/pako.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
-<script src="js/core.js?v=2.0.0"></script>
-<script src="js/imgstore.js?v=2.0.0"></script>
-<script src="js/music.js?v=2.0.0"></script>
-<script src="js/samples.js?v=2.0.0"></script>
-<script src="js/song.js?v=2.0.0"></script>
-<script src="js/conti.js?v=2.0.0"></script>
-<script src="js/pdf.js?v=2.0.0"></script>
-<script src="js/worship.js?v=2.0.0"></script>
-<script src="js/sync.js?v=2.0.0"></script>
-<script src="js/team.js?v=2.0.0"></script>
-<script src="js/app.js?v=2.0.0"></script>
+<script src="js/core.js?v=2.0.1"></script>
+<script src="js/imgstore.js?v=2.0.1"></script>
+<script src="js/music.js?v=2.0.1"></script>
+<script src="js/samples.js?v=2.0.1"></script>
+<script src="js/song.js?v=2.0.1"></script>
+<script src="js/conti.js?v=2.0.1"></script>
+<script src="js/pdf.js?v=2.0.1"></script>
+<script src="js/worship.js?v=2.0.1"></script>
+<script src="js/sync.js?v=2.0.1"></script>
+<script src="js/team.js?v=2.0.1"></script>
+<script src="js/app.js?v=2.0.1"></script>
 </body>
 </html>

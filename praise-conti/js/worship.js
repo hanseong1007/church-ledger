@@ -1,6 +1,7 @@
 /* ══════════════════════════════════════════════════════════════
-   🎵 찬양콘티 — worship.js
+   🎵 찬양콘티 — worship.js (v2.0.1)
    메트로놈(Web Audio) · 예배 모드(전체 화면) · 지시 배지 · 한 번 더/간주/메모 · 페달 키 · BroadcastChannel 미러링 · Wake Lock · QR
+   v2.0.1: 전체화면 꽉 채우기(흰 배경 · 100dvh · safe-area) · 구글 시트 live:<참여코드> 크로스-기기 실시간 따라가기(인도자 push / 팀원 poll)
    ══════════════════════════════════════════════════════════════ */
 window.PC = window.PC || {};
 (function () {
@@ -61,9 +62,17 @@ window.PC = window.PC || {};
     active: false, started: false, mirror: false, leader: false, contiId: null, _token: 0,
     songIdx: 0, slotIdx: 0, override: null, seq: [], cue: null, msg: null, repeatPending: false,
     ch: null, cueTimer: null, msgTimer: null, metroOn: false, metroBeats: 4, metroBpm: 72, _pushed: false, _poll: null,
-    immersive: false, _immTimer: null
+    immersive: false, _immTimer: null,
+    /* v2.0.1: 크로스-기기 실시간 따라가기 (live:<콘티 joinCode> 채널) */
+    follow: false, _liveDeb: null, _livePushing: false, _liveQueued: null, _liveTimer: null, _liveToken: 0,
+    _liveLastTs: 0, _liveRev: null, _liveStatus: '', _hbTimer: null, _followTipT: null
   };
   PC.worshipState = w;
+  const LIVE_KEY_PREFIX = 'live:';
+  const LIVE_PUSH_DEBOUNCE_MS = 350;     /* 인도자 변경 → 350ms 디바운스로 묶어 push */
+  const LIVE_POLL_MS = 2000;             /* 팀원 화면: ~2초 간격 폴링 (응답 시간 위에 +0~300ms) */
+  const LIVE_HEARTBEAT_MS = 8000;        /* 인도자: 예배 모드가 열려 있는 동안 8초마다 살아 있음 표시 */
+  const LIVE_FRESH_MS = 25000;           /* 이보다 오래된 live 상태는 지난 예배 기록으로 보고 건너뜀 */
 
   function cfg() { return PC.state.settings; }
   function el(id) { return document.getElementById(id); }
@@ -106,6 +115,9 @@ window.PC = window.PC || {};
     w.contiId = contiId; w.seq = buildSeq(ct); w.songIdx = 0; w.slotIdx = 0; w.override = null;
     w.cue = null; w.msg = null; w.repeatPending = false; w.started = false;
     w.mirror = !!opts.mirror; w.leader = false; w.immersive = false;
+    w.follow = false; w._liveLastTs = 0; w._liveRev = null; w._liveStatus = ''; w._livePushing = false; w._liveQueued = null;
+    stopFollow(); stopHeartbeat();
+    if (w._liveDeb) { clearTimeout(w._liveDeb); w._liveDeb = null; }
     w._pushed = !!opts.noPush;
     const root = el('worship');
     root.hidden = false; root.className = 'worship' + (w.mirror ? ' mirror' : '');
@@ -140,19 +152,24 @@ window.PC = window.PC || {};
     try { PC.state.settings.wLastMode = b ? 'leader' : 'solo'; PC.saveState(); } catch (e) { }
     el('wStart').hidden = true;
     applyView(); connect(); renderW(); broadcast();
+    /* v2.0.1: 인도자는 live:<joinCode> 로 push(하트비트 포함) · 팀원/혼자 보기는 📡 인도자 따라가기 시작 */
+    if (w.leader) { w.follow = false; stopFollow(); startHeartbeat(); }
+    else { stopHeartbeat(); startFollowIfNeeded(); }
+    updateFollowUi();
     if (cfg().wKeepAwake) PC.plat.keepAwake(true);
     pushWorshipHistory();
   }
   function setLeaderMode(b) {
     if (b && PC.team && PC.team.loggedIn && PC.team.loggedIn() && !PC.team.can('lead')) { PC.toast('인도 모드는 인도자·관리자만 쓸 수 있어요', 'err'); b = false; }
     w.leader = !!b;
-    if (w.leader) { connect(); }
-    else { if (w.cueTimer) { clearTimeout(w.cueTimer); w.cueTimer = null; } }
-    applyView(); renderW(); broadcast();
+    if (w.leader) { connect(); stopFollow(); w.follow = false; startHeartbeat(); }
+    else { if (w.cueTimer) { clearTimeout(w.cueTimer); w.cueTimer = null; } stopHeartbeat(); startFollowIfNeeded(); }
+    applyView(); renderW(); broadcast(); updateFollowUi();
   }
   function startMirror() {
     const ct = PC.findConti(w.contiId);
     el('wBadge').textContent = '인도 중 · 미러링'; el('wBadge').className = 'w-badge';
+    w.follow = false; stopFollow(); updateFollowUi();
     applyView(); connect(); renderW();
     const ch = connect(); if (ch) try { ch.postMessage({ type: 'hello' }); } catch (e) { }
     /* localStorage 보조 폴링 (BroadcastChannel 이 막힌 환경) */
@@ -190,6 +207,7 @@ window.PC = window.PC || {};
     const st = snapshot();
     if (w.ch) { try { w.ch.postMessage({ type: 'state', st }); } catch (e) { } }
     try { localStorage.setItem('pc_worship_state', JSON.stringify({ st, ts: Date.now() })); } catch (e) { }
+    scheduleLivePush();   /* v2.0.1: 다른 기기(팀원)도 따라오게 live:<joinCode> 로 350ms 디바운스 push */
   }
   function applyState(st) {
     if (!st || st.contiId !== w.contiId) return;
@@ -202,6 +220,173 @@ window.PC = window.PC || {};
   }
   function commit() { renderW(); broadcast(); }
 
+  /* ══════════ v2.0.1: 구글 시트(/exec) live:<콘티 joinCode> — 무료 크로스-기기 실시간 예배 모드 연동 ══════════
+     · 인도자(leader): 곡·파트·사인·메모가 바뀔 때마다 350ms 디바운스로 작은 상태(암호화 AES-GCM)를 push (8초마다 하트비트)
+     · 팀원(viewer): '📡 인도자 따라가기' 가 켜져 있으면 ~2초 간격으로 가볍게 폴링 → 인도자가 바꿔곡·사인을 따라감
+     · 화면이 백그라운드로 가면 폴링을 멈춰 배터리를 아끼고, 돌아오면 바로 다시 확인한다.
+     · 채널 암호 = 콘티 참여코드 (code:<참여코드>·team:<팀코드> 와 같은 방식 — 코드를 아는 팀원만 읽을 수 있음) */
+  function contiJoinCode() { const ct = PC.findConti(w.contiId); return ct ? u.normCode(ct.joinCode || '') : ''; }
+  function liveKey(code) { return LIVE_KEY_PREFIX + code; }
+  function liveAvailable() { return !!(PC.sync && PC.sync.kvGet && PC.sync.kvPush); }
+  function livePayload() {
+    return {
+      v: 1, type: 'pclive', contiId: w.contiId, joinCode: contiJoinCode(),
+      songIdx: w.songIdx, slotIdx: w.slotIdx, override: w.override || null,
+      cue: w.cue || null, msg: w.msg || null, repeat: !!w.repeatPending,
+      seq: w.seq.map(s => s.map(x => ({ label: x.label, runtime: !!x.runtime }))),
+      ended: false, ts: u.now()
+    };
+  }
+  function scheduleLivePush() {
+    if (!w.leader || w.mirror || !w.started) return;
+    if (!contiJoinCode() || !liveAvailable()) return;
+    if (w._liveDeb) clearTimeout(w._liveDeb);
+    w._liveDeb = setTimeout(function () { w._liveDeb = null; queueLivePush(null); }, LIVE_PUSH_DEBOUNCE_MS);
+  }
+  async function queueLivePush(payload) {
+    const isEnd = !!(payload && payload.ended);
+    if (w.mirror) return;
+    if (!w.leader && !isEnd) return;   /* 닫을 때 보내는 'ended' 알림은 리더를 내린 뒤에도 보낸다 */
+    if (w._livePushing) { w._liveQueued = payload || true; return; }
+    const code = contiJoinCode(); if (!code || !liveAvailable()) return;
+    w._livePushing = true;
+    const p = payload || livePayload();
+    try {
+      await PC.sync.kvPush(liveKey(code), code, p, { force: true, ms: 12000 });
+      w._liveStatus = 'ok'; w._liveSentAt = u.now();
+    } catch (e) { w._liveStatus = 'err'; }
+    w._livePushing = false;
+    if (w._liveQueued) { const q = w._liveQueued; w._liveQueued = null; queueLivePush(q === true ? null : q); }
+    updateFollowUi();
+  }
+  function startHeartbeat() {
+    stopHeartbeat();
+    if (!w.leader || w.mirror || !liveAvailable()) return;
+    w._hbTimer = setInterval(function () {
+      if (!w.isOpen() || !w.leader || !w.started || document.hidden) return;
+      queueLivePush(null);
+    }, LIVE_HEARTBEAT_MS);
+  }
+  function stopHeartbeat() { if (w._hbTimer) { clearInterval(w._hbTimer); w._hbTimer = null; } }
+  function followAvailable() { return !!(w.started && !w.leader && !w.mirror && contiJoinCode() && liveAvailable()); }
+  function startFollowIfNeeded() {
+    if (!followAvailable() || cfg().wFollow === false) { w.follow = false; stopFollow(); updateFollowUi(); return; }
+    w.follow = true; w._liveLastTs = 0; w._liveRev = null; w._liveStatus = 'polling';
+    scheduleFollowPoll(300);
+    updateFollowUi();
+  }
+  function startFollow(silent) {
+    if (!followAvailable()) { if (!silent) PC.toast('이 콘티에는 참여코드가 없어 따라갈 수 없어요', 'err'); return false; }
+    w.follow = true; w._liveLastTs = 0; w._liveRev = null; w._liveStatus = 'polling';
+    scheduleFollowPoll(120);
+    updateFollowUi();
+    return true;
+  }
+  function stopFollow() {
+    w._liveToken++;
+    if (w._liveTimer) { clearTimeout(w._liveTimer); w._liveTimer = null; }
+  }
+  function scheduleFollowPoll(ms) {
+    if (w._liveTimer) clearTimeout(w._liveTimer);
+    const token = ++w._liveToken;
+    w._liveTimer = setTimeout(function () { w._liveTimer = null; followPoll(token); }, ms);
+  }
+  async function followPoll(token) {
+    if (token !== w._liveToken || !w.follow || !w.isOpen() || !w.started || w.leader || w.mirror) return;
+    if (document.hidden) return;   /* 백그라운드: 폴링 일시 정지 — visibilitychange 에서 다시 시작 */
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { w._liveStatus = 'err'; updateFollowUi(); if (token === w._liveToken && w.follow && w.isOpen()) scheduleFollowPoll(5000); return; }
+    const code = contiJoinCode(); if (!code || !liveAvailable()) return;
+    let wait = LIVE_POLL_MS;
+    try {
+      const got = await PC.sync.kvGet(liveKey(code), code, { ms: 9000 });
+      if (token !== w._liveToken || !w.follow || !w.isOpen()) return;
+      w._liveStatus = 'ok';
+      if (got && got.payload) {
+        const p = got.payload;
+        const revNow = Number(got.rev || 0);
+        const first = (w._liveRev === null);
+        const changed = !first && revNow !== w._liveRev;
+        w._liveRev = revNow;
+        const upd = Number(got.updatedAt || 0);
+        const fresh = upd > 0 && Math.abs(Date.now() - upd) < LIVE_FRESH_MS;
+        if (p.type === 'pclive' && p.joinCode === code) {
+          if (p.ended) { w._liveStatus = 'ended'; }
+          else if (fresh || changed) {
+            const ts = Number(p.ts || 0);
+            if (!w._liveLastTs || ts > w._liveLastTs) { w._liveLastTs = ts; applyLiveState(p); }
+          }
+        }
+      } else if (w._liveStatus === 'ok') w._liveStatus = 'wait';
+    } catch (e) {
+      w._liveStatus = 'err';
+      wait = 4500;
+    }
+    updateFollowUi();
+    if (token === w._liveToken && w.follow && w.isOpen()) scheduleFollowPoll(wait + Math.floor(Math.random() * 300));
+  }
+  function sameLiveState(p) {
+    if ((p.songIdx || 0) !== w.songIdx || (p.slotIdx || 0) !== w.slotIdx) return false;
+    if (JSON.stringify(p.override || null) !== JSON.stringify(w.override || null)) return false;
+    if ((p.cue || null) !== (w.cue || null)) return false;
+    if ((p.msg || null) !== (w.msg || null)) return false;
+    if (!!p.repeat !== !!w.repeatPending) return false;
+    if (p.seq && p.seq.length === w.seq.length) {
+      const mine = w.seq.map(s => s.map(x => ({ label: x.label, runtime: !!x.runtime })));
+      if (JSON.stringify(p.seq) !== JSON.stringify(mine)) return false;
+    }
+    return true;
+  }
+  function applyLiveState(p) {
+    if (!p || p.type !== 'pclive') return false;
+    const code = contiJoinCode();
+    if (p.joinCode !== code && p.contiId !== w.contiId) return false;
+    if (sameLiveState(p)) return false;
+    const prevSong = w.songIdx, prevCue = w.cue, prevSlot = w.slotIdx;
+    if (p.seq && p.seq.length === w.seq.length) w.seq = p.seq.map(s => s.map(x => ({ label: x.label, runtime: !!x.runtime })));
+    w.songIdx = Math.min(Math.max(0, Number(p.songIdx) || 0), Math.max(0, w.seq.length - 1));
+    w.slotIdx = Math.min(Math.max(0, Number(p.slotIdx) || 0), Math.max(0, curSlots().length - 1));
+    w.override = p.override || null;
+    w.cue = p.cue || null; w.msg = p.msg || null; w.repeatPending = !!p.repeat;
+    renderW();
+    const n = w.seq.length;
+    if (w.songIdx !== prevSong) { const s = curSong(); flashFollowTip('📡 인도자 곡 → ' + (w.songIdx + 1) + '/' + n + ' ' + (s ? s.title : '')); }
+    else if (w.cue !== prevCue && w.cue && CUES[w.cue]) flashFollowTip('📡 인도자 사인 · ' + CUES[w.cue]);
+    else if (w.slotIdx !== prevSlot) { const s = curSong(); flashFollowTip('📡 인도자 파트 · ' + (s ? M.dispLabel(curSlot().label, s, s.notation || PC.state.settings.notation) : '')); }
+    return true;
+  }
+  function flashFollowTip(text) {
+    const tip = el('wFollowTip'); if (!tip || !text) return;
+    tip.textContent = text; tip.hidden = false;
+    if (w._followTipT) clearTimeout(w._followTipT);
+    w._followTipT = setTimeout(function () { tip.hidden = true; w._followTipT = null; }, 2200);
+  }
+  function updateFollowUi() {
+    const btn = el('wFollowBtn'); if (!btn) return;
+    const can = !!(w.started && !w.leader && !w.mirror && contiJoinCode() && liveAvailable());
+    btn.hidden = !can;
+    if (!can) return;
+    const err = w._liveStatus === 'err';
+    btn.className = 'w-followbtn ' + (w.follow ? (err ? 'on err' : 'on') : 'off');
+    btn.textContent = w.follow ? ('📡 따라가기 ' + (err ? '⚠' : 'ON')) : '📡 따라가기 OFF';
+    btn.title = w.follow
+      ? (err ? '구글 시트에 연결하지 못했어요 — 다시 시도하는 중' : '인도자가 바꾸면 약 1~2초 안에 따라가요')
+      : '눌러서 인도자 따라가기 켜기 (약 1~2초 간격)';
+  }
+  function toggleFollow() {
+    if (w.leader || w.mirror || !contiJoinCode()) return;
+    if (w.follow) {
+      w.follow = false; stopFollow();
+      try { cfg().wFollow = false; PC.saveState(); } catch (e) { }
+      updateFollowUi();
+      PC.toast('인도자 따라가기를 껐어요 — 이제 내 화면은 내가 넘겨요');
+    } else {
+      if (startFollow(false)) {
+        try { cfg().wFollow = true; PC.saveState(); } catch (e) { }
+        PC.toast('📡 인도자 따라가기 켜짐 — 약 1~2초마다 인도자 화면을 확인해요', 'ok', 2600);
+      }
+    }
+  }
+
   /* 화면 설정 반영 */
   function applyView() {
     const root = el('worship'); const c = cfg();
@@ -211,7 +396,15 @@ window.PC = window.PC || {};
     /* 혼자 보기: 인도자 전용 2줄을 숨겨 악보를 넓게 */
     root.classList.toggle('solo', !!(w.started && !w.leader && !w.mirror));
     /* 몰입형 전체화면: 상단 헤더·전개 띠·하단 제어 바를 숨김 */
-    root.classList.toggle('immersive', !!(w.started && w.immersive && !w.mirror));
+    const imm = !!(w.started && w.immersive && !w.mirror);
+    root.classList.toggle('immersive', imm);
+    /* v2.0.1: 전체화면이면 body 도 흰 배경(컷아웃·시스템바 영역까지 흰색) */
+    try { document.body.classList.toggle('worship-immersive', imm); } catch (e) { }
+    /* v2.0.1: 전체화면 악보 채우기 방식 — fill(꽉 채우기·기본) · cover(세로 꽉 채우기·비율 유지·중앙) · fit(원본 비율) */
+    const fit = c.wImmFit || 'fill';
+    root.classList.toggle('fit-fill', fit === 'fill');
+    root.classList.toggle('fit-cover', fit === 'cover');
+    root.classList.toggle('fit-orig', fit === 'fit');
   }
 
   /* ── 몰입형 전체화면 (악보를 한 번 탭하면 토글) ── */
@@ -351,12 +544,29 @@ window.PC = window.PC || {};
     /* 메모 */
     const msgEl = el('wMsg');
     if (w.msg) { msgEl.textContent = '💬 ' + w.msg; msgEl.hidden = false; } else msgEl.hidden = true;
+    /* v2.0.1: 사인 배지와 메모가 겹치지 않게 — 둘 다 있으면 메모를 배지 아래로 내린다 */
+    const stg = el('wStage'); if (stg) stg.classList.toggle('has-cue', !cueEl.hidden);
     el('wRepeat').hidden = !w.repeatPending;
     el('wRepeatBtn').classList.toggle('on', w.repeatPending);
     /* 메트로놈 바 */
     el('wMetro').hidden = !w.metroOn;
     if (w.metroOn) { el('wMetroBpm').textContent = '♩ ' + w.metroBpm; el('wMetroBeats').value = String(w.metroBeats); }
+    /* v2.0.1: 전체화면 채우기 토글 라벨 · 인도자 따라가기 버튼 */
+    const fb = el('wFitBtn');
+    if (fb) { const fit = c.wImmFit || 'fill'; fb.textContent = fit === 'fill' ? '⤡ 원본 비율' : '⤢ 꽉 채우기'; }
+    updateFollowUi();
   }
+
+  /* ── v2.0.1: 전체화면 악보 꽉 채우기 ↔ 원본 비율 원탭 토글 ── */
+  function toggleImmFit() {
+    const c = cfg();
+    c.wImmFit = ((c.wImmFit || 'fill') === 'fill') ? 'fit' : 'fill';
+    try { PC.saveState(); } catch (e) { }
+    applyView(); renderW();
+    const fb = el('wFitBtn');
+    if (fb) { try { fb.blur(); } catch (e) { } }
+  }
+  PC.toggleWorshipFit = toggleImmFit;
 
   function renderSheet(song) {
     const c = cfg(); const host = el('wSheets');
@@ -367,6 +577,9 @@ window.PC = window.PC || {};
     }
     const si = curSheet(); const part = slotPart(curSlot().label);
     host.innerHTML = PC.sheetWrapHtml(song, si, { pins: !!c.wShowParts, hotPart: part });
+    /* v2.0.1: 세로 꽉 채우기(비율 유지)에서 악보 원본 비율(aspect-ratio)을 쓴다 */
+    const wr0 = host.querySelector('.sheet-wrap');
+    if (wr0) { const sh0 = song.sheets[si]; if (sh0 && sh0.w && sh0.h) wr0.style.setProperty('--sheet-ar', sh0.w + ' / ' + sh0.h); }
     PC.mountSheets(host, song, { mode: 'worship' });
     if (!c.wShowNotes) { const cv = $('canvas.ink', host); if (cv) cv.style.display = 'none'; }
     /* 인도자 노트 한 줄 */
@@ -450,6 +663,10 @@ window.PC = window.PC || {};
       '<label class="switch-row"><span class="grow">필기 · 노트<small class="sub2">그린 필기와 메모 보이기</small></span><input type="checkbox" id="wsNotes"' + (c.wShowNotes ? ' checked' : '') + '></label>' +
       '<label class="switch-row"><span class="grow">전개 띠를 위에<small class="sub2">끄면 전개 띠가 악보 아래로</small></span><input type="checkbox" id="wsLaneTop"' + (c.wLaneTop ? ' checked' : '') + '></label>' +
       '<label class="switch-row"><span class="grow">악보 둘레를 흰색으로<small class="sub2">어두운 배경 대신 밝은 여백</small></span><input type="checkbox" id="wsWhite"' + (c.wWhiteSurround ? ' checked' : '') + '></label>' +
+      '<p class="small muted" style="margin:10px 0 6px"><b>전체화면 악보 채우기</b> <span style="font-weight:500">— 기본 꽉 채우기(흰 배경·화면 가득). 전체화면에서 오른쪽 아래 버튼으로도 바로 바꿔요</span></p>' +
+      '<div class="grid3" style="margin-bottom:8px"><button type="button" class="pill' + ((c.wImmFit || 'fill') === 'fill' ? ' on' : '') + '" id="wsFitFill">⤢ 꽉 채우기</button>' +
+      '<button type="button" class="pill' + (c.wImmFit === 'cover' ? ' on' : '') + '" id="wsFitCover">세로 꽉 채우기</button>' +
+      '<button type="button" class="pill' + (c.wImmFit === 'fit' ? ' on' : '') + '" id="wsFitOrig">원본 비율</button></div>' +
       '<label class="switch-row"><span class="grow">지시 배지 5초 자동 유지<small class="sub2">끄면 다시 누를 때까지 떠 있어요</small></span><input type="checkbox" id="wsCueAuto"' + (c.cueAutoClear ? ' checked' : '') + '></label>' +
       '<label class="switch-row"><span class="grow">화면 꺼짐 방지<small class="sub2">예배 모드 동안 화면을 켜 둬요 (지원 기기)</small></span><input type="checkbox" id="wsAwake"' + (c.wKeepAwake ? ' checked' : '') + '></label>' +
       '<p class="small muted" style="margin:10px 0 6px"><b>페달 · 화살표 키로 넘길 때</b></p>' +
@@ -475,6 +692,8 @@ window.PC = window.PC || {};
       $('#wsModeSolo', m).onclick = () => { if (w.leader) setLeaderMode(false); PC.modal.close(); openWSheet(); };
       const sw = (k) => () => { cfg().wSwipe = k; save(); PC.modal.close(); openWSheet(); };
       $('#wsSwipeSong', m).onclick = sw('song'); $('#wsSwipePart', m).onclick = sw('part'); $('#wsSwipeOff', m).onclick = sw('off');
+      const fitSw = (k) => () => { cfg().wImmFit = k; save(); PC.modal.close(); openWSheet(); };
+      $('#wsFitFill', m).onclick = fitSw('fill'); $('#wsFitCover', m).onclick = fitSw('cover'); $('#wsFitOrig', m).onclick = fitSw('fit');
     } });
   }
 
@@ -490,7 +709,7 @@ window.PC = window.PC || {};
         title: '📱 콘티 코드 QR · 공유',
         sub: 'QR(또는 코드)을 다른 기기의 찬양콘티 앱 → 보관함 → 🔑 코드로 콘티 불러오기에 붙여넣으면 이 콘티가 열려요(곡·키·송폼·묵상).',
         url: code,
-        note: '실시간으로 같이 넘어가는 건 <b>같은 기기·같은 브라우저의 다른 창(탭)</b>끼리만 돼요(서버 없음). 다른 기기에는 <b>콘티 파일(.pconti)</b>·<b>이미지 카드</b>·<b>텍스트</b>를 보내 주세요.',
+        note: '다른 기기가 <b>같은 콘티 참여코드</b>로 들어와 예배 모드를 열면 <b>📡 인도자 따라가기</b>로 곡·사인을 약 1~2초 간격으로 따라가요(구글 시트 /exec 무료 연결). 오프라인일 때는 <b>같은 기기·같은 브라우저의 다른 창(탭)</b>끼리만 즉시 연동돼요. 콘티 파일(.pconti)·이미지 카드·텍스트는 단톡방 전송용이에요.',
         shareText: PC.contiShareText(ct)
       });
       return;
@@ -499,7 +718,7 @@ window.PC = window.PC || {};
       title: '📱 예배 모드 화면 공유 · QR',
       sub: 'QR에는 이 콘티 스냅샷(곡·키·송폼·묵상)이 담겨요. 다른 기기에서 찍으면 그 순간의 콘티를 열어 볼 수 있어요.',
       url: snap,
-      note: '실시간으로 같이 넘어가는 건 <b>같은 기기·같은 브라우저의 다른 창(탭)</b>끼리만 돼요(서버 없음). 다른 기기에는 콘티의 <b>이미지 카드</b>나 <b>텍스트</b>를 보내 주세요.' + (isApk ? '' : '<br><button type="button" class="btn sm ghost" id="wsMirrorOpen" style="margin-top:6px">🪟 미러링 창 열기 (같은 기기)</button>'),
+      note: '다른 기기가 <b>같은 콘티 참여코드</b>로 들어와 예배 모드를 열면 <b>📡 인도자 따라가기</b>로 곡·사인을 약 1~2초 간격으로 따라가요(구글 시트 /exec 무료 연결). 오프라인일 때는 <b>같은 기기·같은 브라우저의 다른 창(탭)</b>끼리만 즉시 연동돼요. 콘티의 이미지 카드·텍스트는 단톡방 전송용이에요.' + (isApk ? '' : '<br><button type="button" class="btn sm ghost" id="wsMirrorOpen" style="margin-top:6px">🪟 미러링 창 열기 (같은 기기)</button>'),
       shareText: PC.contiShareText(ct),
       onMount: null
     });
@@ -509,7 +728,16 @@ window.PC = window.PC || {};
   /* 닫기 */
   w.close = function (fromPop) {
     if (!w.isOpen()) return;
-    if (w.leader) { if (w.ch) { try { w.ch.postMessage({ type: 'end' }); } catch (e) { } } }
+    if (w._liveDeb) { clearTimeout(w._liveDeb); w._liveDeb = null; }
+    w._liveQueued = null;
+    if (w.leader) {
+      if (w.ch) { try { w.ch.postMessage({ type: 'end' }); } catch (e) { } }
+      /* v2.0.1: 다른 기기의 팀원 화면에 '예배 모드 끝남'을 알린다 (fire-and-forget) */
+      if (contiJoinCode() && liveAvailable()) queueLivePush(Object.assign(livePayload(), { ended: true }));
+    }
+    stopFollow(); stopHeartbeat(); w.follow = false;
+    if (w._followTipT) { clearTimeout(w._followTipT); w._followTipT = null; }
+    if (el('wFollowTip')) el('wFollowTip').hidden = true;
     metro.stop(); w.metroOn = false; PC.plat.keepAwake(false);
     w.immersive = false; PC.plat.setImmersive(false);
     if (w._immTimer) { clearTimeout(w._immTimer); w._immTimer = null; }
@@ -521,6 +749,7 @@ window.PC = window.PC || {};
     el('worship').hidden = true; el('wStart').hidden = true; el('wEnded').hidden = true;
     w.active = false; w.started = false; w.leader = false;
     applyView();
+    updateFollowUi();
     const wasMirror = w.mirror;
     if (!fromPop) { if (w._pushed) { w._pushed = false; PC.hist.back(); } }
     w._pushed = false; w._token = 0; w.mirror = false;
@@ -554,6 +783,18 @@ window.PC = window.PC || {};
     el('wMetroMinus').onclick = () => { w.metroBpm = Math.max(40, w.metroBpm - 1); metro.setBpm(w.metroBpm, w.metroBeats); renderW(); };
     el('wMetroPlus').onclick = () => { w.metroBpm = Math.min(220, w.metroBpm + 1); metro.setBpm(w.metroBpm, w.metroBeats); renderW(); };
     el('wMetroBeats').onchange = () => { w.metroBeats = +el('wMetroBeats').value || 4; metro.setBpm(w.metroBpm, w.metroBeats); };
+    /* v2.0.1: 📡 인도자 따라가기 토글 · 전체화면 꽉 채우기 ↔ 원본 비율 토글 */
+    if (el('wFollowBtn')) el('wFollowBtn').onclick = () => toggleFollow();
+    if (el('wFitBtn')) el('wFitBtn').onclick = () => toggleImmFit();
+    /* 백그라운드로 가면 폴링 일시 정지(배터리 절약), 돌아오면 바로 다시 확인 */
+    document.addEventListener('visibilitychange', function () {
+      if (!w.isOpen() || !w.started || !w.follow || w.leader || w.mirror) return;
+      if (document.hidden) { w._liveToken++; if (w._liveTimer) { clearTimeout(w._liveTimer); w._liveTimer = null; } }
+      else scheduleFollowPoll(150);
+    });
+    window.addEventListener('online', function () {
+      if (w.isOpen() && w.started && w.follow && !w.leader && !w.mirror) scheduleFollowPoll(150);
+    });
     document.addEventListener('keydown', function (e) {
       if (!w.isOpen() || !w.started || w.mirror || w.leader === undefined) return;
       const t = e.target; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName || '')) return;

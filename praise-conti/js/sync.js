@@ -359,9 +359,15 @@ window.PC = window.PC || {};
   function saveKvMeta() { try { localStorage.setItem(KV_META_KEY, JSON.stringify(kvMeta)); } catch (e) { } }
   function baseUrl() { return String(cfg.url || DEFAULT_URL); }
 
-  async function kvGet(key, password) {
+  /* v2.0.1: kv 채널 전용 POST — APK 는 비동기 브리지(httpPostAsync)로 UI 멈춤 없이, 없으면 httpPost 그대로 */
+  function kvPost(body, ms) {
+    if (PC.plat.httpPostAsync) return PC.plat.httpPostAsync(baseUrl(), body, ms || 25000);
+    return PC.plat.httpPost(baseUrl(), body, ms);
+  }
+
+  async function kvGet(key, password, opts) {
     if (!haveCrypto()) throw new Error('이 기기는 암호화를 지원하지 않아요');
-    const res = await PC.plat.httpPost(baseUrl(), { action: 'get', key: String(key) });
+    const res = await kvPost({ action: 'get', key: String(key) }, (opts && opts.ms) || 0);
     if (!res || !res.ok) throw new Error((res && res.message) || '동기화 서버 응답 오류');
     kvMeta[key] = { rev: Number(res.rev || 0), updatedAt: Number(res.updatedAt || 0) }; saveKvMeta();
     if (!res.data) return null;
@@ -382,7 +388,7 @@ window.PC = window.PC || {};
     const send = function (force) {
       const body = { action: 'push', key: String(key), data: data, rev: rev };
       if (force) body.force = true;
-      return PC.plat.httpPost(baseUrl(), body);
+      return kvPost(body, opts.ms || 0);
     };
     let res = await send(!!opts.force);
     if (res && res.ok) { kvMeta[key] = { rev: Number(res.rev || rev + 1), updatedAt: Date.now() }; saveKvMeta(); return { ok: true, rev: kvMeta[key].rev }; }

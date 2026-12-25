@@ -7,7 +7,7 @@ window.PC = window.PC || {};
   'use strict';
   const PC = window.PC;
 
-  PC.VERSION = '2.0.0';
+  PC.VERSION = '2.0.1';
   PC.STATE_KEY = 'praise_conti_state_v1';
   PC.SYNC_KEY = 'praise_conti_sync_v1';
   PC.SESSION_KEY = 'praise_conti_session_v1';       /* v2.0.0: 이 기기에 로그인한 계정(기기별) */
@@ -372,7 +372,28 @@ window.PC = window.PC || {};
         const txt = await r.text();
         try { return JSON.parse(txt); } catch (e) { throw new Error('동기화 서버 응답을 읽지 못했습니다'); }
       } catch (e) { clearTimeout(t); throw e; }
+    },
+    /* v2.0.1: 실시간 예배 연동(폴링·푸시)용 비동기 POST — APK 는 브리지 httpPostAsync(백그라운드 스레드)로 UI 멈춤 없이,
+       브리지가 없으면 위 httpPost(fetch) 를 그대로 쓴다. 인자·반환은 둘 다 Promise<object>. */
+    httpPostAsync(url, bodyObj, ms) {
+      if (plat.isApk && bridge && typeof bridge.httpPostAsync === 'function') {
+        return new Promise(function (resolve, reject) {
+          const id = 'h' + (++_httpSeq) + '_' + Date.now().toString(36);
+          const to = setTimeout(function () { delete _httpPending[id]; reject(new Error('응답 시간이 길어요')); }, ms || 15000);
+          _httpPending[id] = function (txt) { clearTimeout(to); try { resolve(JSON.parse(txt)); } catch (e) { reject(new Error('동기화 서버 응답을 읽지 못했습니다')); } };
+          try { bridge.httpPostAsync(url, JSON.stringify(bodyObj), 'text/plain;charset=utf-8', id); }
+          catch (e) { clearTimeout(to); delete _httpPending[id]; reject(e); }
+        });
+      }
+      return plat.httpPost(url, bodyObj, ms);
     }
+  };
+  /* v2.0.1: MainActivity.httpPostAsync 가 백그라운드 스레드에서 끝나면 webView.evaluateJavascript 로 이걸 부릅니다 */
+  let _httpSeq = 0;
+  const _httpPending = {};
+  plat._httpResolve = function (id, txt) {
+    const cb = _httpPending[id]; if (!cb) return;
+    delete _httpPending[id]; cb(String(txt == null ? '' : txt));
   };
 
   /* ── 악보 이미지 저장소 · 로더 (v1.3.0) ──
@@ -393,7 +414,9 @@ window.PC = window.PC || {};
       wSwipe: 'song',           /* 'song' 다음 곡/이전 곡 · 'part' 다음 파트/이전 파트 · 'off' 끄기 */
       teamName: '덕신',          /* 콘티 상세 팀 공유 카드에 표시 */
       wGuideHide: false,        /* 예배 모드 첫 안내 시트 다시 보지 않기 */
-      wLastMode: 'leader'       /* 마지막으로 고른 예배 모드 시작 방식 */
+      wLastMode: 'leader',      /* 마지막으로 고른 예배 모드 시작 방식 */
+      wImmFit: 'fill',          /* v2.0.1 전체화면 악보 채우기: 'fill' 꽉 채우기(폭+높이) · 'cover' 세로 꽉 채우기(비율 유지·중앙) · 'fit' 원본 비율 */
+      wFollow: true             /* v2.0.1 팀원 화면: 📡 인도자 따라가기 (구글 시트 live:<참여코드> 약 2초 폴링) */
     };
   };
   PC.defaultState = function () {
