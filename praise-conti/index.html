@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#F4F5FA">
+<meta name="format-detection" content="telephone=no">
+<!-- v2.0.0: 아이폰 PWA (사파리 공유 → 홈 화면에 추가) -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="찬양콘티">
+<title>🎵 찬양콘티 — 예배 찬양 콘티 · 송폼 · 악보 · 예배 모드</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css?v=2.0.0">
+</head>
+<body>
+
+<!-- v2.0.0: 아이폰 사파리 안내 (홈 화면에 추가하면 앱처럼 · 닫기 가능) -->
+<div id="iosBanner" class="ios-banner" hidden>
+  <span class="ib-ico">📲</span>
+  <span class="ib-txt">사파리 공유(<b>□↑</b>) → <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있어요</span>
+  <button type="button" class="ib-x" id="iosBannerClose" aria-label="안내 닫기">✕</button>
+</div>
+
+<div id="app">
+  <main id="screen" class="screen" aria-live="polite"></main>
+
+  <nav id="tabbar" class="tabbar" aria-label="주요 메뉴">
+    <button type="button" class="tb" data-tab="home"><span class="tbi">🏠</span><em>홈</em></button>
+    <button type="button" class="tb" data-tab="songs"><span class="tbi">🎼</span><em>Song List</em></button>
+    <button type="button" class="tb" data-tab="library"><span class="tbi">📚</span><em>보관함</em></button>
+    <button type="button" class="tb" data-tab="settings"><span class="tbi">⚙️</span><em>설정</em></button>
+    <button type="button" class="fab" id="fabAdd" aria-label="곡 추가"><span>＋</span></button>
+  </nav>
+</div>
+
+<!-- ══════════════ 예배 모드 (전체 화면) ══════════════ -->
+<div id="worship" class="worship" hidden>
+  <header class="w-top">
+    <button type="button" class="w-x" id="wClose" aria-label="예배 모드 닫기">✕</button>
+    <div class="w-info">
+      <div class="w-line1"><span class="w-pos" id="wPos">1/2</span><span class="w-title" id="wSongTitle">곡</span><span class="w-key" id="wKey">A</span></div>
+      <div class="w-line2" id="wNext">다음 ·</div>
+    </div>
+    <div class="w-tools">
+      <span class="w-badge" id="wBadge">인도 중</span>
+      <button type="button" class="w-ib" id="wMetroBtn" title="메트로놈" aria-label="메트로놈">♩</button>
+      <button type="button" class="w-ib" id="wQrBtn" title="QR · 링크 공유" aria-label="공유">📱</button>
+      <button type="button" class="w-ib" id="wGearBtn" title="예배 모드 설정" aria-label="설정">⚙️</button>
+    </div>
+  </header>
+
+  <div class="w-metro" id="wMetro" hidden>
+    <span class="w-metro-dot" id="wMetroDot"></span>
+    <b id="wMetroBpm">♩ 72</b>
+    <button type="button" class="w-mbtn" id="wMetroMinus">−</button>
+    <button type="button" class="w-mbtn" id="wMetroPlus">＋</button>
+    <select id="wMetroBeats" aria-label="박자">
+      <option value="4">4/4</option>
+      <option value="3">3/4</option>
+      <option value="6">6/8</option>
+    </select>
+  </div>
+
+  <div class="w-lane" id="wLane" role="tablist" aria-label="전개"></div>
+
+  <div class="w-stage" id="wStage">
+    <div class="w-sheet" id="wSheetWrap">
+      <div class="w-sheets" id="wSheets"></div>
+    </div>
+    <div class="w-cue" id="wCue" hidden></div>
+    <div class="w-msg" id="wMsg" hidden></div>
+    <div class="w-repeat" id="wRepeat" hidden>🔁 한 번 더</div>
+  </div>
+
+  <div class="w-ctrl" id="wCtrl">
+    <div class="w-cues">
+      <button type="button" class="w-cuebtn" data-cue="build">↗ 빌드업</button>
+      <button type="button" class="w-cuebtn" data-cue="down">↘ 다운</button>
+      <button type="button" class="w-cuebtn" data-cue="stop">✋ 스탑</button>
+      <button type="button" class="w-cuebtn" data-cue="hold">〰 홀드</button>
+    </div>
+    <div class="w-row2">
+      <button type="button" class="w-big blue" id="wRepeatBtn">🔁 한 번 더</button>
+      <button type="button" class="w-big amber" id="wInterludeBtn">간주 넣기</button>
+      <button type="button" class="w-big dark" id="wMemoBtn">💬 메모</button>
+    </div>
+    <div class="w-row3">
+      <button type="button" class="w-nav" id="wPrev">&lt; 이전</button>
+      <button type="button" class="w-nav main" id="wNextPart">다음 파트 &gt;</button>
+      <button type="button" class="w-nav" id="wNextSong">다음 곡 &gt;&gt;</button>
+    </div>
+  </div>
+
+  <!-- 예배 모드 첫 안내 시트 (인도자 / 혼자 보기) -->
+  <div class="w-start" id="wStart" hidden>
+    <div class="w-start-card">
+      <div class="wg-preview" aria-hidden="true">
+        <div class="wg-row"><span class="wg-pin a">A</span><div class="wg-staff"><em>A</em><em style="left:28%">E/G#</em><em style="left:54%">F#m7</em><em style="left:80%">D</em><i></i><i></i><i></i><i></i><b style="left:12%"></b><b style="left:34%"></b><b style="left:60%"></b><b style="left:84%"></b></div></div>
+        <div class="wg-row"><span class="wg-pin b">B</span><div class="wg-staff"><em style="left:2%">G</em><em style="left:28%">A</em><em style="left:54%">D</em><em style="left:80%">D</em><i></i><i></i><i></i><i></i><b style="left:20%"></b><b style="left:44%"></b><b style="left:70%"></b></div></div>
+      </div>
+      <div class="wg-kicker">예배 모드</div>
+      <h2 id="wStartTitle">주일예배 콘티</h2>
+      <p id="wStartSub">예배 중에 폰·태블릿을 악보 스탠드로 써요.</p>
+      <ul class="wg-list">
+        <li><span>📖</span>인도자가 넘기면 내 화면 악보도 같이 넘어가요</li>
+        <li><span class="wg-badge a">A</span>지금 부르는 파트(A·B·C)를 악보 위에 표시해요</li>
+        <li><span>🔁</span>'한 번 더'·'간주'·'다음 곡' 신호와 인도자 메모가 바로 떠요</li>
+        <li><span>☀️</span>화면이 꺼지지 않고, 페달·좌우 스와이프로 넘겨요</li>
+      </ul>
+      <button type="button" class="btn primary big" id="wStartLeader">🎤 인도자로 시작</button>
+      <button type="button" class="btn ghost big" id="wStartSolo">🎧 혼자 보기</button>
+      <label class="wg-hide"><input type="checkbox" id="wGuideHide"> 다시 보지 않기</label>
+      <p class="fine">단독 오프라인 앱이라 로그인 없이 바로 써요. 실시간 연동은 같은 기기·같은 브라우저 창(탭)끼리만 되고, 다른 기기에는 콘티 코드·콘티 파일로 보내요. 악보를 한 번 탭하면 전체화면으로 크게 볼 수 있어요.</p>
+    </div>
+  </div>
+  <div class="w-imm-hint" id="wImmHint" hidden>탭하여 메뉴 보기</div>
+  <div class="w-swipe-tip" id="wSwipeTip" hidden></div>
+  <div class="w-ended" id="wEnded" hidden><div><b>예배 모드가 끝났어요</b><p id="wEndedSub">인도자가 예배 모드를 닫았습니다.</p></div></div>
+</div>
+
+<div id="modalRoot" hidden></div>
+<div id="toastHost" class="toast-host" aria-live="polite"></div>
+<div id="printArea" class="print-area" aria-hidden="true"></div>
+
+<input type="file" id="globalFileJson" accept=".json,application/json" hidden>
+<input type="file" id="globalFilePconti" accept=".pconti,application/x-pconti,application/json,application/octet-stream,text/plain" hidden>
+
+<script src="vendor/pako.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="js/core.js?v=2.0.0"></script>
+<script src="js/imgstore.js?v=2.0.0"></script>
+<script src="js/music.js?v=2.0.0"></script>
+<script src="js/samples.js?v=2.0.0"></script>
+<script src="js/song.js?v=2.0.0"></script>
+<script src="js/conti.js?v=2.0.0"></script>
+<script src="js/pdf.js?v=2.0.0"></script>
+<script src="js/worship.js?v=2.0.0"></script>
+<script src="js/sync.js?v=2.0.0"></script>
+<script src="js/team.js?v=2.0.0"></script>
+<script src="js/app.js?v=2.0.0"></script>
+</body>
+</html>
