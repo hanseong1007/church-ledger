@@ -362,7 +362,7 @@ window.PC = window.PC || {};
         const remote = unpackDoc(await decrypt(res.data, cfg.key));
         cfg.rev = Number(res.rev || 0); saveCfg();
         const rdoc = sanitizeDoc(remote && remote.doc);
-        if (rdoc && (rdoc.updatedAt > PC.state.updatedAt || PC.isSampleOnlyState(PC.state))) {
+        if (rdoc && shouldAdoptRemote(rdoc)) {
           await applyDoc(rdoc, remote.imgs, quiet); busy = false;
           if (!quiet) PC.toast('다른 기기의 최신 자료를 받았어요', 'ok');
           return true;
