@@ -767,7 +767,7 @@
 
       <div class="card">
         <div class="cardHead"><h2>📤 디모데 재정 엑셀</h2></div>
-        <p class="hintLine">디모데 재정의 <b>cashInputSample</b> 엑셀과 똑같이 <b>「헌금목록」 시트 · 2줄 헤더(한글+영문) · 16열</b>로 내려받습니다. 아래 표가 그 열 순서 그대로입니다.</p>
+        <p class="hintLine">디모데 재정의 <b>cashInputSample</b> 엑셀과 똑같이 <b>「헌금목록」 시트 · 2줄 헤더(한글+영문) · 16열</b>로 내려받습니다. 아래 표가 그 열 순서 그대로입니다. 교인 명단의 <b>비고(연말정산등록)</b> 값이 있으면 디모데 엑셀 <b>이름(iopers)</b> 열에 그 값으로 들어갑니다(없으면 교인 이름).</p>
 
         <div class="grid2">
           <label class="field"><span>시작일</span><input type="date" id="expFrom"></label>
@@ -792,10 +792,10 @@
                 <tr><td>4</td><td>날짜</td><td><code>iodate1</code></td><td>YYYYMMDD (예: 20261220)</td></tr>
                 <tr><td>5~8</td><td>항목1~4단계</td><td><code>section1~4</code></td><td>고른 헌금 항목의 1~4단계</td></tr>
                 <tr><td>9</td><td>ID</td><td><code>iopersid</code></td><td>교인번호 (숫자)</td></tr>
-                <tr><td>10</td><td>이름</td><td><code>iopers</code></td><td>교인 이름</td></tr>
+                <tr><td>10</td><td>이름</td><td><code>iopers</code></td><td>교인 이름 — 교인 <b>비고(연말정산등록)</b> 값이 있으면 그 값</td></tr>
                 <tr><td>11</td><td>금액</td><td><code>money</code></td><td>헌금 금액</td></tr>
                 <tr><td>12</td><td>배우자</td><td><code>partner</code></td><td>교인 배우자 (스캔 시 자동, 수정 가능)</td></tr>
-                <tr><td>13</td><td>비고</td><td><code>etc</code></td><td>교인 <b>비고(연말정산등록)</b> 값 → 없으면 적요</td></tr>
+                <tr><td>13</td><td>비고</td><td><code>etc</code></td><td>기록의 적요 (없으면 빈 칸)</td></tr>
                 <tr><td>14</td><td>계전자</td><td><code>countman</code></td><td>로그인 이름·입력자 (수정 가능)</td></tr>
                 <tr><td>15</td><td>은행</td><td><code>obankName</code></td><td>계좌이체 등 은행명 (선택)</td></tr>
                 <tr><td>16</td><td>생년월일</td><td><code>receit</code></td><td>교인 생년월일 YYYYMMDD (스캔 시 자동)</td></tr>

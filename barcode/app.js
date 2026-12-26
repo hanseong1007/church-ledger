@@ -621,9 +621,11 @@ function entryDimode(e) {
   const partner = (e.partner !== undefined && e.partner !== null) ? String(e.partner) : (m ? (m.partner || '') : '');
   const birthRaw = (e.birth !== undefined && e.birth !== null && e.birth !== '') ? digits(e.birth) : (m ? (m.birth || '') : '');
   const birth = birthRaw ? digits(birthRaw).slice(0, 8) : '';
-  /* 비고(etc) — 교인 명단의 비고(연말정산등록) 값이 있으면 그 값을 넣고, 없을 때만 기록의 적요(memo)를 넣는다 */
+  /* 이름(iopers) — 교인 명단의 비고(연말정산등록) 값이 있으면 그 값, 없으면 원래 교인 이름
+     비고(etc) — 기록의 적요(memo)만 */
   const memNote = m ? String(m.note || '').trim() : '';
   const memoEtc = String(e.memo || '').trim();
+  const origName = e.name || (m ? (m.name || '') : '');
   return {
     year: year === '' || isNaN(year) ? '' : year,
     week,
@@ -631,10 +633,10 @@ function entryDimode(e) {
     iodate1: dateNum(date),
     section1: s1, section2: s2, section3: s3, section4: s4,
     iopersid: isNaN(idNum) ? '' : idNum,
-    iopers: e.name || '',
+    iopers: memNote || origName,
     money: Number(e.amount) || 0,
     partner: partner || '',
-    etc: memNote || memoEtc || '',
+    etc: memoEtc,
     countman: e.countman || '',
     obankName: e.bank || '',
     receit: birth ? Number(birth) : ''
@@ -723,7 +725,7 @@ function editMember(no, after) {
       </div>
       <label class="field block"><span>구역·부서</span><input id="fGroup" type="text" maxlength="20" value="${esc(v.group || '')}" placeholder="1구역·청년부"></label>
       <label class="field block"><span>비고(연말정산등록)</span><input id="fNote" type="text" maxlength="60" value="${esc(v.note || '')}" placeholder="예: 연말정산 등록"></label>
-      <p class="hintLine">ID·이름·배우자·생년월일은 디모데 엑셀의 <b>ID(iopersid)·이름(iopers)·배우자(partner)·생년월일(receit)</b> 열로 들어갑니다. 생년월일은 8자리(19800102)로 적어 주세요. <b>성별</b>은 주보 명단의 부부 표기, <b>비고(연말정산등록)</b>는 디모데 엑셀 <b>비고(etc)</b> 열에 들어갑니다.</p>`,
+      <p class="hintLine">ID·이름·배우자·생년월일은 디모데 엑셀의 <b>ID(iopersid)·이름(iopers)·배우자(partner)·생년월일(receit)</b> 열로 들어갑니다. 생년월일은 8자리(19800102)로 적어 주세요. <b>성별</b>은 주보 명단의 부부 표기, <b>비고(연말정산등록)</b> 값이 있으면 디모데 엑셀 <b>이름(iopers)</b> 열에 그 값으로 들어갑니다(없으면 교인 이름).</p>`,
     actions: [
       { label: '취소', cls: 'ghost' },
       {
