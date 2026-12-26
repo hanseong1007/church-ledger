@@ -930,3 +930,68 @@ body.locked .app,body.locked .tabbar,body.locked .recBar{display:none !important
 .reportPage .bulT td.c small{font-size:8.5pt;color:#555;font-weight:600}
 
 #scanResult{margin-top:10px}
+
+/* ══════════ v14: 스캔 탭 7구획 순서 · 헌금 종류별 접힘 그룹 · 내역 필터 ══════════ */
+#dateServiceCard .filters{margin-bottom:0}
+#scanItemCard .itemPickRow{margin-top:0}
+.card.amountBox{margin-top:0}
+
+.entryGroup{border:1px solid #dbe4f2;border-radius:12px;background:#f8fafd;overflow:hidden}
+.entryGroup.open{border-color:#c9d8ef;background:#f4f8ff}
+.egHead{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  border:0;background:transparent;padding:11px 12px;text-align:left;
+  font-size:14px;font-weight:800;color:var(--navy);letter-spacing:-.2px;
+}
+.egHead:active{background:#e9f0fb}
+.egTitle{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.egDot{font-style:normal;color:var(--ink-3);font-weight:600;margin:0 1px}
+.egCnt{color:var(--ok);font-weight:800}
+.egSum{color:var(--navy);font-weight:800}
+.egArrow{flex:0 0 auto;font-size:12px;color:var(--ink-3)}
+.egRows{display:flex;flex-direction:column;gap:6px;padding:0 8px 9px}
+.egRows[hidden]{display:none}
+.egRows .entryRow{background:#fff}
+
+.dmCard{padding:0;overflow:hidden}
+.dmCard>summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:13px 14px;font-size:15.5px;color:var(--navy);letter-spacing:-.3px;
+}
+.dmCard>summary::-webkit-details-marker{display:none}
+.dmCard>summary::before{content:'\25B8';font-size:11px;color:var(--ink-3);display:inline-block;transition:transform .15s}
+.dmCard[open]>summary::before{transform:rotate(90deg)}
+.dmCard>summary b{font-weight:800}
+.dmCard .dmHint{font-size:11.4px;color:var(--ink-3);font-weight:500}
+.dmCard[open]>summary{border-bottom:1px solid var(--line)}
+.dmCard .dmGrid{padding:0 14px;margin-top:11px}
+.dmCard .hintLine{padding:0 14px 13px;margin-top:9px}
+
+.recFilterBox{border:1px solid #d6e2f5;border-radius:12px;background:#f6f9ff;padding:10px 11px;margin:0 0 10px}
+.recFilterBox[hidden]{display:none}
+.recFilterHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+.recFilterHead b{font-size:12.8px;color:var(--navy)}
+.recFilterStat{font-size:11.5px;font-weight:700;color:var(--ink-2)}
+.recChips{display:flex;flex-wrap:wrap;gap:6px}
+.recChip{
+  border:1.5px solid #cfdcef;background:#fff;border-radius:999px;padding:6px 11px;
+  font-size:12.4px;font-weight:700;color:var(--ink-2);white-space:nowrap;
+}
+.recChip b{color:var(--navy)}
+.recChip:active{background:#e9f0fb}
+.recChip.on{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 2px 8px rgba(16,27,49,.22)}
+.recChip.on b{color:#ffd77a}
+.recSearchRow{display:flex;align-items:center;gap:6px;margin-top:9px}
+.recSearchRow input{
+  flex:1;min-width:0;border:1px solid var(--line);background:#fff;border-radius:10px;
+  padding:10px 11px;font-size:14px;outline:none;
+}
+.recSearchRow input:focus{border-color:var(--navy-3);box-shadow:0 0 0 3px rgba(36,57,94,.09)}
+.recSearchRow input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.recClearBtn{
+  flex:0 0 auto;width:38px;height:38px;border:1px solid var(--line);background:#fff;
+  border-radius:10px;font-size:14px;color:var(--ink-2);font-weight:800;padding:0;
+}
+.recClearBtn[hidden]{display:none}
+.recFilterFoot{display:flex;justify-content:flex-end;margin-top:6px}
+.recFilterFoot[hidden]{display:none}

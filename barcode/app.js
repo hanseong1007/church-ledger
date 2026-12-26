@@ -1783,29 +1783,63 @@ function entriesOf(date) {
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
 }
 
+/* 헌금 종류별 그룹 펼침 상태 — 메모리에만 기억한다(앱을 새로 열면 모두 접힘) */
+const entryGroupOpen = {};
+function entryGroupName(e) { return e.itemName || '기타'; }
+
 function renderEntries() {
   const date = $('#entryDate').value || todayStr();
   const list = entriesOf(date);
   $('#todayCount').textContent = list.length + '건';
   const total = list.reduce((s, e) => s + (+e.amount || 0), 0);
-  const byItem = {};
-  list.forEach(e => { byItem[e.itemName] = (byItem[e.itemName] || 0) + (+e.amount || 0); });
 
-  const chips = Object.keys(byItem).map(k => `<span class="chip">${esc(k)} <b>${won(byItem[k])}</b></span>`).join('');
-  $('#todaySummary').innerHTML = (chips || '') + `<span class="chip total">합계 <b>${won(total)}원</b></span>`;
+  /* 헌금 종류별 그룹 */
+  const groups = {};
+  list.forEach(e => { const k = entryGroupName(e); (groups[k] = groups[k] || []).push(e); });
+  const names = Object.keys(groups);
+
+  /* 전체 합계 배지 */
+  $('#todaySummary').innerHTML = list.length
+    ? `<span class="chip total" id="todayTotal">전체 합계 <b>${won(total)}원</b></span>` +
+      `<span class="chip">${list.length}건 · ${names.length}가지</span>`
+    : '';
 
   if (!list.length) {
     $('#entryList').innerHTML = '<p class="emptyNote">이 날짜에 기록이 없습니다.</p>';
+    if (window.BarcodeDocs && window.BarcodeDocs.onDataChange) { try { window.BarcodeDocs.onDataChange(); } catch (e) { } }
     return;
   }
-  $('#entryList').innerHTML = list.map(e => `
-    <div class="entryRow" data-id="${e.id}">
-      <span class="eNo">${esc(e.memberNo)}</span>
-      <div class="eName">${esc(e.name)}<small>${esc([e.service, e.memo].filter(Boolean).join(' · '))}</small></div>
-      <span class="eItem">${esc(e.itemName)}</span>
-      <span class="eAmt">${won(e.amount)}</span>
-      <button class="del" type="button" data-act="del" title="삭제">✕</button>
-    </div>`).join('');
+
+  /* 항목 순서(명단 항목 순서)대로 그룹을 늘어놓는다 — 목록에 없는 항목은 뒤에 가나다순 */
+  const rank = {};
+  (S.items || []).forEach((it, i) => { const nm = it && it.name; if (nm && !(nm in rank)) rank[nm] = i; });
+  names.sort((a, b) => {
+    const ra = (a in rank) ? rank[a] : 9999, rb = (b in rank) ? rank[b] : 9999;
+    return ra - rb || String(a).localeCompare(String(b), 'ko');
+  });
+
+  $('#entryList').innerHTML = names.map((nm, i) => {
+    const rows = groups[nm];
+    const sum = rows.reduce((s, e) => s + (+e.amount || 0), 0);
+    const open = !!entryGroupOpen[nm];
+    const head = `${i + 1}. ${esc(nm)} <i class="egDot">·</i> <b class="egCnt">${rows.length}건</b> <i class="egDot">·</i> <b class="egSum">${won(sum)}원</b>`;
+    const body = rows.map(e => `
+        <div class="entryRow" data-id="${e.id}">
+          <span class="eNo">${esc(e.memberNo)}</span>
+          <div class="eName">${esc(e.name)}<small>${esc([e.service, e.memo].filter(Boolean).join(' · '))}</small></div>
+          <span class="eAmt">${won(e.amount)}</span>
+          <button class="del" type="button" data-act="del" title="삭제">✕</button>
+        </div>`).join('');
+    return `
+    <div class="entryGroup${open ? ' open' : ''}" data-group="${esc(nm)}">
+      <button class="egHead" type="button" data-act="toggle" aria-expanded="${open ? 'true' : 'false'}">
+        <span class="egTitle">${head}</span>
+        <span class="egArrow" aria-hidden="true">${open ? '▴' : '▾'}</span>
+      </button>
+      <div class="egRows"${open ? '' : ' hidden'}>${body}
+      </div>
+    </div>`;
+  }).join('');
   if (window.BarcodeDocs && window.BarcodeDocs.onDataChange) { try { window.BarcodeDocs.onDataChange(); } catch (e) { } }
 }
 
@@ -2717,6 +2751,16 @@ function bind() {
     });
   });
   $('#entryList').addEventListener('click', e => {
+    /* 헌금 종류 그룹 헤더 — 누를 때마다 펼침/접힘 */
+    const head = e.target.closest('.egHead');
+    if (head) {
+      const grp = head.closest('.entryGroup');
+      const nm = grp && grp.dataset.group;
+      if (!nm) return;
+      entryGroupOpen[nm] = !entryGroupOpen[nm];
+      renderEntries();
+      return;
+    }
     const row = e.target.closest('.entryRow');
     if (!row) return;
     if (e.target.closest('[data-act="del"]')) {

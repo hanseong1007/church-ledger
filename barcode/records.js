@@ -19,7 +19,7 @@
   const SERVICES = ['주일1부', '주일2부', '주일3부', '수요예배', '새벽기도', '금요기도', '기타'];
 
   /* 불러온 목록 — id 로 기억해 두면 날짜를 고쳐도 목록에서 사라지지 않습니다 */
-  const VIEW = { ids: [], label: '', sort: 'date', ready: false };
+  const VIEW = { ids: [], label: '', sort: 'date', ready: false, item: '' };
   let base = null;          /* 되돌리기용 스냅숏 (고치기 전 내역) */
   const touched = {};       /* 이번에 고친 id */
   const deleted = [];       /* 이번에 지운 id */
@@ -123,6 +123,9 @@
     Object.keys(touched).forEach(k => delete touched[k]);
     deleted.length = 0;
     Object.keys(picked).forEach(k => delete picked[k]);
+    /* 새로 불러오면 헌금 종류 칩 필터·교인 이름 검색은 초기화 */
+    VIEW.item = '';
+    const ns = $('#recNameSearch'); if (ns) ns.value = '';
   }
 
   function loadWeek(anchor) {
@@ -204,6 +207,62 @@
     return rows;
   }
 
+  /* ─────────── 내역 필터 · 검색 (v14) ─────────── */
+  function nameQuery() {
+    const el = $('#recNameSearch');
+    return ((el && el.value) || '').trim().toLowerCase();
+  }
+
+  /* 헌금 종류 칩 필터 + 교인 이름 검색을 함께(두 조건 동시) 적용한 보이는 행 */
+  function visibleRows() {
+    const q = nameQuery(), item = VIEW.item || '';
+    return rowsOf().filter(e => {
+      if (item && (e.itemName || '기타') !== item) return false;
+      if (q && String(e.name || '').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+
+  function renderFilterBox(allRows, rows, q, itemSel) {
+    const host = $('#recChips');
+    if (!host) return;
+    /* 칩 개수·합계는 이름 검색은 반영하되 헌금 종류 필터 자체는 빼고 센다 (다른 종류로 바로 옮겨 다닐 수 있게) */
+    const nameBase = allRows.filter(e => !q || String(e.name || '').toLowerCase().indexOf(q) >= 0);
+    const agg = {};
+    nameBase.forEach(e => {
+      const k = e.itemName || '기타';
+      if (!agg[k]) agg[k] = { cnt: 0, sum: 0 };
+      agg[k].cnt++; agg[k].sum += (+e.amount || 0);
+    });
+    if (itemSel && !agg[itemSel]) agg[itemSel] = { cnt: 0, sum: 0 };   /* 골라 둔 칩은 계속 보이게(0건) */
+    const rank = {};
+    (S().items || []).forEach((it, i) => { const nm = it && it.name; if (nm && !(nm in rank)) rank[nm] = i; });
+    const names = Object.keys(agg).sort((a, b) => {
+      const ra = (a in rank) ? rank[a] : 9999, rb = (b in rank) ? rank[b] : 9999;
+      return ra - rb || String(a).localeCompare(String(b), 'ko');
+    });
+    const baseSum = nameBase.reduce((s, e) => s + (+e.amount || 0), 0);
+    host.innerHTML =
+      `<button type="button" class="recChip${itemSel ? '' : ' on'}" data-item="" aria-pressed="${itemSel ? 'false' : 'true'}">전체 <b>${nameBase.length}건</b> · ${won(baseSum)}원</button>` +
+      names.map(nm => {
+        const a = agg[nm];
+        const on = itemSel === nm;
+        return `<button type="button" class="recChip${on ? ' on' : ''}" data-item="${esc(nm)}" aria-pressed="${on ? 'true' : 'false'}">${esc(nm)} <b>${a.cnt}건</b> · ${won(a.sum)}원</button>`;
+      }).join('');
+
+    const filterTotal = rows.reduce((s, e) => s + (+e.amount || 0), 0);
+    const stat = $('#recFilterStat');
+    if (stat) {
+      stat.textContent = (q || itemSel)
+        ? `표시 ${rows.length}건 · 합계 ${won(filterTotal)}원 / 불러온 전체 ${allRows.length}건`
+        : `전체 ${allRows.length}건 · 합계 ${won(filterTotal)}원`;
+    }
+    const clr = $('#btnRecNameClear');
+    if (clr) clr.hidden = !q;
+    const foot = $('#recFilterFoot');
+    if (foot) foot.hidden = !(q || itemSel);
+  }
+
   function summaryHtml(rows) {
     if (!rows.length) return '';
     const total = rows.reduce((s, e) => s + (+e.amount || 0), 0);
@@ -231,7 +290,15 @@
 
     const card = $('#recCard');
     const listHost = $('#recList');
-    const rows = rowsOf();
+    const allRows = rowsOf();
+    const q = nameQuery(), itemSel = VIEW.item || '';
+    const filtering = !!(q || itemSel);
+    const rows = visibleRows();
+
+    const fbox = $('#recFilterBox');
+    if (fbox) fbox.hidden = !VIEW.ready;
+    renderFilterBox(allRows, rows, q, itemSel);
+
     const cnt = $('#recCount');
     if (cnt) cnt.textContent = rows.length + '건';
     const src = $('#recSource');
@@ -249,7 +316,9 @@
         <p>행을 누르면 교인·항목·금액·예배·날짜·메모를 고칠 수 있고, ✕로 지울 수 있습니다.</p>
       </div>`;
     } else if (!rows.length) {
-      listHost.innerHTML = '<p class="emptyNote">불러온 기록이 없습니다. 위에서 다른 주간이나 조건으로 다시 불러와 주세요.</p>';
+      listHost.innerHTML = filtering
+        ? '<p class="emptyNote">조건에 맞는 내역이 없습니다. 헌금 종류 칩이나 교인 이름 검색을 바꿔 보세요.</p>'
+        : '<p class="emptyNote">불러온 기록이 없습니다. 위에서 다른 주간이나 조건으로 다시 불러와 주세요.</p>';
     } else {
       listHost.innerHTML = rows.map(e => {
         const on = !!picked[e.id];
@@ -651,15 +720,15 @@
       if (e.target.matches('[data-act="pick"]')) {
         if (e.target.checked) picked[row.dataset.id] = 1; else delete picked[row.dataset.id];
         row.classList.toggle('on', e.target.checked);
-        renderBar(rowsOf());
-        const all = $('#recAll'), rows = rowsOf();
+        renderBar(visibleRows());
+        const all = $('#recAll'), rows = visibleRows();
         const ids = rows.map(r => r.id), on = ids.filter(i => picked[i]).length;
         if (all) { all.checked = ids.length > 0 && on === ids.length; all.indeterminate = on > 0 && on < ids.length; }
       }
     });
     const all = $('#recAll');
     if (all) all.addEventListener('change', () => {
-      const rows = rowsOf();
+      const rows = visibleRows();
       rows.forEach(r => { if (all.checked) picked[r.id] = 1; else delete picked[r.id]; });
       render();
     });
@@ -668,6 +737,29 @@
       const b = e.target.closest('button[data-sort]');
       if (!b) return;
       VIEW.sort = b.dataset.sort;
+      render();
+    });
+    /* 헌금 종류 칩 필터 — 다시 누르거나 `전체` 칩을 누르면 전체로 복귀 */
+    const recChips = $('#recChips');
+    if (recChips) recChips.addEventListener('click', e => {
+      const b = e.target.closest('.recChip');
+      if (!b) return;
+      const nm = b.dataset.item || '';
+      VIEW.item = (nm && VIEW.item === nm) ? '' : nm;
+      render();
+    });
+    /* 교인 이름 검색 — 입력 즉시 필터 */
+    const recName = $('#recNameSearch');
+    if (recName) recName.addEventListener('input', () => render());
+    const recNameClear = $('#btnRecNameClear');
+    if (recNameClear) recNameClear.addEventListener('click', () => {
+      if (recName) { recName.value = ''; recName.focus(); }
+      render();
+    });
+    const recFilterReset = $('#btnRecFilterReset');
+    if (recFilterReset) recFilterReset.addEventListener('click', () => {
+      VIEW.item = '';
+      if (recName) recName.value = '';
       render();
     });
     const delSel = $('#btnRecDelSel');
@@ -695,6 +787,8 @@
   window.BarcodeRecords = {
     init, render,
     loadWeek,
+    visibleRows,
+    setItemFilter(nm) { VIEW.item = nm || ''; render(); },
     get view() { return VIEW; }
   };
 })();

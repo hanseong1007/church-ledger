@@ -69,7 +69,38 @@
         <button class="btn small primary" id="btnGoMembers" type="button">명단 넣기</button>
       </div>
 
-      <div class="card scanCard">
+      <!-- ① 날짜 · 예배 (맨 위) -->
+      <div class="card" id="dateServiceCard">
+        <div class="cardHead">
+          <h2>📅 날짜 · 예배</h2>
+        </div>
+        <div class="filters">
+          <label class="field"><span>날짜</span><input type="date" id="entryDate"></label>
+          <label class="field"><span>예배</span>
+            <select id="entryService">
+              <option>주일1부</option><option>주일2부</option><option>주일3부</option>
+              <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
+            </select>
+          </label>
+        </div>
+        <p class="hintLine">날짜와 예배를 고르면 아래 디모데 입력값(회계연도·주·부)이 자동으로 맞춰집니다.</p>
+      </div>
+
+      <!-- ② 헌금 종류 (교인번호 입력 바로 위) -->
+      <div class="card" id="scanItemCard">
+        <div class="cardHead">
+          <h2>💝 헌금 종류</h2>
+        </div>
+        <div class="itemPickRow" id="scanItemBar">
+          <label class="field"><span>헌금 종류</span>
+            <select id="scanItemSelect" aria-label="헌금 종류"></select>
+          </label>
+          <label class="lockToggle" title="선택한 헌금 종류를 계속 유지합니다"><input type="checkbox" id="chkLockItem" checked><span>🔒 고정</span></label>
+        </div>
+      </div>
+
+      <!-- ③ 교인번호 입력 -->
+      <div class="card scanCard" id="scanCard">
         <div class="cardHead">
           <h2>🔢 교인번호 입력</h2>
           <span class="pill" id="scanStatus">대기</span>
@@ -130,94 +161,86 @@
         </details>
       </div>
 
+      <!-- ④ 조회된 정보 (방금 인식한 교인 정보) -->
       <div class="card" id="resultCard">
         <div class="cardHead">
-          <h2>방금 인식</h2>
+          <h2>🔎 조회된 정보</h2>
           <label class="switchLine"><input type="checkbox" id="chkSound" checked><span>🔔 소리</span></label>
         </div>
         <div class="itemWarn" id="scanItemWarn" hidden>⚠️ 라벨의 항목을 명단에서 찾지 못했습니다 — 골라 주세요</div>
-        <div class="itemPickRow" id="scanItemBar">
-          <label class="field"><span>헌금 종류</span>
-            <select id="scanItemSelect" aria-label="헌금 종류"></select>
-          </label>
-          <label class="lockToggle" title="선택한 헌금 종류를 계속 유지합니다"><input type="checkbox" id="chkLockItem" checked><span>🔒 고정</span></label>
-        </div>
         <div class="scanResult empty" id="scanResult">
           <p class="muted">아직 인식된 라벨이 없습니다.<br>교인번호를 누르고 조회하거나 라벨을 스캔하면 교인과 헌금 항목이 자동으로 나타납니다.</p>
         </div>
+      </div>
 
-        <div class="amountBox" id="amountBox" hidden>
-          <div class="padCap">💰 금액 입력</div>
-          <div class="amountLine">
-            <input id="amountInput" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="헌금 금액">
-            <span class="won">원</span>
-          </div>
-          <div class="quickRow">
-            <button type="button" data-amt="10000">1만</button>
-            <button type="button" data-amt="30000">3만</button>
-            <button type="button" data-amt="50000">5만</button>
-            <button type="button" data-amt="100000">10만</button>
-            <button type="button" data-amt="1000000">100만</button>
-            <button type="button" data-amt="500000">50만</button>
-          </div>
-          <div class="keypad" id="keypad" aria-label="금액 숫자패드">
-            <button type="button" data-key="1">1</button>
-            <button type="button" data-key="2">2</button>
-            <button type="button" data-key="3">3</button>
-            <button type="button" data-key="4">4</button>
-            <button type="button" data-key="5">5</button>
-            <button type="button" data-key="6">6</button>
-            <button type="button" data-key="7">7</button>
-            <button type="button" data-key="8">8</button>
-            <button type="button" data-key="9">9</button>
-            <button type="button" data-key="000">000</button>
-            <button type="button" data-key="0">0</button>
-            <button type="button" data-key="back" class="kback">⌫</button>
-          </div>
-          <div class="memoRow">
-            <input id="scanMemo" type="text" placeholder="적요 (선택)" maxlength="40">
-            <button class="btn primary wide" id="btnAddEntry" type="button">➕ 집계에 추가</button>
-          </div>
+      <!-- ⑤ 금액 입력 -->
+      <div class="card amountBox" id="amountBox" hidden>
+        <div class="cardHead">
+          <h2>💰 금액 입력</h2>
+        </div>
+        <div class="amountLine">
+          <input id="amountInput" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="헌금 금액">
+          <span class="won">원</span>
+        </div>
+        <div class="quickRow">
+          <button type="button" data-amt="10000">1만</button>
+          <button type="button" data-amt="30000">3만</button>
+          <button type="button" data-amt="50000">5만</button>
+          <button type="button" data-amt="100000">10만</button>
+          <button type="button" data-amt="1000000">100만</button>
+          <button type="button" data-amt="500000">50만</button>
+        </div>
+        <div class="keypad" id="keypad" aria-label="금액 숫자패드">
+          <button type="button" data-key="1">1</button>
+          <button type="button" data-key="2">2</button>
+          <button type="button" data-key="3">3</button>
+          <button type="button" data-key="4">4</button>
+          <button type="button" data-key="5">5</button>
+          <button type="button" data-key="6">6</button>
+          <button type="button" data-key="7">7</button>
+          <button type="button" data-key="8">8</button>
+          <button type="button" data-key="9">9</button>
+          <button type="button" data-key="000">000</button>
+          <button type="button" data-key="0">0</button>
+          <button type="button" data-key="back" class="kback">⌫</button>
+        </div>
+        <div class="memoRow">
+          <input id="scanMemo" type="text" placeholder="적요 (선택)" maxlength="40">
+          <button class="btn primary wide" id="btnAddEntry" type="button">➕ 집계에 추가</button>
         </div>
       </div>
 
-      <div class="card">
+      <!-- ⑥ 입력된 헌금 목록 (헌금 종류별 그룹 · 기본 접힘) -->
+      <div class="card" id="entriesCard">
         <div class="cardHead">
-          <h2>📋 헌금 집계</h2>
+          <h2>📋 입력된 헌금 목록</h2>
           <span class="count" id="todayCount">0건</span>
         </div>
-        <div class="filters">
-          <label class="field"><span>날짜</span><input type="date" id="entryDate"></label>
-          <label class="field"><span>예배</span>
-            <select id="entryService">
-              <option>주일1부</option><option>주일2부</option><option>주일3부</option>
-              <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
-            </select>
-          </label>
-        </div>
-        <details class="dmBox" id="dmBox" open>
-          <summary><b>📋 디모데 입력값</b> <span class="dmHint">회계연도·주·부·계전자·은행 (자동 채움)</span></summary>
-          <div class="dmGrid">
-            <label class="field"><span>회계연도 (year)</span><input id="entryYear" type="number" min="2000" max="2100" inputmode="numeric"></label>
-            <label class="field"><span>주 (week)</span><input id="entryWeek" type="number" min="1" max="53" inputmode="numeric"></label>
-            <label class="field"><span>부 (part)</span><input id="entryPart" type="number" min="1" max="20" inputmode="numeric"></label>
-            <label class="field"><span>계전자 (countman)</span><input id="entryCountman" type="text" maxlength="20" placeholder="로그인 이름"></label>
-            <label class="field wide"><span>은행 (obankName)</span><input id="entryBank" type="text" list="bankList" maxlength="20" placeholder="계좌이체 등 은행명 (선택)"></label>
-          </div>
-          <datalist id="bankList">
-            <option value="국민은행"></option><option value="신한은행"></option><option value="우리은행"></option><option value="하나은행"></option>
-            <option value="농협은행"></option><option value="기업은행"></option><option value="카카오뱅크"></option><option value="토스뱅크"></option>
-            <option value="케이뱅크"></option><option value="우체국"></option><option value="새마을금고"></option><option value="신협"></option>
-            <option value="계좌이체"></option><option value="현금"></option>
-          </datalist>
-          <p class="hintLine">회계연도·주·부는 날짜와 예배에서 자동으로 채워집니다(주일1부→1, 주일2부→2, 주일3부→3). 필요하면 고쳐서 추가하세요.</p>
-        </details>
         <div class="sumStrip" id="todaySummary"></div>
         <div class="entryList" id="entryList"></div>
         <div class="btnRow">
           <button class="btn ghost small" id="btnClearToday" type="button">이 날짜 기록 비우기</button>
         </div>
       </div>
+
+      <!-- ⑦ 디모데 입력값 (기본 접힘) -->
+      <details class="card dmCard" id="dmBox">
+        <summary><b>📋 디모데 입력값</b> <span class="dmHint">회계연도·주·부·계전자·은행 (자동 채움)</span></summary>
+        <div class="dmGrid">
+          <label class="field"><span>회계연도 (year)</span><input id="entryYear" type="number" min="2000" max="2100" inputmode="numeric"></label>
+          <label class="field"><span>주 (week)</span><input id="entryWeek" type="number" min="1" max="53" inputmode="numeric"></label>
+          <label class="field"><span>부 (part)</span><input id="entryPart" type="number" min="1" max="20" inputmode="numeric"></label>
+          <label class="field"><span>계전자 (countman)</span><input id="entryCountman" type="text" maxlength="20" placeholder="로그인 이름"></label>
+          <label class="field wide"><span>은행 (obankName)</span><input id="entryBank" type="text" list="bankList" maxlength="20" placeholder="계좌이체 등 은행명 (선택)"></label>
+        </div>
+        <datalist id="bankList">
+          <option value="국민은행"></option><option value="신한은행"></option><option value="우리은행"></option><option value="하나은행"></option>
+          <option value="농협은행"></option><option value="기업은행"></option><option value="카카오뱅크"></option><option value="토스뱅크"></option>
+          <option value="케이뱅크"></option><option value="우체국"></option><option value="새마을금고"></option><option value="신협"></option>
+          <option value="계좌이체"></option><option value="현금"></option>
+        </datalist>
+        <p class="hintLine">회계연도·주·부는 날짜와 예배에서 자동으로 채워집니다(주일1부→1, 주일2부→2, 주일3부→3). 필요하면 고쳐서 추가하세요.</p>
+      </details>
     </section>
 
     <!-- ═══════════════ 저장 내역 (불러와서 고치기) ═══════════════ -->
@@ -293,6 +316,20 @@
           <span class="count" id="recCount">0건</span>
         </div>
         <div class="recSource" id="recSource">아직 불러오지 않았습니다.</div>
+        <div class="recFilterBox" id="recFilterBox" hidden>
+          <div class="recFilterHead">
+            <b>헌금 종류별로 보기</b>
+            <span class="recFilterStat" id="recFilterStat"></span>
+          </div>
+          <div class="recChips" id="recChips" role="group" aria-label="헌금 종류 필터"></div>
+          <div class="recSearchRow">
+            <input id="recNameSearch" type="search" placeholder="🔍 교인 이름 검색" autocomplete="off" aria-label="교인 이름 검색">
+            <button type="button" id="btnRecNameClear" class="recClearBtn" title="검색어 지우기" aria-label="교인 이름 검색어 지우기" hidden>✕</button>
+          </div>
+          <div class="recFilterFoot" id="recFilterFoot" hidden>
+            <button type="button" class="btn small ghost" id="btnRecFilterReset">필터 지우기</button>
+          </div>
+        </div>
         <div class="sumStrip" id="recSummary"></div>
         <div class="recTools">
           <label class="chkInline"><input type="checkbox" id="recAll"><span>전체 선택</span></label>
