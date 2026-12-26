@@ -925,9 +925,20 @@ body.locked .app,body.locked .tabbar,body.locked .recBar{display:none !important
 .memberRow .mNote b{font-weight:800}
 .docBtns .btn.wide{flex:1}
 .docInfo small b{display:inline;font-size:inherit;letter-spacing:0}
-/* 주보 명단 인쇄 */
-.reportPage .bulT td.bulNames{line-height:1.75;word-break:keep-all}
-.reportPage .bulT td.c small{font-size:8.5pt;color:#555;font-weight:600}
+/* 주보 명단 인쇄 — 실제 주보처럼 `♣항목명` 아래에 `이름, 이름 · 이름` 나열 */
+.reportPage .bulList{margin-top:1mm}
+.reportPage .bulBlock{margin:0 0 5mm}
+.reportPage .bulBlock:last-child{margin-bottom:0}
+.reportPage .bulItem{font-size:13pt;font-weight:800;line-height:1.35;margin:0 0 1.2mm;letter-spacing:-.3px;break-after:avoid;page-break-after:avoid}
+.reportPage .bulNames{margin:0;font-size:10.5pt;line-height:1.9;word-break:keep-all;overflow-wrap:anywhere}
+.reportPage .bulNames.bulOnline{margin-top:.6mm}
+
+/* 주보 명단 〈온라인〉 따로 묶기 옵션 (기본 꺼짐) */
+.bulOnlineOpt{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+.bulOnlineOpt .switchLine{margin:0}
+.bulOnlineOpt .field>span{font-size:11px}
+.bulOnlineOpt .docSel{margin-top:0}
+.bulOnlineOpt .hintLine{margin:0}
 
 #scanResult{margin-top:10px}
 

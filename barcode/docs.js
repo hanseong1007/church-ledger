@@ -511,8 +511,8 @@
 
   /* ─────────── 주보 명단 ───────────
      선택한 기간·예배의 헌금 집계 명단을 헌금 종류별로 묶고, 각 종류 안은 가나다순으로 정렬한다.
-     · 배우자가 있으면 여자(남자) 순서: 장경하(박한성)
-     · 배우자 성별을 모르면 본인 성별 기준(본인 남 → 배우자(본인), 본인 여/미지정 → 본인(배우자))
+     · 배우자가 있으면 여자 · 남자 순서(가운뎃점 U+00B7): 장경하 · 박한성
+     · 배우자 성별을 모르면 본인 성별 기준(본인 남 → 배우자 · 본인, 본인 여/미지정 → 본인 · 배우자)
      · 배우자가 없으면 본인 이름만
      · 같은 헌금 종류 안에서 같은 부부·같은 분이 여러 번 나와도 한 번만 */
   function bulletinNameOf(e) {
@@ -527,30 +527,65 @@
     let female = '', male = '';
     if (gSelf === '여') female = self; else if (gSelf === '남') male = self;
     if (gSp === '여') female = spouse; else if (gSp === '남') male = spouse;
-    if (female && male) return female + '(' + male + ')';
-    if (gSelf === '남') return spouse + '(' + self + ')';
-    if (gSelf === '여') return self + '(' + spouse + ')';
-    if (gSp === '남') return self + '(' + spouse + ')';
-    if (gSp === '여') return spouse + '(' + self + ')';
-    return self + '(' + spouse + ')';
+    if (female && male) return female + ' · ' + male;
+    if (gSelf === '남') return spouse + ' · ' + self;
+    if (gSelf === '여') return self + ' · ' + spouse;
+    if (gSp === '남') return self + ' · ' + spouse;
+    if (gSp === '여') return spouse + ' · ' + self;
+    return self + ' · ' + spouse;
   }
 
-  function bulletinGroups(entries) {
+  /* 〈온라인〉 분리 옵션 (기본 꺼짐)
+     · bank     : 은행명(obankName · 기록의 bank) 값이 있으면 온라인
+     · memo     : 적요(memo)에 '온라인' 포함
+     · service  : 예배명(service)에 '온라인' 포함
+     · bankmemo : 은행명 또는 적요에 '온라인' 포함 */
+  function bulOnlineCfg() {
+    const el = $('#chkBulOnline');
+    const by = $('#bulOnlineBy');
+    return { on: !!(el && el.checked), by: (by && by.value) || 'bank' };
+  }
+  function isOnlineEntry(e, by) {
+    const bank = String((e && e.bank) || '').trim();
+    const memo = String((e && e.memo) || '');
+    const svc = String((e && e.service) || '');
+    if (by === 'memo') return memo.indexOf('온라인') >= 0;
+    if (by === 'service') return svc.indexOf('온라인') >= 0;
+    if (by === 'bankmemo') return bank.indexOf('온라인') >= 0 || memo.indexOf('온라인') >= 0;
+    return bank !== '';
+  }
+
+  function bulletinGroups(entries, online) {
     const s = state();
     const order = {};
     (s.items || []).forEach((it, i) => { if (it && it.name && order[it.name] == null) order[it.name] = i; });
+    const onlineOn = !!(online && online.on);
+    const onlineBy = (online && online.by) || 'bank';
     const byItem = {};
     entries.forEach(e => {
       const key = String(e.itemName || '기타').trim() || '기타';
-      (byItem[key] = byItem[key] || { itemName: key, names: [], seen: {} });
+      const g = (byItem[key] = byItem[key] || { itemName: key, names: [], seen: {}, onlineNames: [], seenOnline: {} });
       const nm = bulletinNameOf(e);
-      if (nm && !byItem[key].seen[nm]) { byItem[key].seen[nm] = 1; byItem[key].names.push(nm); }
+      if (!nm) return;
+      if (onlineOn && isOnlineEntry(e, onlineBy)) {
+        if (!g.seenOnline[nm]) { g.seenOnline[nm] = 1; g.onlineNames.push(nm); }
+      } else if (!g.seen[nm]) { g.seen[nm] = 1; g.names.push(nm); }
     });
     const keys = Object.keys(byItem).sort((a, b) => {
       const ao = order[a] != null ? order[a] : 999, bo = order[b] != null ? order[b] : 999;
       return ao - bo || a.localeCompare(b, 'ko');
     });
-    return keys.map(k => ({ itemName: k, names: byItem[k].names.slice().sort((a, b) => a.localeCompare(b, 'ko')) }));
+    const ko = (a, b) => a.localeCompare(b, 'ko');
+    return keys.map(k => {
+      const g = byItem[k];
+      if (!onlineOn) return { itemName: k, names: g.names.slice().sort(ko) };
+      /* 온라인으로 한 번이라도 나온 분은 일반 명단에서 빼고 〈온라인〉 줄에만 */
+      return {
+        itemName: k,
+        names: g.names.filter(n => !g.seenOnline[n]).sort(ko),
+        onlineNames: g.onlineNames.slice().sort(ko)
+      };
+    });
   }
 
   function bulletinService() {
@@ -563,51 +598,65 @@
     if (svc) list = list.filter(e => (e.service || '') === svc);
     return list;
   }
-  function bulletinCount(groups) { return groups.reduce((s, g) => s + g.names.length, 0); }
+  function bulletinCount(groups) {
+    return groups.reduce((s, g) => s + g.names.length + ((g.onlineNames && g.onlineNames.length) || 0), 0);
+  }
 
   /* 주보에 붙여넣기 좋은 글자 전체 */
-  function bulletinText(entries, period, service) {
-    const groups = bulletinGroups(entries);
+  function bulletinText(entries, period, service, online) {
+    const groups = bulletinGroups(entries, online);
     const lines = [
       church() + ' 주보 명단',
       periodText(period) + (service ? ' · ' + service : ' · 전체 예배') + ' · ' + bulletinCount(groups) + '명',
       ''
     ];
     groups.forEach(g => {
-      lines.push('◆ ' + g.itemName + ' (' + g.names.length + '명)');
-      lines.push(g.names.join(', '));
+      lines.push('♣' + g.itemName);
+      if (g.names.length) lines.push(g.names.join(', '));
+      if (g.onlineNames && g.onlineNames.length) lines.push('〈온라인〉 ' + g.onlineNames.join(', '));
       lines.push('');
     });
     return lines.join('\n').replace(/\n+$/, '') + '\n';
   }
 
-  function bulletinPages(entries, period, service) {
+  function bulletinPages(entries, period, service, online) {
     if (!entries.length) return [];
-    const groups = bulletinGroups(entries);
+    const groups = bulletinGroups(entries, online);
     const totalPeople = bulletinCount(groups);
     const CAP = 70;
     const pages = [];
     let rows = [], cnt = 0;
     const flush = () => { if (rows.length) { pages.push(rows); rows = []; cnt = 0; } };
     groups.forEach(g => {
-      let names = g.names.slice(), cont = false;
-      while (names.length) {
+      let gen = g.names.slice();
+      let on = (g.onlineNames || []).slice();
+      let first = true;
+      while (gen.length || on.length) {
         if (CAP - cnt < 10 && rows.length) flush();
-        const room = CAP - cnt;
-        const take = names.slice(0, room);
-        names = names.slice(take.length);
-        rows.push({ itemName: g.itemName + (cont ? ' (계속)' : ''), names: take });
-        cnt += take.length; cont = true;
-        if (names.length) flush();
+        let room = CAP - cnt;
+        const row = { itemName: g.itemName + (first ? '' : ' (계속)'), general: [], online: [] };
+        if (gen.length) {
+          row.general = gen.slice(0, room);
+          gen = gen.slice(row.general.length);
+          room -= row.general.length; cnt += row.general.length;
+        }
+        if (on.length && room > 0) {
+          row.online = on.slice(0, room);
+          on = on.slice(row.online.length);
+          room -= row.online.length; cnt += row.online.length;
+        }
+        rows.push(row);
+        first = false;
+        if (gen.length || on.length) flush();
       }
     });
     flush();
     return pages.map((pageRows, i) => `<div class="reportPage bulletinPage">
       <h1>${esc(church())} 주보 명단</h1>
       <p class="rsub">${esc(periodText(period))} · ${esc(service || '전체 예배')} · ${groups.length}가지 헌금 · ${totalPeople}명${pages.length > 1 ? ' · ' + (i + 1) + '/' + pages.length + '쪽' : ''}</p>
-      <table class="bulT"><thead><tr><th style="width:24%">헌금 종류</th><th>명단 (가나다순)</th></tr></thead><tbody>
-        ${pageRows.map(r => `<tr><td class="c"><b>${esc(r.itemName)}</b><br><small>${r.names.length}명</small></td><td class="bulNames">${r.names.map(esc).join(', ')}</td></tr>`).join('')}
-      </tbody></table>
+      <div class="bulList">
+        ${pageRows.map(r => `<div class="bulBlock"><div class="bulItem">♣${esc(r.itemName)}</div>${r.general.length ? `<p class="bulNames">${r.general.map(esc).join(', ')}</p>` : ''}${r.online.length ? `<p class="bulNames bulOnline">〈온라인〉 ${r.online.map(esc).join(', ')}</p>` : ''}</div>`).join('')}
+      </div>
     </div>`);
   }
 
@@ -851,7 +900,7 @@
       case 'sheet': return sheetPages(list, item.period, item.sheet);
       case 'income': return incomePages(list, item.period, item.useForm, item.split);
       case 'stats': return statsPages(list, item.period, item.note);
-      case 'bulletin': return bulletinPages(list, item.period, item.service);
+      case 'bulletin': return bulletinPages(list, item.period, item.service, item.online);
       default: return [];
     }
   }
@@ -1097,7 +1146,7 @@
     }
     if (kind === 'bulletin') {
       const list = bulletinEntriesFor(p);
-      return { kind: 'bulletin', entries: list, period: p, church: s.church, title: '주보 명단', service: bulletinService() };
+      return { kind: 'bulletin', entries: list, period: p, church: s.church, title: '주보 명단', service: bulletinService(), online: bulOnlineCfg() };
     }
     /* 'income-items' 는 항목별 별지 분리를 항상 켠 수입내역서입니다. */
     const realKind = kind === 'income-items' ? 'income' : kind;
@@ -1122,9 +1171,9 @@
     }
     if (kind === 'envelope' && !item.jobs.length) { BA.toast('교인 명단이 없습니다', 'err'); return; }
     if (kind === 'bulletin' && action === 'copy') {
-      const text = bulletinText(item.entries, item.period, item.service);
+      const text = bulletinText(item.entries, item.period, item.service, item.online);
       copyText(text).then(ok => {
-        BA.toast(ok ? '주보 명단을 복사했습니다 · ' + bulletinCount(bulletinGroups(item.entries)) + '명' : '복사하지 못했습니다. 미리보기에서 직접 선택해 복사해 주세요', ok ? 'ok' : 'err');
+        BA.toast(ok ? '주보 명단을 복사했습니다 · ' + bulletinCount(bulletinGroups(item.entries, item.online)) + '명' : '복사하지 못했습니다. 미리보기에서 직접 선택해 복사해 주세요', ok ? 'ok' : 'err');
       });
       return;
     }
@@ -1142,7 +1191,8 @@
         itemFilter: item.itemFilter || [],
         useForm: !!item.useForm,
         sheet: item.sheet || undefined,
-        service: item.service || ''
+        service: item.service || '',
+        online: item.online || null
       };
       qItem.count = (item.kind === 'envelope' || item.kind === 'labels')
         ? (item.jobs || []).length
@@ -1234,6 +1284,15 @@
     ['#docFrom', '#docTo'].forEach(sel => {
       const el = $(sel);
       if (el) el.addEventListener('change', updateDocCount);
+    });
+    /* 주보 명단 〈온라인〉 분리 옵션 — 미리보기가 열려 있으면 바로 다시 그림 */
+    ['#chkBulOnline', '#bulOnlineBy'].forEach(sel => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        const c = $('#docPreviewCard');
+        if (c && !c.hidden && c.dataset.kind === 'bulletin') previewItem(buildKind('bulletin'), false, 'bulletin', true);
+      });
     });
     $$('[data-dperiod]').forEach(b => b.addEventListener('click', () => {
       const p = b.dataset.dperiod, d = BA.todayStr();
@@ -1519,7 +1578,7 @@
     renderEnvelopeSelect,
     previewQueueItem, printQueueItem, printQueueAll, printKind,
     pagesFor, receiptPages, weeklyPages, reportPages, sheetPages, incomePages, itemIncomePages, statsPages,
-    bulletinPages, bulletinGroups, bulletinNameOf, bulletinText, copyText,
+    bulletinPages, bulletinGroups, bulletinNameOf, bulletinText, copyText, bulOnlineCfg, isOnlineEntry,
     sheetCfg, renderSheetOpts, refreshSheetPreview,
     summaryOf,
     get form() { return FORM; }

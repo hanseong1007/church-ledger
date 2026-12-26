@@ -596,12 +596,24 @@
 
         <div class="docList" id="docList">
           <div class="docCard" data-doc="bulletin">
-            <div class="docInfo"><b>📋 주보 명단</b><small>선택한 기간·예배에 입력된 헌금 집계 명단을 <b>헌금 종류별로 묶어 가나다순</b>으로. 배우자가 있으면 <b>여자(남자)</b> 순서로 적고, 같은 부부·같은 분은 한 번만 나옵니다.</small>
+            <div class="docInfo"><b>📋 주보 명단</b><small>선택한 기간·예배에 입력된 헌금 집계 명단을 <b>헌금 종류별로 묶어 가나다순</b>으로. <b>♣항목명</b> 아래에 배우자가 있으면 <b>여자 · 남자</b> 순서로 적고, 같은 부부·같은 분은 한 번만 나옵니다.</small>
               <select id="bulletinService" class="docSel" aria-label="주보 명단 예배">
                 <option value="__all">주간 전체 (모든 예배)</option>
                 <option>주일1부</option><option>주일2부</option><option>주일3부</option>
                 <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
               </select>
+              <div class="bulOnlineOpt">
+                <label class="switchLine"><input type="checkbox" id="chkBulOnline"><span>〈온라인〉 따로 묶기</span></label>
+                <label class="field small"><span>온라인 기준 (체크했을 때 적용)</span>
+                  <select id="bulOnlineBy" class="docSel" aria-label="온라인 기준">
+                    <option value="bank">은행명(obankName) 값 있음</option>
+                    <option value="memo">적요(memo)에 '온라인' 포함</option>
+                    <option value="service">예배명에 '온라인' 포함</option>
+                    <option value="bankmemo">은행명 또는 적요에 '온라인'</option>
+                  </select>
+                </label>
+                <p class="hintLine">체크하면 각 헌금 종류 안에서 일반 명단 아래 줄에 <b>〈온라인〉 이름1, 이름2</b>로 따로 적습니다. 기본은 꺼짐(한 줄 통합).</p>
+              </div>
             </div>
             <div class="docBtns">
               <button class="btn small" type="button" data-act="preview">미리보기</button>
