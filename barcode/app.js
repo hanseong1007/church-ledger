@@ -524,6 +524,11 @@ function goTab(name) {
   $('#app').dataset.tab = name;
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
   window.scrollTo(0, 0);
+  if (name === 'scan') {
+    /* 스캔 탭에 들어오면 카메라·스캐너 영역은 기본으로 접어 둔다 */
+    const cd = $('#camDetails');
+    if (cd && cd.open) cd.open = false;
+  }
   if (name === 'records' && window.BarcodeRecords) window.BarcodeRecords.render();
   if (name === 'labels') renderLabelSelectors();
   if (name === 'export') { updateExportCount(); renderSyncCard(); }
