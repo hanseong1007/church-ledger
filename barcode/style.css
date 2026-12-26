@@ -836,3 +836,97 @@ body.locked .app,body.locked .tabbar,body.locked .recBar{display:none !important
   .itemRow .iAct button{width:26px;height:26px}
 }
 .memberRow .mMain small.mSub2{color:var(--ink-2);font-weight:600}
+
+/* ══════════ v12: 교인번호 숫자패드 · 접는 카메라 · 헌금 종류 고정 · 주보 명단 ══════════ */
+.idPadCard{border:1px solid #c9d8ef;border-radius:14px;background:linear-gradient(180deg,#f2f7ff 0%,#eaf2fe 100%);padding:9px 10px 10px}
+.idPadHead{display:flex;flex-direction:column;gap:1px;margin-bottom:6px}
+.idPadHead b{font-size:13.8px;color:var(--navy);letter-spacing:-.2px}
+.idPadHead small{font-size:11.2px;color:var(--ink-2);line-height:1.35}
+.idPadHead small b{font-size:11.4px;color:#1f4f9a;font-family:ui-monospace,Menlo,monospace}
+.idPadLine{display:flex;gap:7px;align-items:stretch}
+.idPadLine input{
+  flex:1;min-width:0;border:2px solid #2f5ea8;border-radius:11px;background:#fff;
+  padding:7px 10px;font-size:22px;font-weight:800;letter-spacing:2px;text-align:center;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--navy);outline:none;
+}
+.idPadLine input:focus{box-shadow:0 0 0 3px rgba(47,94,168,.16)}
+.idPadLine .idPadGo{flex:0 0 auto;min-width:78px;font-size:15px;font-weight:800;border-radius:11px;padding:0 14px}
+.idPad{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:6px}
+.idPad button{
+  border:1px solid #b9cdea;background:#fff;border-radius:10px;
+  padding:7px 0;font-size:19px;font-weight:800;color:#1f3f72;line-height:1.15;
+  box-shadow:0 1px 0 rgba(16,27,49,.05);
+}
+.idPad button:active{background:#dbe8fc}
+.idPad .kback{color:var(--danger);font-size:17px}
+.idPad .kclear{color:var(--ink-2);font-size:13.5px;font-weight:700}
+
+.camDetails{margin-top:9px;border:1px solid var(--line);border-radius:14px;background:#fafbfe;overflow:hidden}
+.camDetails>summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 12px;font-size:13.4px;font-weight:800;color:var(--navy);
+}
+.camDetails>summary::-webkit-details-marker{display:none}
+.camDetails>summary .camSumState{font-size:12px;font-weight:700;color:var(--ink-3);flex:0 0 auto}
+.camDetails[open]>summary{border-bottom:1px solid var(--line)}
+.camDetails>.camWrap{margin:10px 10px 0;width:auto}
+.camDetails>.btnRow{padding:0 10px}
+.camDetails>.usbBox{padding:0 10px 11px}
+
+.itemPickRow{
+  display:flex;align-items:flex-end;gap:8px;margin-top:10px;
+  border:1px solid #d6e2f5;border-radius:12px;background:#f4f8ff;padding:8px 9px 9px;
+}
+.itemPickRow .field{flex:1;min-width:0;margin:0}
+.itemPickRow .field select{width:100%}
+.lockToggle{
+  display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;
+  border:1.5px solid #b9cdea;border-radius:10px;padding:8px 9px;background:#fff;
+  font-size:13px;font-weight:800;color:#1f3f72;cursor:pointer;user-select:none;white-space:nowrap;
+}
+.lockToggle input{width:16px;height:16px;margin:0;accent-color:#2f5ea8}
+.lockToggle:has(input:checked){background:#1f3f72;color:#fff;border-color:#1f3f72}
+.lockToggle:has(input:checked) input{accent-color:#ffd77a}
+.itemWarn{
+  margin-top:10px;background:#fff6e8;border:1px solid #f3dfb8;color:var(--warn);
+  border-radius:9px;padding:8px 10px;font-size:12.5px;font-weight:700;
+}
+.padCap{font-size:12px;font-weight:800;color:var(--ink-2);margin:2px 0 5px}
+.scanResult .noteLine{
+  margin-top:9px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  background:#fff8e6;border:1px solid #f0dba8;border-radius:10px;padding:7px 9px;
+}
+.scanResult .noteLine.empty{background:#f4f6fa;border-color:var(--line)}
+.scanResult .noteLine .noteLabel{font-size:11.6px;font-weight:800;color:#8a6413;flex:0 0 auto}
+.scanResult .noteLine.empty .noteLabel{color:var(--ink-3)}
+.scanResult .noteLine .noteVal{font-size:14px;font-weight:800;color:#5d4208;min-width:0;word-break:break-all;flex:1}
+.scanResult .noteLine.empty .noteVal{font-size:12.4px;font-weight:600;color:var(--ink-3)}
+.scanResult .noteLine .noteEdit{
+  border:1px solid #e6cf95;background:#fff;border-radius:8px;width:30px;height:30px;
+  font-size:13px;flex:0 0 auto;padding:0;
+}
+.scanResult .who .genderTag{
+  font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 6px;margin-left:5px;
+  background:#e8f0ff;color:#1f4f8a;border:1px solid #c9d8ef;vertical-align:middle;
+}
+.genderSeg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.genderSeg button{
+  border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 0;
+  font-size:14px;font-weight:800;color:var(--ink-2);
+}
+.genderSeg button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.genderSeg button[data-g="남"].on{background:#2f5ea8;border-color:#2f5ea8}
+.genderSeg button[data-g="여"].on{background:#b0507a;border-color:#b0507a}
+.memberRow .mSex{
+  font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:5px;
+  background:#e8f0ff;color:#1f4f8a;border:1px solid #c9d8ef;vertical-align:middle;
+}
+.memberRow .mNote{display:block;margin-top:3px;font-size:11.6px;color:#8a6413;font-weight:700}
+.memberRow .mNote b{font-weight:800}
+.docBtns .btn.wide{flex:1}
+.docInfo small b{display:inline;font-size:inherit;letter-spacing:0}
+/* 주보 명단 인쇄 */
+.reportPage .bulT td.bulNames{line-height:1.75;word-break:keep-all}
+.reportPage .bulT td.c small{font-size:8.5pt;color:#555;font-weight:600}
+
+#scanResult{margin-top:10px}

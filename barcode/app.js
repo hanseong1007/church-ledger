@@ -51,6 +51,14 @@ function fmtBirth(b) {
   const d = digits(b);
   return d.length === 8 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) : String(b || '');
 }
+/* 성별 — '남' / '여' / ''(미지정). 예전 직분 값(집사·권사 등)은 성별로 보지 않는다 */
+function normGender(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (/^(남|남자|m|male|man)$/i.test(s)) return '남';
+  if (/^(여|여자|f|female|woman)$/i.test(s)) return '여';
+  return '';
+}
 function normBirth(v) {
   if (v == null || v === '') return '';
   if (v instanceof Date && !isNaN(v)) {
@@ -245,18 +253,18 @@ const LEGACY_NAME_MAP = { '십일조': '100020', '감사헌금': '100040', '주�
 const OLD_DEFAULT_CODES = ['01', '02', '03', '04', '05', '06'];
 
 const SAMPLE_MEMBERS = [
-  ['0001', '박한성', '집사', '1구역', ''],
-  ['0002', '김은혜', '권사', '1구역', ''],
-  ['0003', '이준호', '장로', '2구역', ''],
-  ['0004', '박서연', '집사', '2구역', ''],
-  ['0005', '최민수', '성도', '3구역', ''],
-  ['0006', '정하늘', '성도', '3구역', ''],
-  ['0007', '한지우', '집사', '4구역', ''],
-  ['0008', '오세훈', '성도', '4구역', ''],
-  ['0009', '윤가은', '권사', '5구역', ''],
-  ['0010', '장도현', '성도', '5구역', ''],
-  ['0011', '임소망', '성도', '청년부', ''],
-  ['0012', '서지훈', '성도', '청년부', '']
+  ['0001', '박한성', '남', '1구역', ''],
+  ['0002', '김은혜', '여', '1구역', ''],
+  ['0003', '이준호', '남', '2구역', ''],
+  ['0004', '박서연', '여', '2구역', ''],
+  ['0005', '최민수', '남', '3구역', ''],
+  ['0006', '정하늘', '여', '3구역', ''],
+  ['0007', '한지우', '남', '4구역', ''],
+  ['0008', '오세훈', '남', '4구역', ''],
+  ['0009', '윤가은', '여', '5구역', ''],
+  ['0010', '장도현', '남', '5구역', ''],
+  ['0011', '임소망', '여', '청년부', ''],
+  ['0012', '서지훈', '남', '청년부', '']
 ];
 
 const EXPORT_COLS = [
@@ -403,6 +411,9 @@ function normalizeState(raw) {
     m.no = String(m.no || '');
     m.partner = String(m.partner || '');
     m.birth = normBirth(m.birth || '');
+    m.gender = normGender(m.gender);
+    /* 예전 ‘직분’ 칸에 남/여를 적어 둔 경우만 성별로 옮긴다 — 집사·권사 같은 직분은 그대로 보존 */
+    if (!m.gender && normGender(m.position)) { m.gender = normGender(m.position); m.position = ''; }
     if (!m.upd) m.upd = 0;
   });
   st.entries = Array.isArray(raw.entries) ? raw.entries : [];
@@ -524,7 +535,7 @@ function goTab(name) {
 /* ─────────── 교인 명단 렌더 ─────────── */
 function memberMatches(m, q) {
   if (!q) return true;
-  const s = (m.name + ' ' + (m.no || '') + ' ' + (m.position || '') + ' ' + (m.group || '') + ' ' + (m.phone || '') + ' ' + (m.partner || '') + ' ' + (m.birth || '')).toLowerCase();
+  const s = (m.name + ' ' + (m.no || '') + ' ' + (m.gender || '') + ' ' + (m.group || '') + ' ' + (m.partner || '') + ' ' + (m.birth || '') + ' ' + (m.note || '')).toLowerCase();
   return s.indexOf(q.toLowerCase()) >= 0;
 }
 
@@ -543,12 +554,13 @@ function renderMembers() {
   }
   if (!ms.length) { list.innerHTML = '<p class="emptyNote">찾는 교인이 없습니다.</p>'; return; }
   list.innerHTML = ms.map(m => {
-    const line1 = [m.position, m.group, m.phone].filter(Boolean).join(' · ');
+    const line1 = [m.gender, m.group].filter(Boolean).join(' · ');
     const line2 = [m.partner ? '배우자 ' + m.partner : '', m.birth ? '생 ' + fmtBirth(m.birth) : ''].filter(Boolean).join(' · ');
+    const note = String(m.note || '').trim();
     return `
     <div class="memberRow" data-no="${esc(m.no)}">
       <span class="mNo">${esc(m.no)}</span>
-      <div class="mMain"><b>${esc(m.name)}</b><small>${esc(line1 || (line2 ? '' : '—'))}</small>${line2 ? `<small class="mSub2">${esc(line2)}</small>` : ''}</div>
+      <div class="mMain"><b>${esc(m.name)}${m.gender ? `<span class="mSex">${esc(m.gender)}</span>` : ''}</b><small>${esc(line1 || (line2 || note ? '' : '—'))}</small>${line2 ? `<small class="mSub2">${esc(line2)}</small>` : ''}${note ? `<small class="mNote">비고(연말정산등록) · <b>${esc(note)}</b></small>` : ''}</div>
       <div class="mAct">
         <button type="button" data-act="label" title="라벨 만들기">🏷️</button>
         <button type="button" data-act="edit" title="수정">✏️</button>
@@ -604,6 +616,9 @@ function entryDimode(e) {
   const partner = (e.partner !== undefined && e.partner !== null) ? String(e.partner) : (m ? (m.partner || '') : '');
   const birthRaw = (e.birth !== undefined && e.birth !== null && e.birth !== '') ? digits(e.birth) : (m ? (m.birth || '') : '');
   const birth = birthRaw ? digits(birthRaw).slice(0, 8) : '';
+  /* 비고(etc) — 교인 명단의 비고(연말정산등록) 값이 있으면 그 값을 넣고, 없을 때만 기록의 적요(memo)를 넣는다 */
+  const memNote = m ? String(m.note || '').trim() : '';
+  const memoEtc = String(e.memo || '').trim();
   return {
     year: year === '' || isNaN(year) ? '' : year,
     week,
@@ -614,7 +629,7 @@ function entryDimode(e) {
     iopers: e.name || '',
     money: Number(e.amount) || 0,
     partner: partner || '',
-    etc: e.memo || '',
+    etc: memNote || memoEtc || '',
     countman: e.countman || '',
     obankName: e.bank || '',
     receit: birth ? Number(birth) : ''
@@ -684,9 +699,11 @@ function editItem(code) {
 }
 
 /* ─────────── 교인 추가/수정 ─────────── */
-function editMember(no) {
+function editMember(no, after) {
   const m = no ? S.members.find(x => x.no === no) : null;
-  const v = m || { no: nextNo(), name: '', partner: '', birth: '', position: '', group: '', phone: '', note: '' };
+  const v = m || { no: nextNo(), name: '', partner: '', birth: '', gender: '', group: '', note: '' };
+  const gSel = normGender(v.gender);
+  const gBtn = g => `<button type="button" role="radio" data-g="${g}" aria-checked="${gSel === g}" class="${gSel === g ? 'on' : ''}">${g || '미지정'}</button>`;
   openModal({
     title: m ? '교인 수정' : '교인 추가',
     body: `
@@ -695,12 +712,13 @@ function editMember(no) {
         <label class="field"><span>이름 *</span><input id="fName" type="text" maxlength="20" value="${esc(v.name)}"></label>
         <label class="field"><span>배우자</span><input id="fPartner" type="text" maxlength="20" value="${esc(v.partner || '')}" placeholder="배우자 이름"></label>
         <label class="field"><span>생년월일</span><input id="fBirth" type="text" inputmode="numeric" maxlength="10" value="${esc(v.birth || '')}" placeholder="예: 19800102"></label>
-        <label class="field"><span>직분</span><input id="fPos" type="text" maxlength="20" value="${esc(v.position || '')}" placeholder="집사·권사·성도"></label>
-        <label class="field"><span>구역·부서</span><input id="fGroup" type="text" maxlength="20" value="${esc(v.group || '')}" placeholder="1구역·청년부"></label>
       </div>
-      <label class="field block"><span>연락처</span><input id="fPhone" type="tel" maxlength="20" value="${esc(v.phone || '')}"></label>
-      <label class="field block"><span>비고</span><input id="fNote" type="text" maxlength="60" value="${esc(v.note || '')}"></label>
-      <p class="hintLine">ID·이름·배우자·생년월일은 디모데 엑셀의 <b>ID(iopersid)·이름(iopers)·배우자(partner)·생년월일(receit)</b> 열로 들어갑니다. 생년월일은 8자리(19800102)로 적어 주세요.</p>`,
+      <div class="field block"><span>성별</span>
+        <div class="genderSeg" id="fGender" role="radiogroup" aria-label="성별">${gBtn('')}${gBtn('남')}${gBtn('여')}</div>
+      </div>
+      <label class="field block"><span>구역·부서</span><input id="fGroup" type="text" maxlength="20" value="${esc(v.group || '')}" placeholder="1구역·청년부"></label>
+      <label class="field block"><span>비고(연말정산등록)</span><input id="fNote" type="text" maxlength="60" value="${esc(v.note || '')}" placeholder="예: 연말정산 등록"></label>
+      <p class="hintLine">ID·이름·배우자·생년월일은 디모데 엑셀의 <b>ID(iopersid)·이름(iopers)·배우자(partner)·생년월일(receit)</b> 열로 들어갑니다. 생년월일은 8자리(19800102)로 적어 주세요. <b>성별</b>은 주보 명단의 부부 표기, <b>비고(연말정산등록)</b>는 디모데 엑셀 <b>비고(etc)</b> 열에 들어갑니다.</p>`,
     actions: [
       { label: '취소', cls: 'ghost' },
       {
@@ -714,13 +732,13 @@ function editMember(no) {
           if (clash) { toast('교인번호 ' + num + '은(는) ' + clash.name + '님이 쓰고 있습니다', 'err'); return; }
           const birthRaw = digits($('#fBirth').value);
           if (birthRaw && birthRaw.length !== 8) { toast('생년월일은 8자리(예: 19800102)로 넣어 주세요', 'err'); $('#fBirth').focus(); return; }
+          const gOn = $('#fGender button.on');
           const obj = {
             no: num, name,
             partner: $('#fPartner').value.trim(),
             birth: birthRaw,
-            position: $('#fPos').value.trim(),
+            gender: gOn ? gOn.dataset.g : '',
             group: $('#fGroup').value.trim(),
-            phone: $('#fPhone').value.trim(),
             note: $('#fNote').value.trim(),
             upd: Date.now()
           };
@@ -728,6 +746,7 @@ function editMember(no) {
           S.members.sort((a, b) => a.no.localeCompare(b.no));
           save(); renderMembers(); renderLabelSelectors(); updateExportCount();
           closeModal();
+          if (typeof after === 'function') { try { after(S.members.find(x => x.no === num) || m || obj); } catch (e) { } }
           toast((m ? '수정했습니다' : name + '님을 추가했습니다'), 'ok');
         }
       }
@@ -735,6 +754,11 @@ function editMember(no) {
     onOpen: () => {
       const b = $('#fBirth');
       if (b) b.addEventListener('input', () => { const d = digits(b.value).slice(0, 8); if (b.value !== d) b.value = d; });
+      const gs = $('#fGender');
+      if (gs) gs.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-g]'); if (!btn) return;
+        $$('#fGender button').forEach(x => { x.classList.toggle('on', x === btn); x.setAttribute('aria-checked', String(x === btn)); });
+      });
       setTimeout(() => { const f = $('#fName'); if (f) f.focus(); }, 120);
     }
   });
@@ -746,11 +770,13 @@ const HEADER_RULES = [
   { key: 'name', re: /(성\s*명|이\s*름|성\s*함|교인\s*명|name)/i },
   { key: 'partner', re: /(배\s*우\s*자|배우자\s*명|partner|spouse)/i },
   { key: 'birth', re: /(생\s*년\s*월\s*일|생\s*일|출\s*생\s*일|birth|receit)/i },
+  { key: 'gender', re: /(성\s*별|gender|sex)/i },
   { key: 'position', re: /(직\s*분|직\s*책|직\s*위|position)/i },
   { key: 'group', re: /(구\s*역|부\s*서|소\s*속|반\s*이름|구역명|부서명|group|team)/i },
-  { key: 'phone', re: /(연\s*락|전\s*화|휴대|핸드폰|모바일|phone|tel|mobile)/i },
-  { key: 'note', re: /(비\s*고|메\s*모|note|memo)/i },
-  { key: 'skip', re: /(헌\s*금|금\s*액|주\s*소|성\s*별|나\s*이|입\s*사|등\s*록|메\s*일|e-?mail)/i }
+  /* 연락처는 이제 받지 않는다 — 예전 양식에 열이 있어도 조용히 건너뛴다 */
+  { key: 'skip', re: /(연\s*락|전\s*화|휴대|핸드폰|모바일|phone|tel|mobile)/i },
+  { key: 'note', re: /(비\s*고|메\s*모|연\s*말\s*정\s*산|note|memo|etc)/i },
+  { key: 'skip', re: /(헌\s*금|금\s*액|주\s*소|나\s*이|입\s*사|등\s*록|메\s*일|e-?mail)/i }
 ];
 
 function matchHeader(cell) {
@@ -788,6 +814,10 @@ function analyseSheet(rows) {
         if (k === 'skip') return;
         rec[k] = k === 'birth' ? normBirth(row[ci]) : String(row[ci] == null ? '' : row[ci]).trim();
       });
+      /* 성별 열은 남/여만 쓴다. 예전 양식의 ‘직분’ 열에 남/여가 들어 있으면 성별로 보고,
+         집사·권사 같은 직분은 position 에 안전하게 보관한다. */
+      rec.gender = normGender(rec.gender);
+      if (!rec.gender && normGender(rec.position)) { rec.gender = normGender(rec.position); rec.position = ''; }
       if (rec.name) out.push(rec);
     }
   } else {
@@ -797,8 +827,16 @@ function analyseSheet(rows) {
       if (row.filter(Boolean).length < 2) continue;
       const rec = {};
       // A열이 1~6자리 숫자면 교인번호, 아니면 성명
-      if (/^\d{1,6}$/.test(row[0])) { rec.no = row[0]; rec.name = row[1]; rec.position = row[2] || ''; rec.group = row[3] || ''; }
-      else { rec.name = row[0]; rec.position = row[1] || ''; rec.group = row[2] || ''; rec.phone = /^[0-9\-+ ]{7,}$/.test(row[3] || '') ? row[3] : ''; rec.note = /^[0-9\-+ ]{7,}$/.test(row[3] || '') ? (row[4] || '') : (row[3] || ''); }
+      if (/^\d{1,6}$/.test(row[0])) {
+        rec.no = row[0]; rec.name = row[1];
+        if (normGender(row[2])) { rec.gender = normGender(row[2]); rec.group = row[3] || ''; }
+        else { rec.position = row[2] || ''; rec.group = row[3] || ''; }
+      } else {
+        rec.name = row[0];
+        if (normGender(row[1])) rec.gender = normGender(row[1]); else rec.position = row[1] || '';
+        rec.group = row[2] || '';
+        rec.note = /^[0-9\-+ ]{7,}$/.test(row[3] || '') ? (row[4] || '') : (row[3] || '');
+      }
       if (rec.name && rec.name.replace(/\s/g, '').length >= 2 && !/^(성명|이름)$/.test(rec.name)) out.push(rec);
     }
   }
@@ -817,9 +855,9 @@ function importRecords(records) {
     if (!exist) exist = S.members.find(m => m.name === name && (r.group ? m.group === r.group : true));
     if (exist) {
       exist.name = name;
+      if (r.gender) exist.gender = r.gender;
       if (r.position) exist.position = r.position;
       if (r.group) exist.group = r.group;
-      if (r.phone) exist.phone = r.phone;
       if (r.note) exist.note = r.note;
       if (r.partner) exist.partner = r.partner;
       if (r.birth) exist.birth = normBirth(r.birth);
@@ -831,7 +869,7 @@ function importRecords(records) {
         no = pad4(n);
       }
       used.add(no);
-      S.members.push({ no, name, partner: r.partner || '', birth: normBirth(r.birth || ''), position: r.position || '', group: r.group || '', phone: r.phone || '', note: r.note || '', upd: Date.now() });
+      S.members.push({ no, name, partner: r.partner || '', birth: normBirth(r.birth || ''), gender: r.gender || '', position: r.position || '', group: r.group || '', note: r.note || '', upd: Date.now() });
       added++;
     }
   });
@@ -854,13 +892,13 @@ async function handleExcel(file) {
       return;
     }
     const head = records.slice(0, 12);
-    const body = head.map(r => `<tr><td>${esc(r.no || '')}</td><td>${esc(r.name || '')}</td><td>${esc(r.partner || '')}</td><td>${esc(r.birth || '')}</td><td>${esc(r.position || '')}</td><td>${esc(r.group || '')}</td><td>${esc(r.phone || '')}</td></tr>`).join('');
+    const body = head.map(r => `<tr><td>${esc(r.no || '')}</td><td>${esc(r.name || '')}</td><td>${esc(r.partner || '')}</td><td>${esc(r.birth || '')}</td><td>${esc(r.gender || '')}</td><td>${esc(r.group || '')}</td><td>${esc(r.note || '')}</td></tr>`).join('');
     openModal({
       title: '엑셀 명단 확인',
       body: `
         <div class="mSum"><b>${esc(file.name)}</b><br>읽은 사람 <b>${records.length}명</b> · 지금 등록된 교인 ${S.members.length}명</div>
-        ${positional ? '<p class="warnList">머리글(성명·직분…)을 찾지 못해 첫 열부터 순서대로 넣었습니다. 아래 표를 꼭 확인해 주세요.</p>' : ''}
-        <div class="importPreview"><table><thead><tr><th>ID</th><th>이름</th><th>배우자</th><th>생년월일</th><th>직분</th><th>구역</th><th>연락처</th></tr></thead><tbody>${body}</tbody></table></div>
+        ${positional ? '<p class="warnList">머리글(성명·성별…)을 찾지 못해 첫 열부터 순서대로 넣었습니다. 아래 표를 꼭 확인해 주세요.</p>' : ''}
+        <div class="importPreview"><table><thead><tr><th>ID</th><th>이름</th><th>배우자</th><th>생년월일</th><th>성별</th><th>구역</th><th>비고(연말정산등록)</th></tr></thead><tbody>${body}</tbody></table></div>
         <p class="hintLine">같은 교인번호가 있으면 그 교인 정보를 새 값으로 고칩니다.</p>`,
       actions: [
         { label: '취소', cls: 'ghost' },
@@ -882,13 +920,13 @@ async function handleExcel(file) {
 async function downloadTemplate() {
   try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
   const aoa = [
-    ['ID(교인번호)', '이름', '배우자', '생년월일', '직분', '구역', '연락처', '비고'],
-    ['0001', '홍길동', '', '19800102', '집사', '1구역', '010-0000-0001', ''],
-    ['0002', '김은혜', '', '', '권사', '1구역', '010-0000-0002', ''],
-    ['0003', '이준호', '', '', '장로', '2구역', '', '고정헌금']
+    ['ID(교인번호)', '이름', '배우자', '생년월일', '성별', '구역', '비고(연말정산등록)'],
+    ['0001', '홍길동', '홍길순', '19800102', '남', '1구역', ''],
+    ['0002', '김은혜', '', '', '여', '1구역', ''],
+    ['0003', '이준호', '', '', '남', '2구역', '연말정산 등록']
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 9 }, { wch: 10 }, { wch: 16 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 7 }, { wch: 10 }, { wch: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '교인명단');
   XLSX.writeFile(wb, '덕신교회_교인명단_양식.xlsx');
@@ -898,10 +936,10 @@ async function downloadTemplate() {
 async function exportMembers() {
   if (!S.members.length) { toast('내보낼 교인이 없습니다', 'err'); return; }
   try { await ensureXlsx(); } catch (e) { toast('엑셀 도구를 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요', 'err'); return; }
-  const aoa = [['ID(교인번호)', '이름', '배우자', '생년월일', '직분', '구역', '연락처', '비고']];
-  S.members.forEach(m => aoa.push([m.no || '', m.name || '', m.partner || '', m.birth || '', m.position || '', m.group || '', m.phone || '', m.note || '']));
+  const aoa = [['ID(교인번호)', '이름', '배우자', '생년월일', '성별', '구역', '비고(연말정산등록)']];
+  S.members.forEach(m => aoa.push([m.no || '', m.name || '', m.partner || '', m.birth || '', normGender(m.gender), m.group || '', m.note || '']));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 9 }, { wch: 10 }, { wch: 16 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 7 }, { wch: 10 }, { wch: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '교인명단');
   XLSX.writeFile(wb, `덕신교회_교인명단_${todayStr()}.xlsx`);
@@ -1168,7 +1206,7 @@ function buildLabel(member, item, spec) {
   if (o.role) {
     const r = document.createElement('div');
     r.className = 'lbRole';
-    const roleText = [member.position, member.group].filter(Boolean).join(' · ');
+    const roleText = [normGender(member.gender), member.group].filter(Boolean).join(' · ');
     r.textContent = roleText || ' ';
     if (roleText) r.style.fontSize = fitSmallText(roleText, spec.infoW || (spec.lw - spec.padH), spec.fXs, 0.7).toFixed(2) + 'mm';
     info.appendChild(r);
@@ -1229,6 +1267,7 @@ function renderLabelSelectors() {
   fillSelect($('#groupPick'), groups, g => g, g => g + (g === '—' ? ' (구역 없음)' : ''));
   fillSelect($('#groupPickMulti'), groups, g => g, g => g + (g === '—' ? ' (구역 없음)' : ''));
   renderLabelItemChips();
+  if (typeof renderScanItemSelect === 'function') renderScanItemSelect();
   applyTargetUI();
 }
 
@@ -1522,6 +1561,31 @@ let current = null;
 let lastScan = { text: '', at: 0 };
 let amtDigits = '';
 
+/* 헌금 종류 고정 — 고른 항목과 🔒 고정 상태를 localStorage 에 남져 새로고침·다음 교인 조회·집계 추가 뒤에도 유지 */
+const SCAN_ITEM_LS = 'deoksin_barcode_scan_item';
+let scanItemState = { code: '', locked: true };
+function loadScanItemState() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SCAN_ITEM_LS) || 'null');
+    if (o && typeof o === 'object') scanItemState = { code: String(o.code || ''), locked: o.locked !== false };
+  } catch (e) { }
+  if (!itemByCode(scanItemState.code)) scanItemState.code = '';
+}
+function saveScanItemState() { try { localStorage.setItem(SCAN_ITEM_LS, JSON.stringify(scanItemState)); } catch (e) { } }
+function selectedScanItem() { return itemByCode(scanItemState.code) || selectableItems()[0] || null; }
+function renderScanItemSelect(valueOverride) {
+  const sel = $('#scanItemSelect'); if (!sel) return;
+  const its = selectableItems();
+  sel.innerHTML = its.map(x => `<option value="${esc(x.code)}">${esc(x.code)} ${esc(x.name)}</option>`).join('');
+  const want = valueOverride != null ? String(valueOverride) : scanItemState.code;
+  const has = c => c && its.some(x => x.code === c);
+  if (has(want)) sel.value = want;
+  else if (has(scanItemState.code)) sel.value = scanItemState.code;
+  else if (its.length) sel.value = its[0].code;
+  const chk = $('#chkLockItem'); if (chk) chk.checked = !!scanItemState.locked;
+}
+function scanItemWarn(show) { const w = $('#scanItemWarn'); if (w) w.hidden = !show; }
+
 function existsToday(memberNo, itemCode, date) {
   return S.entries.some(e => e.date === date && e.memberNo === memberNo && e.itemCode === itemCode);
 }
@@ -1554,11 +1618,12 @@ function handleCode(text, format) {
     return;
   }
 
-  // 항목을 못 찾았으면 비워 두고 결과 카드에서 고르게 한다
-  const it = item || (S.items.length === 1 ? S.items[0] : null);
+  // 라벨의 항목을 못 찾았을 때만 경고하고, 아래 ‘헌금 종류’ 선택값으로 고르게 한다
+  const it = item || null;
   current = {
     member, item: it, raw: text, format: format || '',
-    needItem: !it,
+    needItem: !it, manual: false,
+    partner: member.partner || '', birth: member.birth || '',
     dupDay: it ? existsToday(member.no, it.code, $('#entryDate').value || todayStr()) : false
   };
   renderScanResult();
@@ -1566,27 +1631,60 @@ function handleCode(text, format) {
   if (navigator.vibrate) { try { navigator.vibrate(current.dupDay ? [60, 50, 60] : 45); } catch (e) { } }
 }
 
-function renderScanResult() {
+/* 숫자패드·수동 교인번호 조회 — 라벨 항목이 없으니 ‘헌금 종류’ 선택값(고정 포함)을 그대로 쓴다.
+   수동 조회에서는 ‘라벨의 항목을 찾지 못했습니다’ 경고를 띄우지 않는다. */
+function lookupMemberById(raw) {
+  const d = digits(raw);
+  if (!d) { toast('교인번호를 입력해 주세요', 'err'); const inp = $('#idPadInput'); if (inp) inp.focus(); return; }
+  const typed = pad4(parseInt(d, 10));
+  const m = findMember(d);
+  if (!m) {
+    beep('warn'); setScanStatus('명단에 없음', 'err');
+    toast('교인번호 ' + typed + '이(가) 명단에 없습니다. 명단 탭에서 번호를 확인해 주세요', 'err');
+    return;
+  }
+  const it = selectedScanItem();
+  current = {
+    member: m, item: it, raw: '교인번호 ' + typed, format: 'KEYPAD', manual: true,
+    needItem: !it,
+    partner: m.partner || '', birth: m.birth || '',
+    dupDay: it ? existsToday(m.no, it.code, $('#entryDate').value || todayStr()) : false
+  };
+  const inp = $('#idPadInput'); if (inp) inp.value = '';
+  setScanStatus('조회됨', 'live');
+  renderScanResult();
+  beep(current.dupDay ? 'warn' : 'ok');
+  if (navigator.vibrate) { try { navigator.vibrate(current.dupDay ? [60, 50, 60] : 45); } catch (e) { } }
+  setTimeout(() => { const c = $('#resultCard'); if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
+}
+
+function renderScanResult(keepAmount) {
   const box = $('#scanResult');
   if (!current) {
     box.className = 'scanResult empty';
-    box.innerHTML = '<p class="muted">아직 인식된 라벨이 없습니다.<br>라벨을 스캔하면 교인과 헌금 항목이 자동으로 나타납니다.</p>';
+    box.innerHTML = '<p class="muted">아직 인식된 라벨이 없습니다.<br>교인번호를 누르고 조회하거나 라벨을 스캔하면 교인과 헌금 항목이 자동으로 나타납니다.</p>';
     $('#amountBox').hidden = true;
     amtDigits = '';
     const inp = $('#amountInput'); if (inp) { inp.value = ''; inp.dataset.raw = ''; }
+    scanItemWarn(false);
+    renderScanItemSelect();          /* 고정해 둔 헌금 종류로 되돌린다 */
     return;
   }
   const m = current.member, it = current.item;
   const secPath = it ? itemPathText(it) : '';
-  const its = selectableItems();
   box.className = 'scanResult';
   box.innerHTML = `
     <div class="who">
       <span class="no">${esc(m.no)}</span>
       <div style="min-width:0">
-        <b>${esc(m.name)}</b>
-        <span class="role">${esc([m.position, m.group].filter(Boolean).join(' · ') || '')}</span>
+        <b>${esc(m.name)}${m.gender ? `<span class="genderTag">${esc(m.gender)}</span>` : ''}</b>
+        <span class="role">${esc([m.gender, m.group].filter(Boolean).join(' · ') || '')}</span>
       </div>
+    </div>
+    <div class="noteLine${m.note ? '' : ' empty'}" id="scanNoteLine">
+      <span class="noteLabel">비고(연말정산등록)</span>
+      <b class="noteVal" id="scanNoteVal">${m.note ? esc(m.note) : '없음'}</b>
+      <button type="button" class="noteEdit" id="btnScanNoteEdit" data-no="${esc(m.no)}" title="비고(연말정산등록) 수정" aria-label="비고(연말정산등록) 수정">✏️</button>
     </div>
     <div class="what">
       ${it ? `<span class="item">${esc(it.name)}</span>` : '<span class="item" style="background:#fff6e8;color:#b4551b;border-color:#f3dfb8">항목 확인</span>'}
@@ -1594,16 +1692,21 @@ function renderScanResult() {
     </div>
     ${it && secPath && secPath !== it.name ? `<div class="dmPath">📂 ${esc(secPath)}</div>` : ''}
     <div class="grid2 dmScanRow">
-      <label class="field"><span>배우자</span><input id="scanPartner" type="text" maxlength="20" value="${esc(m.partner || '')}" placeholder="배우자 (선택)"></label>
-      <label class="field"><span>생년월일</span><input id="scanBirth" type="text" inputmode="numeric" maxlength="8" value="${esc(m.birth || '')}" placeholder="YYYYMMDD"></label>
+      <label class="field"><span>배우자</span><input id="scanPartner" type="text" maxlength="20" value="${esc(current.partner || '')}" placeholder="배우자 (선택)"></label>
+      <label class="field"><span>생년월일</span><input id="scanBirth" type="text" inputmode="numeric" maxlength="8" value="${esc(current.birth || '')}" placeholder="YYYYMMDD"></label>
     </div>
-    ${current.needItem ? `<label class="field block"><span>라벨의 항목을 명단에서 찾지 못했습니다 — 골라 주세요</span>
-        <select id="scanItemPick">${its.map(x => `<option value="${esc(x.code)}">${esc(x.code)} ${esc(x.name)}</option>`).join('')}</select></label>` : ''}
     ${current.dupDay ? `<div class="dup">⚠️ ${esc($('#entryDate').value || todayStr())}에 같은 교인·같은 항목이 이미 있습니다. 중복이면 추가하지 마세요.</div>` : ''}`;
   $('#amountBox').hidden = false;
-  setAmount('');
-  const bEl = $('#scanBirth');
-  if (bEl) bEl.addEventListener('input', () => { const d = digits(bEl.value).slice(0, 8); if (bEl.value !== d) bEl.value = d; });
+  if (keepAmount) { const inp = $('#amountInput'); inp.value = amtDigits ? won(amtDigits) : ''; }
+  else setAmount('');
+  scanItemWarn(!!current.needItem);
+  renderScanItemSelect(it ? it.code : null);
+  const pEl = $('#scanPartner'), bEl = $('#scanBirth');
+  if (pEl) pEl.addEventListener('input', () => { if (current) current.partner = pEl.value; });
+  if (bEl) bEl.addEventListener('input', () => {
+    const d = digits(bEl.value).slice(0, 8); if (bEl.value !== d) bEl.value = d;
+    if (current) current.birth = d;
+  });
   setTimeout(() => { if (window.innerWidth > 720) $('#amountInput').focus(); }, 80);
 }
 
@@ -1620,7 +1723,7 @@ function readAmount() {
 }
 
 function addEntry() {
-  if (!current) { toast('먼저 라벨을 스캔해 주세요', 'err'); return; }
+  if (!current) { toast('먼저 교인번호를 조회하거나 라벨을 스캔해 주세요', 'err'); return; }
   const amount = readAmount();
   if (!amount) { toast('금액을 입력해 주세요', 'err'); $('#amountInput').focus(); return; }
   const date = $('#entryDate').value || todayStr();
@@ -1629,8 +1732,8 @@ function addEntry() {
   const m = current.member;
   let it = current.item;
   if (!it) {
-    const pick = $('#scanItemPick');
-    it = pick ? S.items.find(x => x.code === pick.value) : null;
+    const pick = $('#scanItemSelect');
+    it = pick ? itemByCode(pick.value) : null;
     if (!it) { toast('헌금 항목을 골라 주세요', 'err'); return; }
   }
   const sec = itemSections(it);
@@ -1642,12 +1745,12 @@ function addEntry() {
   const part = partRaw ? Number(partRaw) : partFromService(service);
   const countman = (($('#entryCountman') || {}).value || '').trim();
   const bank = (($('#entryBank') || {}).value || '').trim();
-  const partner = (($('#scanPartner') || {}).value || '').trim();
-  const birth = digits(($('#scanBirth') || {}).value || '').slice(0, 8);
+  const partner = String(current.partner != null ? current.partner : (($('#scanPartner') || {}).value || '')).trim();
+  const birth = digits(current.birth != null ? current.birth : (($('#scanBirth') || {}).value || '')).slice(0, 8);
   S.entries.push({
     id: uid(),
     date, service,
-    memberNo: m.no, name: m.name, position: m.position || '', group: m.group || '',
+    memberNo: m.no, name: m.name, position: m.position || '', gender: m.gender || '', group: m.group || '',
     itemCode: it.code, itemName: it.name,
     section1: sec.section1, section2: sec.section2, section3: sec.section3, section4: sec.section4,
     year, week, part: part === '' ? '' : part,
@@ -1663,7 +1766,7 @@ function addEntry() {
   renderScanResult();
   $('#scanMemo').value = '';
   lastScan = { text: lastScan.text, at: Date.now() };
-  $('#usbInput').focus();
+  if ($('#camDetails') && $('#camDetails').open) $('#usbInput').focus();
 }
 
 /* ─────────── 집계 목록 ─────────── */
@@ -2042,6 +2145,8 @@ function applySettingsToUI() {
 
 function renderAll() {
   $('#noMemberHint').hidden = S.members.length > 0;
+  loadScanItemState();
+  renderScanItemSelect();
   renderMembers(); renderItems(); renderLabelSelectors();
   renderEntries(); renderColEditor(); renderPresetSelect(); updateExportCount();
   renderPrintQueue(); renderFormats(); renderSaveBadge('saved'); renderStorageInfo();
@@ -2070,7 +2175,8 @@ const QUEUE_KIND_LABEL = {
   report: '🧮 기간 집계표',
   sheet: '📋 헌금 집계표',
   income: '📄 수입내역서',
-  stats: '📈 항목별 통계'
+  stats: '📈 항목별 통계',
+  bulletin: '📋 주보 명단'
 };
 
 function dateRange(fromEl, toEl) {
@@ -2501,6 +2607,53 @@ function bind() {
   // 스캔
   $('#btnCamStart').addEventListener('click', startCamera);
   $('#btnCamStop').addEventListener('click', stopCamera);
+  /* 교인번호 숫자패드 · 직접 조회 */
+  const idInp = $('#idPadInput');
+  if (idInp) {
+    idInp.addEventListener('input', () => { const d = digits(idInp.value).slice(0, 6); if (idInp.value !== d) idInp.value = d; });
+    idInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookupMemberById(idInp.value); } });
+  }
+  if ($('#btnIdGo')) $('#btnIdGo').addEventListener('click', () => lookupMemberById($('#idPadInput').value));
+  if ($('#idPad')) $('#idPad').addEventListener('click', e => {
+    const b = e.target.closest('button[data-idkey]');
+    if (!b || !idInp) return;
+    const k = b.dataset.idkey;
+    if (k === 'back') idInp.value = digits(idInp.value).slice(0, -1);
+    else if (k === 'clear') idInp.value = '';
+    else idInp.value = (digits(idInp.value) + k).slice(0, 6);
+  });
+  /* 접는 카메라 영역 — 접으면 카메라를 끈다 */
+  const camDet = $('#camDetails');
+  if (camDet) camDet.addEventListener('toggle', () => {
+    const st = $('#camSumState'); if (st) st.textContent = camDet.open ? '접기 ▴' : '펼치기 ▾';
+    if (!camDet.open) stopCamera();
+  });
+  /* 헌금 종류 고정 — 고른 항목·🔒 상태를 localStorage 에 저장해 유지 */
+  const scanItemSel = $('#scanItemSelect');
+  if (scanItemSel) scanItemSel.addEventListener('change', () => {
+    scanItemState.code = scanItemSel.value; saveScanItemState();
+    if (!current) return;
+    const it = itemByCode(scanItemSel.value);
+    if (!it) return;
+    current.item = it; current.needItem = false;
+    current.dupDay = existsToday(current.member.no, it.code, $('#entryDate').value || todayStr());
+    renderScanResult(true);
+  });
+  const chkLock = $('#chkLockItem');
+  if (chkLock) chkLock.addEventListener('change', () => {
+    scanItemState.locked = !!chkLock.checked; saveScanItemState();
+    toast(chkLock.checked ? '헌금 종류를 고정했습니다 — 다음 교인 조회에도 유지됩니다' : '헌금 종류 고정을 풀었습니다', 'ok');
+  });
+  /* 방금 인식 카드의 비고(연말정산등록) 수정 버튼 */
+  if ($('#scanResult')) $('#scanResult').addEventListener('click', e => {
+    const btn = e.target.closest('#btnScanNoteEdit');
+    if (!btn || !current) return;
+    editMember(btn.dataset.no, mem => {
+      if (!current) return;
+      if (mem) current.member = mem;
+      renderScanResult(true);
+    });
+  });
   $('#btnPhoto').addEventListener('click', () => $('#photoFile').click());
   $('#photoFile').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0];
@@ -2625,9 +2778,9 @@ function bind() {
         {
           label: '넣기', cls: 'primary', onClick: () => {
             let n = 0;
-            SAMPLE_MEMBERS.forEach(([no, name, position, group, phone]) => {
+            SAMPLE_MEMBERS.forEach(([no, name, gender, group]) => {
               if (!S.members.find(m => m.no === no)) {
-                S.members.push({ no, name, position, group, phone, note: '', upd: Date.now() }); n++;
+                S.members.push({ no, name, gender, group, note: '', upd: Date.now() }); n++;
               }
             });
             S.members.sort((a, b) => a.no.localeCompare(b.no));
@@ -2996,7 +3149,7 @@ function showHelp() {
     title: '이렇게 쓰세요',
     body: `
       <ul>
-        <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. ID(교인번호)·이름·배우자·생년월일·직분·구역·연락처를 넣습니다. 교인번호가 없으면 자동으로 붙습니다.</li>
+        <li><b>1. 명단</b> — 엑셀을 올리거나 <b>교인 추가</b>. ID(교인번호)·이름·배우자·생년월일·성별·구역·비고(연말정산등록)를 넣습니다. 교인번호가 없으면 자동으로 붙습니다.</li>
         <li><b>2. 라벨</b> — 대상(한 교인의 여러 항목 · 전체 교인의 여러 항목 · 구역별)을 고르고 항목을 체크한 뒤 <b>미리보기</b> → <b>인쇄</b>. A4 라벨지에 맞춰 칸이 나뉘고, 이름이 길어도 잘리지 않게 글자 크기가 자동으로 맞춰집니다. 인쇄 화면에서 <b>여백 없음·배율 100%</b>로 두세요.</li>
         <li><b>3. 스캔</b> — 라벨을 카메라로 비추면 교인과 항목이 자동으로 잡히고, 금액을 눌러 <b>집계에 추가</b>합니다. 사진으로 읽기, USB 스캐너도 됩니다.</li>
         <li><b>4. 인쇄함</b> — 라벨을 <b>나중에 인쇄할 서식에 담기</b>으로 모아 두었다가 PC에서 한꺼번에 인쇄합니다. <b>헌금 집계표(3단 서식)·수입내역서·헌금 접수 확인표·주간 보고서·항목별 통계표</b>도 여기서 프린트하고, 맞춘 규격은 <b>내 서식</b>으로 저장합니다. <b>헌금 집계표</b>는 교회 종이 서식과 같은 3단(성명·금액 × 3열, 한 단 24줄) 모양에 항목명·날짜·명단이 자동으로 들어가고, <b>1부·2부 끝부분 합계 넣기(1부 계 / 2부 계)</b>를 체크박스로 켜고 끌 수 있으며 <b>인쇄된 종이 서식 위에 글자만</b> 얹어 인쇄할 수도 있습니다. 교회 수입내역서 양식 그림이 있으면 <b>양식 위에 인쇄</b>할 수 있습니다.</li>
@@ -3026,6 +3179,7 @@ window.BarcodeApp = {
   entriesInRange, exportRangeEntries, queueAdd, goTab,
   normalizeAccess,
   itemByCode, findItemByCode: itemByCode, selectableItems, itemPathText, itemSections, entryDimode, bankOptionsHtml,
+  normGender, findMember, lookupMemberById,
   SERVICE_LIST, syncDimodeAutoFields, yearOfDate, isoWeekOf, partFromService, dateNum, fmtBirth, normBirth,
   setPrintRoot(html) { const r = $('#printRoot'); r.innerHTML = html; },
   doPrint() { setTimeout(() => window.print(), 120); },
@@ -3035,6 +3189,7 @@ window.BarcodeApp = {
 /* ─────────── 시작 ─────────── */
 async function init() {
   initQR();
+  loadScanItemState();
   const raw = await Store.get();
   S = normalizeState(raw);
   const migrated = _itemsMigrated;

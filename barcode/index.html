@@ -71,31 +71,63 @@
 
       <div class="card scanCard">
         <div class="cardHead">
-          <h2>📷 헌금 스캔</h2>
+          <h2>🔢 교인번호 입력</h2>
           <span class="pill" id="scanStatus">대기</span>
         </div>
-        <div class="camWrap" id="camWrap">
-          <video id="cam" playsinline muted></video>
-          <canvas id="camOverlay"></canvas>
-          <div class="camHint" id="camHint">
-            <span class="big">📷</span>
-            <p>카메라를 켜고 교인 라벨의<br><b>QR</b> 또는 <b>막대 바코드</b>를 비춰 주세요</p>
-          </div>
-          <button class="camStart" id="btnCamStart" type="button">카메라 켜기</button>
-        </div>
-        <div class="btnRow">
-          <button class="btn" id="btnPhoto" type="button">🖼 사진으로 읽기</button>
-          <button class="btn ghost" id="btnCamStop" type="button" hidden>■ 카메라 끄기</button>
-        </div>
-        <input type="file" id="photoFile" accept="image/*" hidden>
 
-        <div class="usbBox">
-          <label for="usbInput">USB·블루투스 스캐너 (여기에 찍으면 바로 인식)</label>
-          <div class="usbRow">
-            <input id="usbInput" type="text" inputmode="text" autocomplete="off" placeholder="스캐너로 라벨을 찍거나 코드를 직접 입력" >
-            <button class="btn small" id="btnUsbGo" type="button">인식</button>
+        <div class="idPadCard" id="idPadCard">
+          <div class="idPadHead">
+            <b>교인번호(ID)를 누르고 조회하세요</b>
+            <small>앞자리 0은 자동으로 맞춰집니다 · <b>0001</b>과 <b>1</b>은 같은 분</small>
+          </div>
+          <div class="idPadLine">
+            <input id="idPadInput" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="교인번호" aria-label="교인번호 직접 입력">
+            <button class="btn primary idPadGo" id="btnIdGo" type="button">조회</button>
+          </div>
+          <div class="idPad" id="idPad" role="group" aria-label="교인번호 숫자패드">
+            <button type="button" data-idkey="1">1</button>
+            <button type="button" data-idkey="2">2</button>
+            <button type="button" data-idkey="3">3</button>
+            <button type="button" data-idkey="4">4</button>
+            <button type="button" data-idkey="5">5</button>
+            <button type="button" data-idkey="6">6</button>
+            <button type="button" data-idkey="7">7</button>
+            <button type="button" data-idkey="8">8</button>
+            <button type="button" data-idkey="9">9</button>
+            <button type="button" data-idkey="back" class="kback">⌫</button>
+            <button type="button" data-idkey="0">0</button>
+            <button type="button" data-idkey="clear" class="kclear">지움</button>
           </div>
         </div>
+
+        <details class="camDetails" id="camDetails">
+          <summary>
+            <span class="camSumTitle">📷 카메라 · 사진 · 스캐너로 읽기</span>
+            <span class="camSumState" id="camSumState">펼치기 ▾</span>
+          </summary>
+          <div class="camWrap" id="camWrap">
+            <video id="cam" playsinline muted></video>
+            <canvas id="camOverlay"></canvas>
+            <div class="camHint" id="camHint">
+              <span class="big">📷</span>
+              <p>카메라를 켜고 교인 라벨의<br><b>QR</b> 또는 <b>막대 바코드</b>를 비춰 주세요</p>
+            </div>
+            <button class="camStart" id="btnCamStart" type="button">카메라 켜기</button>
+          </div>
+          <div class="btnRow">
+            <button class="btn" id="btnPhoto" type="button">🖼 사진으로 읽기</button>
+            <button class="btn ghost" id="btnCamStop" type="button" hidden>■ 카메라 끄기</button>
+          </div>
+          <input type="file" id="photoFile" accept="image/*" hidden>
+
+          <div class="usbBox">
+            <label for="usbInput">USB·블루투스 스캐너 (여기에 찍으면 바로 인식)</label>
+            <div class="usbRow">
+              <input id="usbInput" type="text" inputmode="text" autocomplete="off" placeholder="스캐너로 라벨을 찍거나 코드를 직접 입력" >
+              <button class="btn small" id="btnUsbGo" type="button">인식</button>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="card" id="resultCard">
@@ -103,11 +135,19 @@
           <h2>방금 인식</h2>
           <label class="switchLine"><input type="checkbox" id="chkSound" checked><span>🔔 소리</span></label>
         </div>
+        <div class="itemWarn" id="scanItemWarn" hidden>⚠️ 라벨의 항목을 명단에서 찾지 못했습니다 — 골라 주세요</div>
+        <div class="itemPickRow" id="scanItemBar">
+          <label class="field"><span>헌금 종류</span>
+            <select id="scanItemSelect" aria-label="헌금 종류"></select>
+          </label>
+          <label class="lockToggle" title="선택한 헌금 종류를 계속 유지합니다"><input type="checkbox" id="chkLockItem" checked><span>🔒 고정</span></label>
+        </div>
         <div class="scanResult empty" id="scanResult">
-          <p class="muted">아직 인식된 라벨이 없습니다.<br>라벨을 스캔하면 교인과 헌금 항목이 자동으로 나타납니다.</p>
+          <p class="muted">아직 인식된 라벨이 없습니다.<br>교인번호를 누르고 조회하거나 라벨을 스캔하면 교인과 헌금 항목이 자동으로 나타납니다.</p>
         </div>
 
         <div class="amountBox" id="amountBox" hidden>
+          <div class="padCap">💰 금액 입력</div>
           <div class="amountLine">
             <input id="amountInput" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="헌금 금액">
             <span class="won">원</span>
@@ -120,7 +160,7 @@
             <button type="button" data-amt="1000000">100만</button>
             <button type="button" data-amt="500000">50만</button>
           </div>
-          <div class="keypad" id="keypad">
+          <div class="keypad" id="keypad" aria-label="금액 숫자패드">
             <button type="button" data-key="1">1</button>
             <button type="button" data-key="2">2</button>
             <button type="button" data-key="3">3</button>
@@ -287,10 +327,10 @@
           <button class="btn" id="btnAddMember" type="button">➕ 교인 추가</button>
         </div>
         <input type="file" id="excelFile" accept=".xlsx,.xls,.csv,text/csv" hidden>
-        <p class="hintLine">엑셀·CSV의 <b>ID(교인번호)·이름·배우자·생년월일·직분·구역·연락처</b> 열을 자동으로 찾아 넣습니다. 교인번호가 없으면 0001부터 붙습니다.</p>
+        <p class="hintLine">엑셀·CSV의 <b>ID(교인번호)·이름·배우자·생년월일·성별·구역·비고(연말정산등록)</b> 열을 자동으로 찾아 넣습니다. 교인번호가 없으면 0001부터 붙습니다. (예전 양식의 <b>직분·연락처</b> 열이 있어도 오류 없이 넘어갑니다)</p>
 
         <div class="searchRow">
-          <input id="memberSearch" type="search" placeholder="🔍 이름·직분·구역·번호로 찾기" autocomplete="off">
+          <input id="memberSearch" type="search" placeholder="🔍 이름·성별·구역·번호로 찾기" autocomplete="off">
         </div>
         <div class="memberList" id="memberList"></div>
         <div class="btnRow wrap">
@@ -400,7 +440,7 @@
 
         <div class="chkGrid">
           <label><input type="checkbox" id="optName" checked> 이름</label>
-          <label><input type="checkbox" id="optRole" checked> 직분·구역</label>
+          <label><input type="checkbox" id="optRole" checked> 성별·구역</label>
           <label><input type="checkbox" id="optNo" checked> 교인번호</label>
           <label><input type="checkbox" id="optItem" checked> 항목명</label>
           <label><input type="checkbox" id="optChurch" checked> 교회명</label>
@@ -518,6 +558,23 @@
         </div>
 
         <div class="docList" id="docList">
+          <div class="docCard" data-doc="bulletin">
+            <div class="docInfo"><b>📋 주보 명단</b><small>선택한 기간·예배에 입력된 헌금 집계 명단을 <b>헌금 종류별로 묶어 가나다순</b>으로. 배우자가 있으면 <b>여자(남자)</b> 순서로 적고, 같은 부부·같은 분은 한 번만 나옵니다.</small>
+              <select id="bulletinService" class="docSel" aria-label="주보 명단 예배">
+                <option value="__all">주간 전체 (모든 예배)</option>
+                <option>주일1부</option><option>주일2부</option><option>주일3부</option>
+                <option>수요예배</option><option>새벽기도</option><option>금요기도</option><option>기타</option>
+              </select>
+            </div>
+            <div class="docBtns">
+              <button class="btn small" type="button" data-act="preview">미리보기</button>
+              <button class="btn small primary" type="button" data-act="print">인쇄</button>
+              <button class="btn small ghost" type="button" data-act="queue">담기</button>
+            </div>
+            <div class="docBtns">
+              <button class="btn small primary wide" type="button" data-act="copy">📋 전체 복사</button>
+            </div>
+          </div>
           <div class="docCard" data-doc="sheet">
             <div class="docInfo"><b>📋 헌금 집계표 (3단 서식)</b><small>교회 종이 서식과 같은 3단 6열(성명·금액) · 단 사이 이중선 · 한 단 24줄(72칸) · 제목에 항목명과 날짜가 자동으로 들어갑니다. 위에서 기간과 헌금 항목을 고른 뒤 누르세요.</small>
               <div class="sheetOpts">
@@ -542,7 +599,7 @@
             </div>
           </div>
           <div class="docCard" data-doc="envelope">
-            <div class="docInfo"><b>✉️ 헌금 봉투 라벨</b><small>A4 2열·8칸 대형 · 이름·직분·번호·QR·막대</small>
+            <div class="docInfo"><b>✉️ 헌금 봉투 라벨</b><small>A4 2열·8칸 대형 · 이름·성별·번호·QR·막대</small>
               <select id="envItem" class="docSel" aria-label="봉투 라벨 헌금 항목"></select>
             </div>
             <div class="docBtns">
@@ -738,7 +795,7 @@
                 <tr><td>10</td><td>이름</td><td><code>iopers</code></td><td>교인 이름</td></tr>
                 <tr><td>11</td><td>금액</td><td><code>money</code></td><td>헌금 금액</td></tr>
                 <tr><td>12</td><td>배우자</td><td><code>partner</code></td><td>교인 배우자 (스캔 시 자동, 수정 가능)</td></tr>
-                <tr><td>13</td><td>비고</td><td><code>etc</code></td><td>적요</td></tr>
+                <tr><td>13</td><td>비고</td><td><code>etc</code></td><td>교인 <b>비고(연말정산등록)</b> 값 → 없으면 적요</td></tr>
                 <tr><td>14</td><td>계전자</td><td><code>countman</code></td><td>로그인 이름·입력자 (수정 가능)</td></tr>
                 <tr><td>15</td><td>은행</td><td><code>obankName</code></td><td>계좌이체 등 은행명 (선택)</td></tr>
                 <tr><td>16</td><td>생년월일</td><td><code>receit</code></td><td>교인 생년월일 YYYYMMDD (스캔 시 자동)</td></tr>

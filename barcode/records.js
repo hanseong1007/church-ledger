@@ -254,7 +254,9 @@
       listHost.innerHTML = rows.map(e => {
         const on = !!picked[e.id];
         const t = !!touched[e.id];
-        const sub = [fmtMd(e.date) + '(' + weekday(e.date) + ')', e.service, [e.position, e.group].filter(Boolean).join(' '), e.memo].filter(Boolean).join(' · ');
+        const mm = (S().members || []).find(x => x.no === e.memberNo) || (S().members || []).find(x => x.name === e.name);
+        const gEnd = (mm && BA.normGender(mm.gender)) || BA.normGender(e.gender) || '';
+        const sub = [fmtMd(e.date) + '(' + weekday(e.date) + ')', e.service, [gEnd, e.group].filter(Boolean).join(' '), e.memo].filter(Boolean).join(' · ');
         return `<div class="recRow${on ? ' on' : ''}${t ? ' edited' : ''}" data-id="${e.id}">
           <label class="recChk" title="골라서 지우기"><input type="checkbox" data-act="pick"${on ? ' checked' : ''} aria-label="${esc(e.name)} 선택"></label>
           <div class="recMain">
@@ -360,7 +362,7 @@
     const svc = SERVICES.indexOf(e.service) >= 0 ? e.service : (e.service ? '__keep' : '주일1부');
     const svcOpts = SERVICES.map(s => `<option${s === svc ? ' selected' : ''}>${esc(s)}</option>`).join('') +
       (svc === '__keep' ? `<option selected>${esc(e.service)}</option>` : '');
-    const dl = (S().members || []).map(m => `<option value="${esc(m.name)}">${esc((m.no || '') + ' ' + (m.position || '') + ' ' + (m.group || '')).trim()}</option>`).join('');
+    const dl = (S().members || []).map(m => `<option value="${esc(m.name)}">${esc((m.no || '') + ' ' + (m.gender || '') + ' ' + (m.group || '')).trim()}</option>`).join('');
     const birthVal = (e.birth !== undefined && e.birth !== null) ? digits(e.birth).slice(0, 8) : digits(d.receit);
 
     BA.openModal({
@@ -417,6 +419,7 @@
               e.memberNo = String(m.no || e.memberNo || '');
               e.name = m.name || e.name;
               e.position = m.position || '';
+              e.gender = m.gender || '';
               e.group = m.group || '';
             }
             const sel = $('#rItem');

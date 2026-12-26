@@ -509,6 +509,129 @@
     return pages;
   }
 
+  /* ─────────── 주보 명단 ───────────
+     선택한 기간·예배의 헌금 집계 명단을 헌금 종류별로 묶고, 각 종류 안은 가나다순으로 정렬한다.
+     · 배우자가 있으면 여자(남자) 순서: 장경하(박한성)
+     · 배우자 성별을 모르면 본인 성별 기준(본인 남 → 배우자(본인), 본인 여/미지정 → 본인(배우자))
+     · 배우자가 없으면 본인 이름만
+     · 같은 헌금 종류 안에서 같은 부부·같은 분이 여러 번 나와도 한 번만 */
+  function bulletinNameOf(e) {
+    const s = state();
+    const m = (s.members || []).find(x => x.no === e.memberNo) || (s.members || []).find(x => x.name === e.name) || null;
+    const self = (m && m.name) || e.name || '';
+    const spouse = String((m && m.partner) || e.partner || '').trim();
+    if (!spouse) return self;
+    const gSelf = BA.normGender ? BA.normGender(m && m.gender) : '';
+    const sm = (s.members || []).find(x => x !== m && x.name === spouse) || null;
+    const gSp = BA.normGender ? BA.normGender(sm && sm.gender) : '';
+    let female = '', male = '';
+    if (gSelf === '여') female = self; else if (gSelf === '남') male = self;
+    if (gSp === '여') female = spouse; else if (gSp === '남') male = spouse;
+    if (female && male) return female + '(' + male + ')';
+    if (gSelf === '남') return spouse + '(' + self + ')';
+    if (gSelf === '여') return self + '(' + spouse + ')';
+    if (gSp === '남') return self + '(' + spouse + ')';
+    if (gSp === '여') return spouse + '(' + self + ')';
+    return self + '(' + spouse + ')';
+  }
+
+  function bulletinGroups(entries) {
+    const s = state();
+    const order = {};
+    (s.items || []).forEach((it, i) => { if (it && it.name && order[it.name] == null) order[it.name] = i; });
+    const byItem = {};
+    entries.forEach(e => {
+      const key = String(e.itemName || '기타').trim() || '기타';
+      (byItem[key] = byItem[key] || { itemName: key, names: [], seen: {} });
+      const nm = bulletinNameOf(e);
+      if (nm && !byItem[key].seen[nm]) { byItem[key].seen[nm] = 1; byItem[key].names.push(nm); }
+    });
+    const keys = Object.keys(byItem).sort((a, b) => {
+      const ao = order[a] != null ? order[a] : 999, bo = order[b] != null ? order[b] : 999;
+      return ao - bo || a.localeCompare(b, 'ko');
+    });
+    return keys.map(k => ({ itemName: k, names: byItem[k].names.slice().sort((a, b) => a.localeCompare(b, 'ko')) }));
+  }
+
+  function bulletinService() {
+    const el = $('#bulletinService');
+    return el && el.value && el.value !== '__all' ? el.value : '';
+  }
+  function bulletinEntriesFor(p) {
+    let list = filterByItems(BA.entriesInRange(p.rawFrom, p.rawTo));
+    const svc = bulletinService();
+    if (svc) list = list.filter(e => (e.service || '') === svc);
+    return list;
+  }
+  function bulletinCount(groups) { return groups.reduce((s, g) => s + g.names.length, 0); }
+
+  /* 주보에 붙여넣기 좋은 글자 전체 */
+  function bulletinText(entries, period, service) {
+    const groups = bulletinGroups(entries);
+    const lines = [
+      church() + ' 주보 명단',
+      periodText(period) + (service ? ' · ' + service : ' · 전체 예배') + ' · ' + bulletinCount(groups) + '명',
+      ''
+    ];
+    groups.forEach(g => {
+      lines.push('◆ ' + g.itemName + ' (' + g.names.length + '명)');
+      lines.push(g.names.join(', '));
+      lines.push('');
+    });
+    return lines.join('\n').replace(/\n+$/, '') + '\n';
+  }
+
+  function bulletinPages(entries, period, service) {
+    if (!entries.length) return [];
+    const groups = bulletinGroups(entries);
+    const totalPeople = bulletinCount(groups);
+    const CAP = 70;
+    const pages = [];
+    let rows = [], cnt = 0;
+    const flush = () => { if (rows.length) { pages.push(rows); rows = []; cnt = 0; } };
+    groups.forEach(g => {
+      let names = g.names.slice(), cont = false;
+      while (names.length) {
+        if (CAP - cnt < 10 && rows.length) flush();
+        const room = CAP - cnt;
+        const take = names.slice(0, room);
+        names = names.slice(take.length);
+        rows.push({ itemName: g.itemName + (cont ? ' (계속)' : ''), names: take });
+        cnt += take.length; cont = true;
+        if (names.length) flush();
+      }
+    });
+    flush();
+    return pages.map((pageRows, i) => `<div class="reportPage bulletinPage">
+      <h1>${esc(church())} 주보 명단</h1>
+      <p class="rsub">${esc(periodText(period))} · ${esc(service || '전체 예배')} · ${groups.length}가지 헌금 · ${totalPeople}명${pages.length > 1 ? ' · ' + (i + 1) + '/' + pages.length + '쪽' : ''}</p>
+      <table class="bulT"><thead><tr><th style="width:24%">헌금 종류</th><th>명단 (가나다순)</th></tr></thead><tbody>
+        ${pageRows.map(r => `<tr><td class="c"><b>${esc(r.itemName)}</b><br><small>${r.names.length}명</small></td><td class="bulNames">${r.names.map(esc).join(', ')}</td></tr>`).join('')}
+      </tbody></table>
+    </div>`);
+  }
+
+  /* 클립보드 복사 — navigator.clipboard 실패 시 textarea + execCommand 폴백 */
+  function copyText(text) {
+    return new Promise(resolve => {
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text; ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+          document.body.appendChild(ta);
+          ta.focus(); ta.select(); try { ta.setSelectionRange(0, text.length); } catch (e) { }
+          const ok = document.execCommand('copy');
+          ta.remove();
+          resolve(!!ok);
+        } catch (e) { resolve(false); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => resolve(true)).catch(() => fallback());
+      } else fallback();
+    });
+  }
+
   /* ─────────── 항목별 수입내역서 (별지 분리) ─────────── */
   /* 고른 헌금 항목마다 새 장으로 나뉜다 — 각 장에 제목([십일조]),
      순번·성명·직분·금액·비고, 소계, 결재란이 따로 인쇄된다. */
@@ -728,6 +851,7 @@
       case 'sheet': return sheetPages(list, item.period, item.sheet);
       case 'income': return incomePages(list, item.period, item.useForm, item.split);
       case 'stats': return statsPages(list, item.period, item.note);
+      case 'bulletin': return bulletinPages(list, item.period, item.service);
       default: return [];
     }
   }
@@ -789,7 +913,7 @@
     card.dataset.kind = fromQueue ? 'queue' : (kindOverride || item.kind);
     if (fromQueue) card.dataset.qid = item.id; else delete card.dataset.qid;
     $('#docPreviewTitle').textContent = (item.kind === 'labels' || item.kind === 'envelope')
-      ? '라벨 미리보기' : (item.kind === 'sheet' ? '헌금 집계표 미리보기' : '서식 미리보기');
+      ? '라벨 미리보기' : (item.kind === 'sheet' ? '헌금 집계표 미리보기' : (item.kind === 'bulletin' ? '주보 명단 미리보기' : '서식 미리보기'));
     if (item.kind === 'labels' || item.kind === 'envelope') {
       const jobs = labelJobsOf(item);
       const spec = BA.specFromSnapshot(item.spec);
@@ -971,6 +1095,10 @@
       const jobs = labelJobsForEnvelope();
       return { kind: 'envelope', jobs, spec: ENVELOPE_SPEC, period: p, church: s.church, title: '봉투 라벨' };
     }
+    if (kind === 'bulletin') {
+      const list = bulletinEntriesFor(p);
+      return { kind: 'bulletin', entries: list, period: p, church: s.church, title: '주보 명단', service: bulletinService() };
+    }
     /* 'income-items' 는 항목별 별지 분리를 항상 켠 수입내역서입니다. */
     const realKind = kind === 'income-items' ? 'income' : kind;
     const list = filterByItems(BA.entriesInRange(p.rawFrom, p.rawTo));
@@ -993,6 +1121,13 @@
       return;
     }
     if (kind === 'envelope' && !item.jobs.length) { BA.toast('교인 명단이 없습니다', 'err'); return; }
+    if (kind === 'bulletin' && action === 'copy') {
+      const text = bulletinText(item.entries, item.period, item.service);
+      copyText(text).then(ok => {
+        BA.toast(ok ? '주보 명단을 복사했습니다 · ' + bulletinCount(bulletinGroups(item.entries)) + '명' : '복사하지 못했습니다. 미리보기에서 직접 선택해 복사해 주세요', ok ? 'ok' : 'err');
+      });
+      return;
+    }
     if (action === 'preview') { previewItem(item, false, kind); return; }
     if (action === 'print') { printItems([item]); return; }
     if (action === 'queue') {
@@ -1006,7 +1141,8 @@
         split: !!item.split,
         itemFilter: item.itemFilter || [],
         useForm: !!item.useForm,
-        sheet: item.sheet || undefined
+        sheet: item.sheet || undefined,
+        service: item.service || ''
       };
       qItem.count = (item.kind === 'envelope' || item.kind === 'labels')
         ? (item.jobs || []).length
@@ -1383,6 +1519,7 @@
     renderEnvelopeSelect,
     previewQueueItem, printQueueItem, printQueueAll, printKind,
     pagesFor, receiptPages, weeklyPages, reportPages, sheetPages, incomePages, itemIncomePages, statsPages,
+    bulletinPages, bulletinGroups, bulletinNameOf, bulletinText, copyText,
     sheetCfg, renderSheetOpts, refreshSheetPreview,
     summaryOf,
     get form() { return FORM; }

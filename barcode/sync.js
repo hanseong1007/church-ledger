@@ -160,7 +160,7 @@
         const no = l.no;
         Object.assign(l, r); l.no = no; changed = true;
       } else if (ru === lu) {
-        ['position', 'group', 'phone', 'note', 'partner', 'birth'].forEach(k => {
+        ['gender', 'position', 'group', 'phone', 'note', 'partner', 'birth'].forEach(k => {
           if (!l[k] && r[k]) { l[k] = r[k]; changed = true; }
         });
       }
